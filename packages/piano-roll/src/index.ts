@@ -6,6 +6,7 @@ export {
   PianoRoll,
   notesInWindow,
   soundingKeys,
+  REPEAT_GAP,
   type PianoRollOptions,
   type RollFrame,
   type RollMode,

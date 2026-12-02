@@ -1,0 +1,137 @@
+import type { Score } from '@pianomg/score-model';
+import type { NoteResult } from './types.js';
+import type { WaitBarResult } from './wait.js';
+
+/** How one bar went, on a 0 to 100 scale. */
+export interface BarReport {
+  measureIndex: number;
+  /** The bar number as printed. */
+  measureNumber: string;
+  score: number;
+  /** Notes (Flow mode) or steps (Wait mode) played right. */
+  right: number;
+  /** Wrong notes played. */
+  wrong: number;
+  /** Notes not played in time (Flow mode only). */
+  missed: number;
+  /** Right notes that were early or late (Flow mode only). */
+  offBeat: number;
+}
+
+export interface Report {
+  /** 0 to 100 across every bar played. */
+  overall: number;
+  bars: BarReport[];
+  /** Up to three bars that need the most work, worst first. */
+  weakest: BarReport[];
+  /** Bars to loop next (0-based, inclusive), or null when everything went well. */
+  suggestedLoop: { from: number; to: number } | null;
+  /** Practice speed to suggest for that loop, such as 0.75. */
+  suggestedSpeed: number | null;
+  /** One or two friendly sentences for the learner. */
+  summary: string;
+}
+
+/** A bar counts as needing work below this score. */
+const GOOD_ENOUGH = 90;
+
+/** Turn Flow mode results into a report. */
+export function flowReport(score: Score, results: readonly NoteResult[]): Report {
+  const bars = new Map<number, { points: number; expected: number; right: number; wrong: number; missed: number; offBeat: number }>();
+  const bar = (i: number) => {
+    let b = bars.get(i);
+    if (!b) bars.set(i, (b = { points: 0, expected: 0, right: 0, wrong: 0, missed: 0, offBeat: 0 }));
+    return b;
+  };
+  for (const r of results) {
+    const b = bar(r.measureIndex);
+    switch (r.grade) {
+      case 'perfect':
+        b.points += 1;
+        b.expected++;
+        b.right++;
+        break;
+      case 'good':
+        b.points += 0.85;
+        b.expected++;
+        b.right++;
+        break;
+      case 'early':
+      case 'late':
+        b.points += 0.5;
+        b.expected++;
+        b.right++;
+        b.offBeat++;
+        break;
+      case 'missed':
+        b.expected++;
+        b.missed++;
+        break;
+      case 'wrong':
+        b.wrong++;
+        break;
+    }
+  }
+  const reports = [...bars.entries()].map(([i, b]) => {
+    // A wrong note costs a quarter of a note: enough to notice, not enough to discourage.
+    const raw = b.expected ? (b.points - 0.25 * b.wrong) / b.expected : b.wrong ? 0 : 1;
+    return toBar(score, i, raw, b.right, b.wrong, b.missed, b.offBeat);
+  });
+  return finish(reports);
+}
+
+/** Turn Wait mode results into a report. Each wrong note lowers the bar's score; waiting doesn't. */
+export function waitReport(score: Score, results: readonly WaitBarResult[]): Report {
+  const reports = results
+    .filter((r) => r.steps > 0 || r.wrong > 0)
+    .map((r) => toBar(score, r.measureIndex, r.steps / (r.steps + r.wrong) || 0, r.steps, r.wrong, 0, 0));
+  return finish(reports);
+}
+
+function toBar(score: Score, i: number, raw: number, right: number, wrong: number, missed: number, offBeat: number): BarReport {
+  return {
+    measureIndex: i,
+    measureNumber: score.measures[i]?.number ?? String(i + 1),
+    score: Math.round(100 * Math.max(0, Math.min(1, raw))),
+    right,
+    wrong,
+    missed,
+    offBeat,
+  };
+}
+
+function finish(bars: BarReport[]): Report {
+  bars.sort((a, b) => a.measureIndex - b.measureIndex);
+  const weight = (b: BarReport) => Math.max(1, b.right + b.missed);
+  const total = bars.reduce((s, b) => s + weight(b), 0);
+  const overall = total ? Math.round(bars.reduce((s, b) => s + b.score * weight(b), 0) / total) : 0;
+  const weakest = bars
+    .filter((b) => b.score < GOOD_ENOUGH)
+    .sort((a, b) => a.score - b.score || a.measureIndex - b.measureIndex)
+    .slice(0, 3);
+  let suggestedLoop: Report['suggestedLoop'] = null;
+  let suggestedSpeed: number | null = null;
+  const worst = weakest[0];
+  if (worst) {
+    // Loop the worst bar, with a weak neighbour if there is one, since trouble often spans a bar line.
+    const weak = (i: number) => bars.find((b) => b.measureIndex === i && b.score < GOOD_ENOUGH);
+    const before = weak(worst.measureIndex - 1);
+    const after = weak(worst.measureIndex + 1);
+    const partner = !before ? after : !after ? before : before.score <= after.score ? before : after;
+    suggestedLoop = {
+      from: Math.min(worst.measureIndex, partner?.measureIndex ?? worst.measureIndex),
+      to: Math.max(worst.measureIndex, partner?.measureIndex ?? worst.measureIndex),
+    };
+    suggestedSpeed = worst.score < 50 ? 0.6 : worst.score < 75 ? 0.75 : 0.9;
+  }
+  return { overall, bars, weakest, suggestedLoop, suggestedSpeed, summary: summarise(overall, bars, suggestedLoop, suggestedSpeed) };
+}
+
+function summarise(overall: number, bars: BarReport[], loop: Report['suggestedLoop'], speed: number | null): string {
+  if (bars.length === 0) return 'Nothing played yet.';
+  const opening = overall >= 95 ? 'Brilliant!' : overall >= 80 ? 'Great playing!' : overall >= 60 ? 'Good work.' : 'A good start.';
+  if (!loop || speed === null) return `${opening} ${overall}% overall, and every bar went well.`;
+  const name = (i: number) => bars.find((b) => b.measureIndex === i)?.measureNumber ?? String(i + 1);
+  const which = loop.from === loop.to ? `bar ${name(loop.from)}` : `bars ${name(loop.from)} and ${name(loop.to)}`;
+  return `${opening} ${overall}% overall. Next, try looping ${which} at ${Math.round(speed * 100)}% speed.`;
+}

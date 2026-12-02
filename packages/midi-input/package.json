@@ -1,0 +1,42 @@
+{
+  "name": "@pianomg/midi-input",
+  "version": "0.1.0",
+  "description": "Notes from a digital piano over Web MIDI (USB or Bluetooth), the computer keyboard or the screen, as one simple stream of note events. Chord grouping and latency calibration included.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "piano",
+    "midi",
+    "web-midi",
+    "keyboard",
+    "bluetooth",
+    "input",
+    "latency",
+    "chords"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

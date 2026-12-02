@@ -1,12 +1,16 @@
 // PianOMG demo: every package so far in one page.
 //   score-model (1) reads the file, practice-player (2) plays it, score-view (3) draws the sheet music,
-//   piano-roll (4) draws falling notes and the keyboard, practice-controls (5) are the buttons.
+//   piano-roll (4) draws falling notes and the keyboard, practice-controls (5) are the buttons,
+//   midi-input (6) hears a digital piano, the computer keyboard or taps, and
+//   performance-matcher (7) runs Wait mode, Play along scoring and the report.
 // Built into a single HTML file by build.mjs.
 import { loadScore, ScoreParseError } from '../../packages/score-model/dist/index.js';
 import { PracticePlayer, MetronomeClick } from '../../packages/practice-player/dist/index.js';
 import { ScoreView } from '../../packages/score-view/dist/index.js';
 import { PianoRoll, colorsFromCss } from '../../packages/piano-roll/dist/index.js';
 import { defineControls } from '../../packages/practice-controls/dist/index.js';
+import { ComputerKeyboard, MidiInput, ScreenKeyboard } from '../../packages/midi-input/dist/index.js';
+import { WaitMode, FlowScorer, playerTimeline, waitReport, flowReport } from '../../packages/performance-matcher/dist/index.js';
 import odeToJoy from './ode-to-joy.musicxml';
 import testPiece from './test-piece.musicxml';
 
@@ -106,6 +110,11 @@ let sheet = null;
 let roll = null;
 let stopFollowing = [];
 let loadId = 0;
+let mode = 'listen'; // 'listen', 'wait' or 'along'
+let youPlay = 'right';
+let wait = null;
+let scorer = null;
+let unhook = [];
 const look = { colorByHand: true, fingering: true, noteNames: false };
 
 /** Resolve a CSS colour (var() and light-dark() included) to something canvas and SVG accept. */
@@ -156,9 +165,10 @@ async function load(data, name) {
   controls.player = player;
 
   roll = new PianoRoll($('roll'), score, { colors: rollColours(), showFingering: look.fingering, showNoteNames: look.noteNames, mode: viewMode.value === 'sheet' ? 'keyboard' : 'falling' });
-  stopFollowing.push(roll.follow(player));
 
   renderInfo(name);
+  hideReport();
+  setPractice(mode);
   const isMidi = score.source === 'midi';
   $('sheetNote').hidden = !isMidi;
   viewMode.toggleAttribute('hidden', isMidi);
@@ -171,8 +181,8 @@ async function load(data, name) {
       const view = await ScoreView.create($('sheet'), data, { ...look, colors: sheetColours(), scrollContainer: $('sheetScroll') });
       if (id !== loadId) return view.dispose();
       sheet = view;
-      sheet.onBarClick((bar) => player.seekToBar(bar));
-      stopFollowing.push(sheet.follow(player));
+      follow();
+      sheet.onBarClick((bar) => (mode === 'wait' ? wait?.seekToBar(bar) : player.seekToBar(bar)));
     } catch (e) {
       $('sheet').textContent = `The sheet music could not be drawn: ${e?.message ?? e}`;
     }
@@ -183,6 +193,167 @@ function showError(text) {
   $('fileError').textContent = text;
   $('fileError').hidden = false;
 }
+
+// ---- practising: listen, wait for me, play along ------------------------------------------
+const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const noteName = (midi) => NAMES[midi % 12];
+const sources = [];
+const pressed = () => [...new Set(sources.flatMap((s) => s.held))];
+
+/** Who the sheet music and falling notes follow: the player, or Wait mode. */
+function follow() {
+  for (const stop of stopFollowing) stop();
+  stopFollowing = [];
+  const target = mode === 'wait' && wait ? wait : player;
+  if (!target) return;
+  if (roll) stopFollowing.push(roll.follow(target, () => ({ pressed: pressed() })));
+  if (sheet) stopFollowing.push(sheet.follow(target));
+}
+
+function handsFor(choice) {
+  return choice === 'both' ? ['right', 'left'] : [choice];
+}
+
+function setPractice(next) {
+  for (const off of unhook) off();
+  unhook = [];
+  mode = next;
+  wait = null;
+  scorer = null;
+  document.body.dataset.practice = mode;
+  if ($('practiceMode').value !== mode) $('practiceMode').value = mode;
+  if (!player) return;
+  player.pause();
+  // In Play along, the player plays the other hand; Listen goes back to hearing both.
+  const learner = handsFor(youPlay);
+  player.setHandMuted('right', mode === 'along' && learner.includes('right'));
+  player.setHandMuted('left', mode === 'along' && learner.includes('left'));
+  if (mode === 'wait') {
+    const loop = player.loop;
+    const bars = loop ? loopBars(loop) : null;
+    wait = new WaitMode(score, { hands: learner, loopBars: bars });
+    unhook.push(
+      wait.on('correct', (e) => e.remaining.length && say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good')),
+      wait.on('wrong', (e) => say(`That was ${noteName(e.midi)}. Try ${wait.waitingFor.map(noteName).join(' and ')}.`, 'bad')),
+      wait.on('step', (e) => e.next && say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good')),
+      wait.on('loop', () => say('Round again! Loop started over.', 'good')),
+      wait.on('finished', (e) => {
+        say('You reached the end!', 'good');
+        showReport(waitReport(score, e.bars));
+      }),
+      player.on('change', () => {
+        const l = player.loop;
+        wait?.setLoopBars(l ? loopBars(l) : null);
+        prompt();
+      }),
+    );
+    prompt();
+  } else if (mode === 'along') {
+    scorer = new FlowScorer(score, playerTimeline(player), { hands: learner });
+    const words = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: 'Missed one', wrong: 'Wrong note' };
+    unhook.push(
+      scorer.onResult((r) => say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh')),
+      player.on('loop', (l) => scorer?.newPass(l.start, l.end)),
+      player.on('statechange', (state) => {
+        if (state === 'ended' && scorer) {
+          scorer.finish();
+          showReport(flowReport(score, scorer.results));
+        }
+        if (state === 'playing') hideReport();
+      }),
+    );
+    let raf = 0;
+    const tick = () => {
+      if (scorer && player.isPlaying) scorer.update(player.position);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    unhook.push(() => cancelAnimationFrame(raf));
+    say(`Press Play and play the ${youPlay === 'both' ? 'both hands' : `${youPlay} hand`} along with the music.`, '');
+  } else {
+    say('', '');
+  }
+  hideReport();
+  follow();
+}
+
+function loopBars(loop) {
+  const ms = score.measures;
+  const from = ms.findIndex((m) => m.start + m.duration > loop.start + 1e-6);
+  let to = from;
+  while (to + 1 < ms.length && ms[to + 1].start < loop.end - 1e-6) to++;
+  return [Math.max(0, from), to];
+}
+
+function prompt() {
+  if (!wait || wait.finished) return;
+  say(`Play ${wait.waitingFor.map(noteName).join(' and ')}`, '');
+}
+
+function say(text, tone) {
+  const el = $('feedback');
+  el.textContent = text;
+  el.dataset.tone = tone;
+}
+
+function heard(note) {
+  if (note.type !== 'on') return;
+  // The computer keyboard and screen make no sound of their own, so play the note.
+  if (note.source !== 'midi' && piano && ctx) {
+    piano.playNote({ midi: note.midi, velocity: 0.7, time: ctx.currentTime, duration: 0.5, hand: 'right', id: '' });
+  }
+  if (mode === 'wait') wait?.heard(note);
+  else if (mode === 'along' && player?.isPlaying) scorer?.heard(note);
+}
+
+function addSource(source) {
+  sources.push(source);
+  source.on('note', heard);
+}
+
+addSource(new ComputerKeyboard(window));
+addSource(new ScreenKeyboard($('roll'), (x, y) => roll?.keyAt(x, y) ?? null));
+
+async function connectPiano() {
+  const status = $('pianoStatus');
+  try {
+    const input = await MidiInput.request();
+    addSource(input);
+    const show = (devices) => {
+      const on = devices.filter((d) => d.connected);
+      status.textContent = on.length ? `Connected: ${on.map((d) => d.name).join(', ')}` : 'No digital piano found. Plug one in by USB or pair it by Bluetooth.';
+    };
+    show(input.devices);
+    input.on('devicechange', show);
+    $('connect').hidden = true;
+  } catch (e) {
+    status.textContent = e?.message ?? String(e);
+  }
+}
+
+// ---- the report ------------------------------------------------------------------------
+let lastReport = null;
+function showReport(report) {
+  lastReport = report;
+  $('report').hidden = false;
+  $('overall').textContent = `${report.overall}%`;
+  $('summary').textContent = report.summary;
+  $('bars').innerHTML = report.bars
+    .map((b) => `<li class="${b.score >= 90 ? 'ok' : b.score >= 60 ? 'meh' : 'bad'}"><b>Bar ${esc(b.measureNumber)}</b><span>${b.score}%</span></li>`)
+    .join('');
+  $('tryLoop').hidden = !report.suggestedLoop;
+}
+function hideReport() {
+  $('report').hidden = true;
+}
+$('tryLoop').addEventListener('click', () => {
+  const r = lastReport;
+  if (!r?.suggestedLoop || !player) return;
+  player.setSpeed(r.suggestedSpeed ?? 0.75);
+  player.setLoopBars(r.suggestedLoop.from, r.suggestedLoop.to);
+  setPractice(mode);
+  $('views').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 
 // ---- views ---------------------------------------------------------------------------
 function setMode(mode) {
@@ -235,6 +406,16 @@ function esc(s) {
 
 // ---- wiring --------------------------------------------------------------------------
 viewMode.addEventListener('change', (e) => setMode(e.detail.value));
+$('practiceMode').addEventListener('change', (e) => setPractice(e.detail.value));
+$('youPlay').addEventListener('change', (e) => {
+  youPlay = e.detail.value;
+  setPractice(mode);
+});
+$('connect').addEventListener('click', connectPiano);
+if (!MidiInput.supported) {
+  $('connect').hidden = true;
+  $('pianoStatus').textContent = 'This browser can’t connect a digital piano (Chrome or Edge can). Use the letter keys or tap the keyboard.';
+}
 for (const key of Object.keys(look)) {
   const box = $(key);
   box.checked = look[key];
@@ -249,7 +430,7 @@ document.addEventListener('keydown', (e) => {
   const t = e.composedPath()[0];
   if (t instanceof HTMLElement && t.closest('input,select,button,textarea,[role=radio]')) return;
   e.preventDefault();
-  player?.toggle();
+  if (mode !== 'wait') player?.toggle();
 });
 $('piece').addEventListener('change', (e) => {
   const p = PIECES[e.target.value];

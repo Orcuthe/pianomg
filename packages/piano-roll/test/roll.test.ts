@@ -102,6 +102,20 @@ describe('timing helpers', () => {
     expect([...soundingKeys(score.notes, 1.5).keys()].sort()).toEqual([48, 74]);
     expect([...soundingKeys(score.notes, 4).keys()].sort()).toEqual([52, 79]);
   });
+
+  it('lets a key come up between two presses of the same note', () => {
+    const repeated = parseMusicXml(`<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1">
+      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration></note>
+    </measure></part></score-partwise>`);
+    expect(soundingKeys(repeated.notes, 0.5).has(60)).toBe(true);
+    expect(soundingKeys(repeated.notes, 0.9).has(60)).toBe(false); // let go before the repeat
+    expect(soundingKeys(repeated.notes, 1).has(60)).toBe(true);
+    expect(soundingKeys(repeated.notes, 1.9).has(60)).toBe(true); // next note is a D: held to the end
+    expect(soundingKeys(repeated.notes, 3.9).has(62)).toBe(true);
+  });
 });
 
 describe('drawing', () => {
@@ -118,6 +132,23 @@ describe('drawing', () => {
     expect(lit(74, DEFAULT_COLORS.rightHand)).toBe(true);
     expect(lit(48, DEFAULT_COLORS.leftHand)).toBe(true);
     expect(lit(76, DEFAULT_COLORS.rightHand)).toBe(false);
+  });
+
+  it('blinks a key off when it jumps straight to the next note on the same key, as in Wait mode', () => {
+    const repeated = parseMusicXml(`<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1">
+      <attributes><divisions>1</divisions></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+    </measure></part></score-partwise>`);
+    const { context, rects } = recorder();
+    const roll = new PianoRoll({ context, width: 880, height: 400 }, repeated, { range: [48, 72], mode: 'keyboard' });
+    const k = roll.keys().find((key) => key.midi === 60)!;
+    const lit = () => rects.some((r) => r.fill === DEFAULT_COLORS.rightHand && Math.abs(r.x - (k.x + 1)) < 0.01);
+    roll.render(0);
+    expect(lit()).toBe(true);
+    rects.length = 0;
+    roll.render(1); // the next step, with no frame in between
+    expect(lit()).toBe(false);
   });
 
   it('draws upcoming notes above the keyboard, nearer notes lower', () => {
@@ -152,6 +183,16 @@ describe('drawing', () => {
     new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, loop: { start: 0, end: 4 }, pressed: [60] });
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.loop && r.h > 100)).toBe(true);
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(true);
+  });
+
+  it('finds the key under a tap, black keys first', () => {
+    const { context } = recorder();
+    const roll = new PianoRoll({ context, width: 800, height: 400 }, score, { range: [60, 72] }); // 8 white keys of 100 px
+    expect(roll.keyAt(50, 390)).toBe(60); // bottom of C
+    expect(roll.keyAt(95, 330)).toBe(61); // top half, on C sharp
+    expect(roll.keyAt(95, 390)).toBe(60); // below the black key
+    expect(roll.keyAt(750, 390)).toBe(72);
+    expect(roll.keyAt(50, 100)).toBeNull(); // in the falling area
   });
 
   it('draws only the keyboard in keyboard mode', () => {

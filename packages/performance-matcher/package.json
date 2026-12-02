@@ -1,0 +1,32 @@
+{
+  "name": "@pianomg/performance-matcher",
+  "version": "0.1.0",
+  "description": "Checks what a learner plays against the score: Wait mode, play-along scoring with timing windows, and a bar-by-bar report that suggests what to loop. Works the same with MIDI, keys or a microphone.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "practice", "wait-mode", "score-following", "assessment", "midi", "microphone", "feedback"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
