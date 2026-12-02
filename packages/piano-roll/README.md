@@ -56,7 +56,8 @@ roll.setOptions({ colors: colorsFromCss(document.documentElement) });
 
 ## Other exports
 
-- `keyboardLayout(low, high, width)`: key rectangles, for hit-testing taps on the keyboard (`roll.keys()` gives the current ones).
+- `roll.keyAt(x, y)`: the key under a tap, for an on-screen keyboard (works with `ScreenKeyboard` from `@pianomg/midi-input`).
+- `keyboardLayout(low, high, width)`: key rectangles (`roll.keys()` gives the current ones).
 - `fitRange(score)`, `isBlackKey(midi)`, `FULL_RANGE`.
 - `notesInWindow(notes, from, to)` and `soundingKeys(notes, beat)`.
 

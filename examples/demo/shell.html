@@ -45,6 +45,29 @@ pianomg-view-mode{max-width:100%}
 #views[data-mode=sheet] .rollBox{height:clamp(64px,9vw,96px)}
 #views[data-mode=falling] #sheetScroll{display:none}
 #sheetNote{color:var(--muted);font-size:15px;margin:0 4px 8px}
+.practice{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:0 4px 12px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--edge)}
+.pgroup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plabel{font-size:14px;font-weight:600;color:var(--muted)}
+body:not([data-practice=wait]):not([data-practice=along]) .youPlay{display:none}
+.howto{flex-basis:100%;margin:0;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:12px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);min-height:44px;padding:0 16px}
+button:hover{border-color:var(--muted)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--lh);outline-offset:2px}
+.howto button{min-height:40px;font-size:14px}
+#feedback{flex-basis:100%;margin:0;font-size:20px;font-weight:700;min-height:1.4em}
+#feedback:empty{display:none}
+#feedback[data-tone=good]{color:var(--ok)}
+#feedback[data-tone=bad]{color:var(--err)}
+#feedback[data-tone=meh]{color:var(--warn)}
+.report{margin-top:16px;border:2px solid var(--lh);border-radius:16px;padding:16px 18px}
+.reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.report h3{margin:0;font-size:20px}
+#overall{font-size:34px;font-weight:800;letter-spacing:-.02em}
+#summary{font-size:17px;margin:4px 0 12px}
+#bars{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#bars li{display:flex;gap:8px;padding:8px 12px}
+#bars li.ok span{color:var(--ok)}#bars li.meh span{color:var(--warn)}#bars li.bad span{color:var(--err)}
+#tryLoop{background:var(--lh);border-color:var(--lh);color:#fff}
 .read{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;margin-top:8px}
 .read h3{font-size:18px;margin:0 0 10px}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:0}
@@ -64,7 +87,7 @@ li.info b{color:var(--muted)}
 
 <div class="band">
   <header class="wrap">
-    <h1>PianOMG practice demo<span>Phases 1 and 2: sheet music, falling notes and practice controls</span></h1>
+    <h1>PianOMG practice demo<span>Phases 1 to 3: sheet music, falling notes, practice controls and Wait mode</span></h1>
     <div>
       <div class="pick">
         <select id="piece" aria-label="Choose a piece"></select>
@@ -85,6 +108,12 @@ li.info b{color:var(--muted)}
           <label class="check"><input type="checkbox" id="noteNames">Note names</label>
         </div>
       </div>
+      <div class="practice" aria-label="How to practise">
+        <div class="pgroup"><span class="plabel">Practise</span><pianomg-view-mode id="practiceMode" value="listen" label="How to practise" options="listen:Listen,wait:Wait for me,along:Play along"></pianomg-view-mode></div>
+        <div class="pgroup youPlay"><span class="plabel">You play</span><pianomg-view-mode id="youPlay" value="right" label="Which hands you play" options="right:Right,left:Left,both:Both"></pianomg-view-mode></div>
+        <p class="howto"><button id="connect" type="button">Connect a digital piano</button> <span id="pianoStatus">No piano? Use the letter keys (A S D F G H J K are C D E F G A B C, W E T Y U are the black keys) or tap the keyboard below.</span></p>
+        <p id="feedback" aria-live="polite" data-tone=""></p>
+      </div>
       <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
       <div id="views" data-mode="both">
         <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
@@ -95,12 +124,19 @@ li.info b{color:var(--muted)}
 
     <pianomg-practice-controls id="controls"></pianomg-practice-controls>
 
+    <section id="report" class="report" aria-label="How it went" hidden>
+      <div class="reportTop"><h3>How it went</h3><span id="overall"></span></div>
+      <p id="summary"></p>
+      <ul id="bars"></ul>
+      <button id="tryLoop" type="button">Loop those bars</button>
+    </section>
+
     <section class="read" aria-label="What PianOMG read from the file">
       <div><h3>What PianOMG read</h3><dl id="facts"></dl></div>
       <div><h3>Score check</h3><ul id="issues"></ul></div>
     </section>
 
-    <p class="foot">The piano here is a simple synthesised sound so this page needs no downloads; the app will use a recorded grand piano. Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). Ode to Joy is Beethoven, public domain. Open your own .musicxml, .mxl or .mid file to try it; nothing leaves your device.</p>
+    <p class="foot">The piano here is a simple synthesised sound so this page needs no downloads; the app will use a recorded grand piano. Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). Ode to Joy is Beethoven, public domain. Open your own .musicxml, .mxl or .mid file to try it; nothing leaves your device. A digital piano connects over USB or Bluetooth in Chrome or Edge.</p>
   </main>
 </div>
 <script type="module">

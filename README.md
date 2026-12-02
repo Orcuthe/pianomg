@@ -13,11 +13,11 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 3 | [`@pianomg/score-view`](packages/score-view) | Sheet music with a cursor that follows playback, colour by hand, fingers, note names and loop shading | v0.1 |
 | 4 | [`@pianomg/piano-roll`](packages/piano-roll) | Falling notes onto a keyboard, or a lit keyboard strip | v0.1 |
 | 5 | [`@pianomg/practice-controls`](packages/practice-controls) | Child-friendly Web Components for play, speed, hands, loop, metronome and view | v0.1 |
-| 6 | `midi-input` | Digital piano input over USB and Bluetooth, including Android | Planned |
-| 7 | `performance-matcher` | Wait mode, Flow-mode scoring and a bar-by-bar report | Planned |
-| 8 | `score-doctor` | Import checks and scanning guidance | Planned |
-| 9 | `practice-app` | The PianOMG Android app | Planned |
-| 10 | `mic-input` | Listening to an acoustic piano | Later |
+| 6 | [`@pianomg/midi-input`](packages/midi-input) | Notes from a digital piano (USB or Bluetooth), the computer keyboard or the screen, with chord grouping and latency calibration | v0.1 |
+| 7 | [`@pianomg/performance-matcher`](packages/performance-matcher) | Wait mode, play-along scoring and a bar-by-bar report, from any input including a microphone | v0.1 |
+| 8 | `score-doctor` | Import checks and scanning guidance | Planned (phase 4) |
+| 9 | `practice-app` | The PianOMG Android app | Planned (phase 4) |
+| 10 | `mic-input` | Listening to an acoustic piano through the microphone | Planned (phase 4) |
 | 11 | `accompaniment` | Backing grooves that follow the tempo | Later |
 | 12 | `fingering` | Suggested finger numbers | Later |
 

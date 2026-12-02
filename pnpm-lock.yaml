@@ -15,6 +15,37 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
 
+  packages/midi-input:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
+  packages/performance-matcher:
+    dependencies:
+      '@pianomg/score-model':
+        specifier: workspace:^
+        version: link:../score-model
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
   packages/piano-roll:
     dependencies:
       '@pianomg/score-model':

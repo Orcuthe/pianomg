@@ -1,0 +1,179 @@
+import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
+import type { Grade, HeardNote, NoteResult } from './types.js';
+
+/** How close in time, in seconds, a note must be for each grade. Anything further off is a wrong note. */
+export interface TimingWindows {
+  perfect: number;
+  good: number;
+  /** The widest a note can be and still count, as early or late. */
+  ok: number;
+}
+
+/** Forgiving defaults for beginners. */
+export const BEGINNER_WINDOWS: TimingWindows = { perfect: 0.08, good: 0.16, ok: 0.3 };
+
+export interface FlowOptions {
+  hands?: readonly Hand[];
+  windows?: Partial<TimingWindows>;
+  /** Ignore heard notes less certain than this, 0 to 1. Default 0.5. */
+  minConfidence?: number;
+  /**
+   * Extra allowance in seconds by source, added to every window. A microphone needs more,
+   * since listening takes time and its delay varies. Default `{ mic: 0.08 }`.
+   */
+  slack?: Record<string, number>;
+}
+
+/**
+ * How the music's beats line up with the clock while it plays, so a note heard at a time can
+ * be placed in the score. `playerTimeline` builds one from a `@pianomg/practice-player` PracticePlayer.
+ */
+export interface Timeline {
+  /** The beat being played at a page-clock time in seconds. */
+  beatAt(time: number): number;
+  /** Seconds per beat at the moment, at the practice speed. */
+  secondsPerBeat(): number;
+}
+
+/** The parts of a PracticePlayer `playerTimeline` reads. */
+export interface PlayerClock {
+  readonly position: number;
+  readonly tempo: { currentBpm: number };
+}
+
+/**
+ * A timeline from a player. `now` must be the clock heard notes use: `performance.now() / 1000` by default.
+ * The player's own audio clock is different, so this converts by asking "where is the player right now?".
+ */
+export function playerTimeline(player: PlayerClock, now: () => number = () => performance.now() / 1000): Timeline {
+  const spb = () => 60 / Math.max(1, player.tempo.currentBpm);
+  return {
+    beatAt: (time) => player.position - (now() - time) / spb(),
+    secondsPerBeat: spb,
+  };
+}
+
+/**
+ * Flow mode: scores playing along at tempo. Each expected note is matched once to the closest
+ * heard note of the same pitch inside the timing window. Heard notes that match nothing are wrong
+ * notes; expected notes whose window has passed are missed.
+ *
+ * Call `heard()` for each note, `update()` regularly (each animation frame) so misses are noticed,
+ * and `newPass()` when playback loops back so the bars can be played again.
+ */
+export class FlowScorer {
+  readonly score: Score;
+  private readonly expected: NoteEvent[];
+  private readonly windows: TimingWindows;
+  private readonly minConfidence: number;
+  private readonly slack: Record<string, number>;
+  private matched = new Set<string>();
+  private _results: NoteResult[] = [];
+  private listeners = new Set<(result: NoteResult) => void>();
+
+  constructor(
+    score: Score,
+    private readonly timeline: Timeline,
+    options: FlowOptions = {},
+  ) {
+    this.score = score;
+    const hands = new Set(options.hands ?? ['right', 'left']);
+    this.expected = score.notes.filter((n) => !n.grace && hands.has(n.hand));
+    this.windows = { ...BEGINNER_WINDOWS, ...options.windows };
+    this.minConfidence = options.minConfidence ?? 0.5;
+    this.slack = { mic: 0.08, ...options.slack };
+  }
+
+  /** Every result so far, in the order they were decided. */
+  get results(): NoteResult[] {
+    return [...this._results];
+  }
+
+  /** Listen for each result as it is decided, to show it straight away. */
+  onResult(listener: (result: NoteResult) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  heard(note: HeardNote): NoteResult | null {
+    if (note.type === 'off' || (note.confidence ?? 1) < this.minConfidence) return null;
+    const spb = this.timeline.secondsPerBeat();
+    const beat = this.timeline.beatAt(note.time);
+    const extra = this.slack[note.source ?? ''] ?? 0;
+    const okBeats = (this.windows.ok + extra) / spb;
+    let best: NoteEvent | undefined;
+    let bestDistance = Infinity;
+    for (const n of this.expected) {
+      if (n.start > beat + okBeats) break; // sorted by start
+      if (n.pitch.midi !== note.midi || this.matched.has(n.id)) continue;
+      const distance = Math.abs(n.start - beat);
+      if (distance <= okBeats && distance < bestDistance) {
+        best = n;
+        bestDistance = distance;
+      }
+    }
+    if (!best) {
+      return this.record({ grade: 'wrong', midi: note.midi, measureIndex: measureAt(this.score, beat), beat });
+    }
+    this.matched.add(best.id);
+    const offset = (beat - best.start) * spb;
+    return this.record({
+      grade: grade(offset, this.windows, extra),
+      midi: note.midi,
+      measureIndex: best.measureIndex,
+      noteId: best.id,
+      offset,
+      beat: best.start,
+    });
+  }
+
+  /** Mark notes whose window has passed as missed. `beat` defaults to now on the timeline. */
+  update(beat = this.timeline.beatAt(performance.now() / 1000)): NoteResult[] {
+    const okBeats = this.windows.ok / this.timeline.secondsPerBeat();
+    const missed: NoteResult[] = [];
+    for (const n of this.expected) {
+      if (n.start + okBeats >= beat) break;
+      if (this.matched.has(n.id)) continue;
+      this.matched.add(n.id);
+      missed.push(this.record({ grade: 'missed', midi: n.pitch.midi, measureIndex: n.measureIndex, noteId: n.id, beat: n.start }));
+    }
+    return missed;
+  }
+
+  /**
+   * Playback looped back: settle the bars just played, then let notes from `start` to `end`
+   * be played again. Results from earlier passes are kept.
+   */
+  newPass(start: number, end: number): void {
+    // Settle every note before the loop end (those notes can't be played any more this pass).
+    this.update(end + this.windows.ok / this.timeline.secondsPerBeat() - 1e-6);
+    for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) this.matched.delete(n.id);
+  }
+
+  /** Settle everything still open, at the end of a run. */
+  finish(): NoteResult[] {
+    return this.update(Infinity);
+  }
+
+  private record(result: NoteResult): NoteResult {
+    this._results.push(result);
+    for (const listener of this.listeners) listener(result);
+    return result;
+  }
+}
+
+function grade(offset: number, w: TimingWindows, extra: number): Grade {
+  const d = Math.abs(offset);
+  if (d <= w.perfect + extra) return 'perfect';
+  if (d <= w.good + extra) return 'good';
+  return offset < 0 ? 'early' : 'late';
+}
+
+function measureAt(score: Score, beat: number): number {
+  let index = 0;
+  for (const m of score.measures) {
+    if (m.start <= beat + 1e-9) index = m.index;
+    else break;
+  }
+  return index;
+}

@@ -8,7 +8,9 @@ A single web page that tries out every package built so far:
 | 2 | [`practice-player`](../../packages/practice-player) | The sound: any speed, one hand, loops, metronome, count-in |
 | 3 | [`score-view`](../../packages/score-view) | Sheet music with a moving cursor, colour by hand, fingers, note names, loop shading; tap a bar to jump |
 | 4 | [`piano-roll`](../../packages/piano-roll) | Falling notes onto a keyboard, or a keyboard strip under the sheet music |
-| 5 | [`practice-controls`](../../packages/practice-controls) | The Play, Speed, Hands, Loop and Click panels, and the view switch |
+| 5 | [`practice-controls`](../../packages/practice-controls) | The Play, Speed, Hands, Loop and Click panels, and the view switches |
+| 6 | [`midi-input`](../../packages/midi-input) | Playing on a digital piano, the letter keys or the drawn keyboard |
+| 7 | [`performance-matcher`](../../packages/performance-matcher) | Wait for me, Play along, and the "How it went" report |
 
 Open `index.html` in a browser. It is self-contained and works offline.
 

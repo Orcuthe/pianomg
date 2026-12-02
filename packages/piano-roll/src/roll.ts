@@ -139,6 +139,25 @@ export class PianoRoll {
     return keyboardLayout(this.range[0], this.range[1], width);
   }
 
+  /** The key under a point in CSS pixels, or null when the point isn't on the keyboard. Black keys win where they overlap. */
+  keyAt(x: number, y: number): number | null {
+    const { width, height } = this.measure();
+    const kbH = this.keyboardHeight(height);
+    const kbTop = height - kbH;
+    if (y < kbTop || y > height || x < 0 || x > width) return null;
+    const keys = keyboardLayout(this.range[0], this.range[1], width);
+    if (y <= kbTop + kbH * 0.62) {
+      const black = keys.find((k) => k.black && x >= k.x && x < k.x + k.width);
+      if (black) return black.midi;
+    }
+    return keys.find((k) => !k.black && x >= k.x && x < k.x + k.width)?.midi ?? null;
+  }
+
+  private keyboardHeight(height: number): number {
+    const o = this.options;
+    return o.mode === 'keyboard' ? height : Math.min(height, o.keyboardHeight || clamp(height / 5, 48, 140));
+  }
+
   /** Draw one frame. */
   render(frame: RollFrame | number): void {
     const f: RollFrame = typeof frame === 'number' ? { ...this.lastFrame, beat: frame } : frame;
@@ -155,7 +174,7 @@ export class PianoRoll {
     const [low, high] = this.range;
     const keys = keyboardLayout(low, high, W);
     const byMidi = new Map(keys.map((k) => [k.midi, k]));
-    const kbH = o.mode === 'keyboard' ? H : Math.min(H, o.keyboardHeight || clamp(H / 5, 48, 140));
+    const kbH = this.keyboardHeight(H);
     const kbTop = H - kbH;
     const muted = new Set(f.mutedHands ?? []);
     const pos = f.beat;

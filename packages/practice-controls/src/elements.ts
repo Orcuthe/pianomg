@@ -424,9 +424,10 @@ export class PracticeControlsElement extends HTMLElement {
 }
 
 /** The common styles for the light, stand-alone view switch. */
-const BASE_STYLES = `:host{display:inline-block;color:var(--pianomg-ink,light-dark(#16161d,#f1f1f5));font:var(--pianomg-font,600 15px/1.3 system-ui,sans-serif)}
+const BASE_STYLES = `:host{display:inline-block;max-width:100%;color:var(--pianomg-ink,light-dark(#16161d,#f1f1f5));font:var(--pianomg-font,600 15px/1.3 system-ui,sans-serif)}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--pianomg-surface,light-dark(#fff,#121218));border:1px solid var(--pianomg-edge,light-dark(#dedee6,#2e2e3b));border-radius:var(--pianomg-radius,14px)}
-button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:0;border-radius:calc(var(--pianomg-radius,14px) - 4px);min-height:calc(var(--pianomg-target-size,48px) - 8px);padding:0 14px;white-space:nowrap;touch-action:manipulation}
+button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:0;border-radius:calc(var(--pianomg-radius,14px) - 4px);min-height:calc(var(--pianomg-target-size,48px) - 8px);padding:4px 12px;line-height:1.2;touch-action:manipulation}
+@media (max-width:420px){button{padding:4px 8px}}
 button[aria-checked=true]{background:var(--pianomg-ink,light-dark(#16161d,#f1f1f5));color:var(--pianomg-surface,light-dark(#fff,#121218))}
 button:focus-visible{outline:3px solid var(--pianomg-focus,light-dark(#3b48d1,#7d88ff));outline-offset:2px}`;
 

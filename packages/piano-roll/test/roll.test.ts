@@ -154,6 +154,16 @@ describe('drawing', () => {
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(true);
   });
 
+  it('finds the key under a tap, black keys first', () => {
+    const { context } = recorder();
+    const roll = new PianoRoll({ context, width: 800, height: 400 }, score, { range: [60, 72] }); // 8 white keys of 100 px
+    expect(roll.keyAt(50, 390)).toBe(60); // bottom of C
+    expect(roll.keyAt(95, 330)).toBe(61); // top half, on C sharp
+    expect(roll.keyAt(95, 390)).toBe(60); // below the black key
+    expect(roll.keyAt(750, 390)).toBe(72);
+    expect(roll.keyAt(50, 100)).toBeNull(); // in the falling area
+  });
+
   it('draws only the keyboard in keyboard mode', () => {
     const { context, rects } = recorder();
     new PianoRoll({ context, width: 880, height: 80 }, score, { mode: 'keyboard' }).render(0);
