@@ -151,14 +151,14 @@ export class TempoElement extends PlayerElement {
 
 export type HandsChoice = 'both' | 'right' | 'left';
 
-/** Which hands to hear: both, right only or left only. */
+/** Which hands to hear: left only, both or right only, in the order they sit at the piano. */
 export class HandsElement extends PlayerElement {
   protected override template() {
     return `<div class="panel" part="panel"><h3 part="heading" id="label">Hands</h3>
       <div class="seg" role="radiogroup" aria-labelledby="label" part="choices">
+        <button role="radio" data-hands="left" part="choice">Left</button>
         <button role="radio" data-hands="both" part="choice">Both</button>
         <button role="radio" data-hands="right" part="choice">Right</button>
-        <button role="radio" data-hands="left" part="choice">Left</button>
       </div></div>`;
   }
 
