@@ -1,2 +1,41 @@
-# pianomg
-Free, open-source building blocks for piano practice apps. Turn MusicXML or MIDI into sheet music, falling notes, clean slow-down playback and Wait-mode feedback, packaged as an Android app for beginner pianists.
+# PianOMG
+
+Free, open-source building blocks for piano practice apps, and an Android app built from them for beginner pianists.
+
+PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clean slow-down playback without distortion, and Wait-mode feedback from a digital piano. Each part is a separate npm package, so other projects can use just the pieces they need.
+
+## Packages
+
+| # | Package | What it does | Status |
+| --- | --- | --- | --- |
+| 1 | [`@pianomg/score-model`](packages/score-model) | Reads .musicxml, .mxl and .mid into one timeline of notes, hands, fingerings, bars and tempo, and flags bars that don't add up | **v0.1, in progress** |
+| 2 | `practice-player` | Sampled piano playback: tempo, mute a hand, A–B loop, metronome | Planned |
+| 3 | `score-view` | Sheet music with a moving cursor and practice overlays | Planned |
+| 4 | `piano-roll` | Falling notes and an on-screen keyboard | Planned |
+| 5 | `practice-controls` | Play, tempo, loop and hands controls | Planned |
+| 6 | `midi-input` | Digital piano input over USB and Bluetooth, including Android | Planned |
+| 7 | `performance-matcher` | Wait mode, Flow-mode scoring and a bar-by-bar report | Planned |
+| 8 | `score-doctor` | Import checks and scanning guidance | Planned |
+| 9 | `practice-app` | The PianOMG Android app | Planned |
+| 10 | `mic-input` | Listening to an acoustic piano | Later |
+| 11 | `accompaniment` | Backing grooves that follow the tempo | Later |
+| 12 | `fingering` | Suggested finger numbers | Later |
+
+## Development
+
+Requires Node 22.12+ and pnpm 10.
+
+```sh
+pnpm install
+pnpm test        # unit tests for every package
+pnpm typecheck
+pnpm build
+```
+
+## Scores and copyright
+
+Only public-domain or CC0 scores go in this repository. Never commit exam pieces or other copyrighted music, even as test files. Users import their own legally owned scores on their own devices.
+
+## License
+
+[MIT](LICENSE). Third-party libraries keep their own licenses; every dependency is MIT, BSD or Apache-2.0.
