@@ -8,8 +8,8 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 
 | # | Package | What it does | Status |
 | --- | --- | --- | --- |
-| 1 | [`@pianomg/score-model`](packages/score-model) | Reads .musicxml, .mxl and .mid into one timeline of notes, hands, fingerings, bars and tempo, and flags bars that don't add up | **v0.1, in progress** |
-| 2 | `practice-player` | Sampled piano playback: tempo, mute a hand, A–B loop, metronome | Planned |
+| 1 | [`@pianomg/score-model`](packages/score-model) | Reads .musicxml, .mxl and .mid into one timeline of notes, hands, fingerings, bars and tempo, and flags bars that don't add up | v0.1 |
+| 2 | [`@pianomg/practice-player`](packages/practice-player) | Sampled piano playback at any tempo without distortion: mute a hand, A–B loop, metronome, count-in | **v0.1, in progress** |
 | 3 | `score-view` | Sheet music with a moving cursor and practice overlays | Planned |
 | 4 | `piano-roll` | Falling notes and an on-screen keyboard | Planned |
 | 5 | `practice-controls` | Play, tempo, loop and hands controls | Planned |
@@ -27,9 +27,9 @@ Requires Node 22.12+ and pnpm 10.
 
 ```sh
 pnpm install
-pnpm test        # unit tests for every package
+pnpm build       # build first: packages use each other's built output
 pnpm typecheck
-pnpm build
+pnpm test        # unit tests for every package
 ```
 
 ## Scores and copyright
