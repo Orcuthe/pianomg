@@ -1,0 +1,33 @@
+{
+  "name": "@pianomg/practice-controls",
+  "version": "0.1.0",
+  "description": "Big, child-friendly Web Components for piano practice: play and pause, tempo, hands, A-B loop, metronome and view switch.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "practice", "web-components", "custom-elements", "tempo", "metronome", "loop", "controls"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^"
+  },
+  "devDependencies": {
+    "@pianomg/practice-player": "workspace:^",
+    "@types/node": "^22.10.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

@@ -1,5 +1,5 @@
 // Builds index.html: bundles app.js (with the packages' built output) and inlines it into shell.html.
-// Run from the repo root after `pnpm build`:  node examples/phase-1-demo/build.mjs
+// Run from the repo root after `pnpm build`:  node examples/demo/build.mjs
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

@@ -1,0 +1,356 @@
+import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
+import { DEFAULT_COLORS, type RollColors } from './colors.js';
+import { FULL_RANGE, fitRange, keyboardLayout, type KeyRect } from './keyboard.js';
+
+export type RollMode = 'falling' | 'keyboard';
+
+export interface PianoRollOptions {
+  /** `falling` (default) shows notes falling onto the keyboard; `keyboard` draws only the keyboard strip. */
+  mode?: RollMode;
+  /** Which keys to draw: `fit` (default) the piece's range, `full` all 88, or `[low, high]` MIDI numbers. */
+  range?: 'fit' | 'full' | readonly [number, number];
+  /** How many beats of music fit above the keyboard. Default 8. More beats squash the notes closer. */
+  beatsVisible?: number;
+  /** Keyboard height in CSS pixels. Default: a fifth of the canvas, between 48 and 140. */
+  keyboardHeight?: number;
+  /** Write finger numbers on notes that have them. Default true. */
+  showFingering?: boolean;
+  /** Write note names such as "C4" on notes. Default false. */
+  showNoteNames?: boolean;
+  /** Label every C key on the keyboard, with middle C as "C4". Default true. */
+  labelCs?: boolean;
+  /** Show bar lines and numbers in the falling area. Default true. */
+  showBars?: boolean;
+  colors?: Partial<RollColors>;
+}
+
+/** What to draw that changes from frame to frame. */
+export interface RollFrame {
+  /** Position in quarter-note beats. */
+  beat: number;
+  /** Hands drawn faded, because they are muted. */
+  mutedHands?: readonly Hand[];
+  /** An A–B loop to shade, in beats. */
+  loop?: { start: number; end: number } | null;
+  /** Keys being pressed right now, such as from a digital piano. */
+  pressed?: Iterable<number>;
+}
+
+/** The part of a `PracticePlayer` the roll needs, so this package doesn't depend on it. */
+export interface PositionSource {
+  readonly position: number;
+  readonly settings?: { mutedHands: Hand[]; loop: { start: number; end: number } | null };
+}
+
+/** The canvas drawing calls the roll uses, so tests can pass a recording fake. */
+export type DrawingContext = Pick<
+  CanvasRenderingContext2D,
+  | 'save'
+  | 'restore'
+  | 'setTransform'
+  | 'fillRect'
+  | 'strokeRect'
+  | 'clearRect'
+  | 'beginPath'
+  | 'moveTo'
+  | 'lineTo'
+  | 'arcTo'
+  | 'closePath'
+  | 'fill'
+  | 'stroke'
+  | 'fillText'
+  | 'fillStyle'
+  | 'strokeStyle'
+  | 'lineWidth'
+  | 'globalAlpha'
+  | 'font'
+  | 'textAlign'
+  | 'textBaseline'
+>;
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+/** Notes visible in a window of beats: any part of them between `from` and `to`. */
+export function notesInWindow(notes: readonly NoteEvent[], from: number, to: number): NoteEvent[] {
+  return notes.filter((n) => n.start < to && n.start + Math.max(n.duration, 0.05) > from);
+}
+
+/** Notes sounding at `beat`, keyed by MIDI number. Later notes win when two share a key. */
+export function soundingKeys(notes: readonly NoteEvent[], beat: number): Map<number, NoteEvent> {
+  const keys = new Map<number, NoteEvent>();
+  for (const n of notes) {
+    if (n.start > beat + 1e-9) break; // notes are sorted by start
+    if (n.start <= beat + 1e-9 && beat < n.start + n.duration - 1e-9) keys.set(n.pitch.midi, n);
+  }
+  return keys;
+}
+
+/**
+ * Falling notes onto a piano keyboard, drawn on a canvas from a `@pianomg/score-model` score.
+ * Call `render(frame)` yourself, or `follow(player)` to redraw every animation frame.
+ */
+export class PianoRoll {
+  readonly score: Score;
+  private readonly canvas: HTMLCanvasElement | undefined;
+  private readonly context: DrawingContext;
+  private options: Required<Omit<PianoRollOptions, 'colors'>> & { colors: RollColors };
+  private size: { width: number; height: number; ratio: number } | undefined;
+  private lastFrame: RollFrame = { beat: 0 };
+
+  /**
+   * @param target A canvas, or for tests any drawing context together with its size.
+   */
+  constructor(
+    target: HTMLCanvasElement | { context: DrawingContext; width: number; height: number },
+    score: Score,
+    options: PianoRollOptions = {},
+  ) {
+    this.score = score;
+    if (isCanvas(target)) {
+      const context = target.getContext('2d');
+      if (!context) throw new Error('This canvas cannot draw in 2D.');
+      this.canvas = target;
+      this.context = context;
+    } else {
+      this.context = target.context;
+      this.size = { width: target.width, height: target.height, ratio: 1 };
+    }
+    this.options = resolveOptions(options);
+  }
+
+  /** Change options. Pass `colors` to restyle, for example after a theme change. */
+  setOptions(options: PianoRollOptions): void {
+    const colors = { ...this.options.colors, ...options.colors };
+    this.options = { ...this.options, ...stripUndefined(options), colors };
+    this.render(this.lastFrame);
+  }
+
+  /** The lowest and highest MIDI numbers drawn. */
+  get range(): [number, number] {
+    const r = this.options.range;
+    if (r === 'full') return [FULL_RANGE[0], FULL_RANGE[1]];
+    if (r === 'fit') return fitRange(this.score);
+    return [r[0], r[1]];
+  }
+
+  /** The keys as currently laid out, in CSS pixels. Useful for hit-testing taps on the keyboard. */
+  keys(): KeyRect[] {
+    const { width } = this.measure();
+    return keyboardLayout(this.range[0], this.range[1], width);
+  }
+
+  /** Draw one frame. */
+  render(frame: RollFrame | number): void {
+    const f: RollFrame = typeof frame === 'number' ? { ...this.lastFrame, beat: frame } : frame;
+    this.lastFrame = f;
+    const { width: W, height: H, ratio } = this.measure();
+    const g = this.context;
+    const o = this.options;
+    const c = o.colors;
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.globalAlpha = 1;
+    g.fillStyle = c.background;
+    g.fillRect(0, 0, W, H);
+
+    const [low, high] = this.range;
+    const keys = keyboardLayout(low, high, W);
+    const byMidi = new Map(keys.map((k) => [k.midi, k]));
+    const kbH = o.mode === 'keyboard' ? H : Math.min(H, o.keyboardHeight || clamp(H / 5, 48, 140));
+    const kbTop = H - kbH;
+    const muted = new Set(f.mutedHands ?? []);
+    const pos = f.beat;
+
+    if (o.mode === 'falling' && kbTop > 0) {
+      const pxPerBeat = kbTop / Math.max(0.5, o.beatsVisible);
+      const y = (beat: number) => kbTop - (beat - pos) * pxPerBeat;
+      const windowEnd = pos + kbTop / pxPerBeat;
+
+      // Shade the loop.
+      if (f.loop) {
+        const top = Math.max(0, y(f.loop.end));
+        const bottom = Math.min(kbTop, y(f.loop.start));
+        if (bottom > top) {
+          g.fillStyle = c.loop;
+          g.fillRect(0, top, W, bottom - top);
+        }
+      }
+      // Faint guides at every C, and bar lines with numbers.
+      g.fillStyle = c.grid;
+      for (const k of keys) if (k.midi % 12 === 0) g.fillRect(Math.round(k.x), 0, 1, kbTop);
+      if (o.showBars) {
+        g.font = '600 12px system-ui, sans-serif';
+        g.textAlign = 'left';
+        g.textBaseline = 'bottom';
+        for (const m of this.score.measures) {
+          if (m.start < pos - 1e-9 || m.start > windowEnd) continue;
+          const yy = Math.round(y(m.start));
+          g.fillStyle = c.grid;
+          g.fillRect(0, yy, W, 1);
+          g.fillStyle = c.label;
+          g.fillText(m.number, 4, yy - 2);
+        }
+      }
+      // Notes: white-key notes first, so notes on black keys stay visible on top.
+      const visible = notesInWindow(this.score.notes, pos, windowEnd);
+      visible.sort((a, b) => Number(isBlack(byMidi, a)) - Number(isBlack(byMidi, b)));
+      for (const n of visible) {
+        const key = byMidi.get(n.pitch.midi);
+        if (!key) continue;
+        const top = y(n.start + n.duration);
+        const bottom = y(n.start);
+        const h = Math.max(4, bottom - top - 1);
+        const inset = key.black ? 0.5 : Math.max(1, key.width * 0.08);
+        const x = key.x + inset;
+        const w = Math.max(2, key.width - inset * 2);
+        g.globalAlpha = muted.has(n.hand) ? 0.25 : 1;
+        g.fillStyle = n.hand === 'right' ? c.rightHand : c.leftHand;
+        roundRect(g, x, bottom - h, w, h, Math.min(4, w / 3, h / 2));
+        g.fill();
+        const label = noteLabel(n, o.showFingering, o.showNoteNames);
+        if (label && w >= 10 && h >= 14) {
+          g.fillStyle = c.noteText;
+          g.font = `700 ${clamp(Math.floor(w * 0.6), 9, 13)}px system-ui, sans-serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'bottom';
+          g.fillText(label, x + w / 2, bottom - 3);
+        }
+      }
+      g.globalAlpha = 1;
+    }
+
+    // Keyboard.
+    const sounding = soundingKeys(this.score.notes, pos);
+    const pressed = new Set(f.pressed ?? []);
+    const whiteH = kbH;
+    const blackH = kbH * 0.62;
+    for (const k of keys) {
+      if (k.black) continue;
+      g.fillStyle = c.whiteKey;
+      g.fillRect(k.x, kbTop, k.width, whiteH);
+      this.lightKey(k, kbTop, whiteH, sounding.get(k.midi), pressed.has(k.midi), muted);
+      g.fillStyle = c.keyEdge;
+      g.fillRect(Math.round(k.x), kbTop, 1, whiteH);
+    }
+    for (const k of keys) {
+      if (!k.black) continue;
+      g.fillStyle = c.blackKey;
+      g.fillRect(k.x, kbTop, k.width, blackH);
+      this.lightKey(k, kbTop, blackH, sounding.get(k.midi), pressed.has(k.midi), muted);
+    }
+    // The line notes fall onto.
+    g.fillStyle = c.keyEdge;
+    g.fillRect(0, kbTop, W, 2);
+    if (o.labelCs) {
+      g.fillStyle = c.label;
+      g.font = `600 ${clamp(Math.floor((keys.find((k) => !k.black)?.width ?? 12) * 0.5), 8, 12)}px system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      for (const k of keys) {
+        if (k.midi % 12 !== 0) continue;
+        g.fillText(`C${k.midi / 12 - 1}`, k.x + k.width / 2, H - 4);
+      }
+    }
+  }
+
+  /** Redraw every animation frame from a player's position, hands and loop. Returns a function that stops it. */
+  follow(source: PositionSource, extra?: () => Partial<RollFrame>): () => void {
+    let handle = 0;
+    let running = true;
+    const frame = () => {
+      if (!running) return;
+      const settings = source.settings;
+      this.render({
+        beat: source.position,
+        mutedHands: settings?.mutedHands ?? [],
+        loop: settings?.loop ?? null,
+        ...extra?.(),
+      });
+      handle = requestAnimationFrame(frame);
+    };
+    frame();
+    return () => {
+      running = false;
+      cancelAnimationFrame(handle);
+    };
+  }
+
+  private lightKey(k: KeyRect, top: number, h: number, note: NoteEvent | undefined, pressed: boolean, muted: Set<Hand>) {
+    const g = this.context;
+    const c = this.options.colors;
+    if (note) {
+      g.globalAlpha = muted.has(note.hand) ? 0.3 : 1;
+      g.fillStyle = note.hand === 'right' ? c.rightHand : c.leftHand;
+      g.fillRect(k.x + 1, top + 2, k.width - 2, h - 2);
+      g.globalAlpha = 1;
+    }
+    if (pressed) {
+      g.fillStyle = c.pressed;
+      const d = Math.min(k.width * 0.7, 14);
+      roundRect(g, k.x + (k.width - d) / 2, top + h - d - (k.black ? 4 : 18), d, d, d / 2);
+      g.fill();
+    }
+  }
+
+  private measure(): { width: number; height: number; ratio: number } {
+    const canvas = this.canvas;
+    if (!canvas) return this.size!;
+    const ratio = globalThis.devicePixelRatio || 1;
+    const width = canvas.clientWidth || canvas.width;
+    const height = canvas.clientHeight || canvas.height;
+    const pw = Math.round(width * ratio);
+    const ph = Math.round(height * ratio);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    return { width, height, ratio };
+  }
+}
+
+function noteLabel(n: NoteEvent, fingering: boolean, names: boolean): string {
+  const parts: string[] = [];
+  if (names) parts.push(`${NOTE_NAMES[n.pitch.midi % 12]!.replace('#', '♯')}`);
+  if (fingering && n.fingering[0] !== undefined) parts.push(String(n.fingering[0]));
+  return parts.join(' ');
+}
+
+function isBlack(byMidi: Map<number, KeyRect>, n: NoteEvent): boolean {
+  return byMidi.get(n.pitch.midi)?.black ?? false;
+}
+
+function roundRect(g: DrawingContext, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.arcTo(x + w, y, x + w, y + h, rr);
+  g.arcTo(x + w, y + h, x, y + h, rr);
+  g.arcTo(x, y + h, x, y, rr);
+  g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
+}
+
+function clamp(v: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, v));
+}
+
+function isCanvas(t: unknown): t is HTMLCanvasElement {
+  return typeof (t as HTMLCanvasElement).getContext === 'function';
+}
+
+function resolveOptions(options: PianoRollOptions) {
+  return {
+    mode: options.mode ?? 'falling',
+    range: options.range ?? 'fit',
+    beatsVisible: options.beatsVisible ?? 8,
+    keyboardHeight: options.keyboardHeight ?? 0,
+    showFingering: options.showFingering ?? true,
+    showNoteNames: options.showNoteNames ?? false,
+    labelCs: options.labelCs ?? true,
+    showBars: options.showBars ?? true,
+    colors: { ...DEFAULT_COLORS, ...options.colors },
+  } satisfies Required<Omit<PianoRollOptions, 'colors'>> & { colors: RollColors };
+}
+
+function stripUndefined<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== 'colors')) as Partial<T>;
+}

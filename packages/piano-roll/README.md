@@ -1,0 +1,65 @@
+# @pianomg/piano-roll
+
+Falling notes onto a piano keyboard, drawn on a canvas from a MusicXML or MIDI score. Notes are coloured by hand, carry their finger numbers, and light up their keys as they sound. It can also draw just the keyboard strip, to sit under sheet music.
+
+Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). MIT licensed, no dependencies besides [`@pianomg/score-model`](../score-model).
+
+## Install
+
+```sh
+npm install @pianomg/piano-roll @pianomg/score-model
+```
+
+## Use
+
+```ts
+import { loadScore } from '@pianomg/score-model';
+import { PianoRoll } from '@pianomg/piano-roll';
+
+const score = loadScore(fileBytes);
+const roll = new PianoRoll(document.querySelector('canvas')!, score, { beatsVisible: 8 });
+
+// Redraw every frame from a @pianomg/practice-player PracticePlayer (position, muted hand and loop):
+const stop = roll.follow(player);
+
+// Or draw a frame yourself:
+roll.render({ beat: 6, mutedHands: ['left'], loop: { start: 4, end: 12 }, pressed: [60, 64] });
+```
+
+Size the canvas with CSS; the roll matches its pixels to the screen on every frame.
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `mode` | `'falling'` | `'falling'` notes onto the keyboard, or `'keyboard'` for just the lit keyboard strip |
+| `range` | `'fit'` | Keys to draw: `'fit'` the piece (at least two octaves), `'full'` all 88, or `[low, high]` MIDI numbers |
+| `beatsVisible` | `8` | Beats of music above the keyboard. Notes fall at the same spacing at any practice speed |
+| `keyboardHeight` | a fifth of the canvas | Keyboard height in CSS pixels |
+| `showFingering` | `true` | Finger numbers on notes |
+| `showNoteNames` | `false` | Letter names on notes |
+| `labelCs` | `true` | Label every C, with middle C as C4 |
+| `showBars` | `true` | Bar lines and numbers in the falling area |
+| `colors` | light theme | Any of `rightHand`, `leftHand`, `background`, `grid`, `label`, `whiteKey`, `blackKey`, `keyEdge`, `loop`, `pressed`, `noteText` |
+
+Change options later with `roll.setOptions(...)`.
+
+### Theming from CSS
+
+`colorsFromCss(element)` reads `--pianomg-right-hand`, `--pianomg-left-hand`, `--pianomg-background`, `--pianomg-grid`, `--pianomg-label`, `--pianomg-white-key`, `--pianomg-black-key`, `--pianomg-key-edge`, `--pianomg-loop`, `--pianomg-pressed` and `--pianomg-note-text`, resolving `var()` and `light-dark()` (which a canvas can't use directly). Call it again when the theme changes:
+
+```ts
+roll.setOptions({ colors: colorsFromCss(document.documentElement) });
+```
+
+`DEFAULT_COLORS` and `DARK_COLORS` are ready-made light and dark sets.
+
+## Other exports
+
+- `keyboardLayout(low, high, width)`: key rectangles, for hit-testing taps on the keyboard (`roll.keys()` gives the current ones).
+- `fitRange(score)`, `isBlackKey(midi)`, `FULL_RANGE`.
+- `notesInWindow(notes, from, to)` and `soundingKeys(notes, beat)`.
+
+## License
+
+MIT.

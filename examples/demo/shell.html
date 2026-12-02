@@ -1,0 +1,108 @@
+<title>PianOMG Practice Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE everyday: a practice tool for a young learner, friendly but tidy
+   IDEA the lid of a practice piano: sheet music above, falling notes onto a keyboard below, right hand coral, left hand indigo
+   PICTURE the sheet with its moving cursor and the falling notes lighting the keys
+   COLOUR white ground, ink #16161d, coral #f2542d (right hand), indigo #3b48d1 (left hand), soft lemon loop band
+   TYPE Rubik 800 for the title, Rubik 400/600 for text
+   LAYOUT laptop: title row with piece picker, roll full width, controls in one row of panels, then what was read; phone: title, roll, controls stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121218);--ink:light-dark(#16161d,#f1f1f5);--muted:light-dark(#5d5d6b,#a4a4b4);--panel:light-dark(#f4f4f7,#1c1c25);--edge:light-dark(#dedee6,#2e2e3b);--grid:light-dark(#e3e3ea,#2a2a36);--rh:light-dark(#f2542d,#ff7a57);--lh:light-dark(#3b48d1,#7d88ff);--head:light-dark(#16161d,#f1f1f5);--loop:light-dark(#fff1b8,#3a3415);--warnBand:light-dark(#e0a100,#e8b938);--cursor:light-dark(rgba(242,84,45,.28),rgba(255,122,87,.35));--loopBand:light-dark(rgba(255,214,10,.28),rgba(255,214,10,.16));--ok:light-dark(#1d7a46,#5fd393);--warn:light-dark(#8a5a00,#f0c45a);--err:light-dark(#b42318,#ff8a80)}
+:root{--pianomg-right-hand:var(--rh);--pianomg-left-hand:var(--lh);--pianomg-background:var(--bg);--pianomg-grid:var(--grid);--pianomg-label:var(--muted);--pianomg-loop:var(--loopBand);--pianomg-ink:var(--ink);--pianomg-muted:var(--muted);--pianomg-surface:var(--bg);--pianomg-panel:var(--panel);--pianomg-edge:var(--edge);--pianomg-accent:var(--rh);--pianomg-focus:var(--lh);--pianomg-font:500 16px/1.45 Rubik,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0}
+h1 span{display:block;font-size:16px;font-weight:500;letter-spacing:0;color:var(--muted);margin-top:8px}
+.pick{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,input[type=file]{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:9px 12px}
+input[type=file]{max-width:100%;font-size:14px}
+.err{color:var(--err);margin:8px 0 0;font-size:15px}
+.stage{margin-top:22px;border:1px solid var(--edge);border-radius:16px;padding:14px 14px 10px;background:var(--bg)}
+.titleRow{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;padding:0 4px 6px}
+.titleRow h2{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.titleRow small{color:var(--muted);font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);padding:8px 4px 0}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+pianomg-practice-controls{margin-top:16px}
+.stageTop{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:0 4px 10px}
+.looks{display:flex;flex-wrap:wrap;gap:4px 18px}
+.check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
+.check input{width:20px;height:20px;margin:0;accent-color:var(--lh)}
+pianomg-view-mode{max-width:100%}
+#sheetScroll{max-height:clamp(220px,36vh,380px);overflow:auto;border-radius:10px;cursor:pointer;-webkit-overflow-scrolling:touch}
+#sheet{min-height:100%}
+.rollBox{position:relative;height:clamp(240px,42vh,440px)}
+.rollBox canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px}
+#views{display:grid;gap:12px}
+#views[data-mode=sheet] #sheetScroll{max-height:clamp(260px,56vh,620px)}
+#views[data-mode=sheet] .rollBox{height:clamp(64px,9vw,96px)}
+#views[data-mode=falling] #sheetScroll{display:none}
+#sheetNote{color:var(--muted);font-size:15px;margin:0 4px 8px}
+.read{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;margin-top:8px}
+.read h3{font-size:18px;margin:0 0 10px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:0}
+dl div{border-top:1px solid var(--edge);padding-top:8px}
+dt{font-size:13px;color:var(--muted)}
+dd{margin:0;font-weight:600;white-space:nowrap}
+ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+li{padding:10px 12px;border-radius:10px;background:var(--panel);font-size:15px}
+li b{margin-right:6px}
+li.ok{color:var(--ok);font-weight:600}
+li.warning b{color:var(--warn)}
+li.error b{color:var(--err)}
+li.info b{color:var(--muted)}
+.foot{color:var(--muted);font-size:14px;margin-top:20px}
+@media(max-width:720px){.read{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="band">
+  <header class="wrap">
+    <h1>PianOMG practice demo<span>Phases 1 and 2: sheet music, falling notes and practice controls</span></h1>
+    <div>
+      <div class="pick">
+        <select id="piece" aria-label="Choose a piece"></select>
+        <input id="file" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi" aria-label="Open your own score">
+      </div>
+      <p id="fileError" class="err" hidden></p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="stage" aria-label="The piece">
+      <div class="titleRow"><h2 id="pieceTitle">Loading…</h2><small id="composer"></small></div>
+      <div class="stageTop">
+        <pianomg-view-mode id="viewMode" value="both" label="Show"></pianomg-view-mode>
+        <div class="looks">
+          <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
+          <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>
+          <label class="check"><input type="checkbox" id="noteNames">Note names</label>
+        </div>
+      </div>
+      <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
+      <div id="views" data-mode="both">
+        <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
+        <div class="rollBox"><canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard"></canvas></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers. Tap a bar in the music to jump there. Space bar plays and pauses.</span></div>
+    </section>
+
+    <pianomg-practice-controls id="controls"></pianomg-practice-controls>
+
+    <section class="read" aria-label="What PianOMG read from the file">
+      <div><h3>What PianOMG read</h3><dl id="facts"></dl></div>
+      <div><h3>Score check</h3><ul id="issues"></ul></div>
+    </section>
+
+    <p class="foot">The piano here is a simple synthesised sound so this page needs no downloads; the app will use a recorded grand piano. Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). Ode to Joy is Beethoven, public domain. Open your own .musicxml, .mxl or .mid file to try it; nothing leaves your device.</p>
+  </main>
+</div>
+<script type="module">
+/*BUNDLE*/
+</script>

@@ -9,10 +9,10 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | # | Package | What it does | Status |
 | --- | --- | --- | --- |
 | 1 | [`@pianomg/score-model`](packages/score-model) | Reads .musicxml, .mxl and .mid into one timeline of notes, hands, fingerings, bars and tempo, and flags bars that don't add up | v0.1 |
-| 2 | [`@pianomg/practice-player`](packages/practice-player) | Sampled piano playback at any tempo without distortion: mute a hand, A–B loop, metronome, count-in | **v0.1, in progress** |
-| 3 | `score-view` | Sheet music with a moving cursor and practice overlays | Planned |
-| 4 | `piano-roll` | Falling notes and an on-screen keyboard | Planned |
-| 5 | `practice-controls` | Play, tempo, loop and hands controls | Planned |
+| 2 | [`@pianomg/practice-player`](packages/practice-player) | Sampled piano playback at any tempo without distortion: mute a hand, A–B loop, metronome, count-in | v0.1 |
+| 3 | [`@pianomg/score-view`](packages/score-view) | Sheet music with a cursor that follows playback, colour by hand, fingers, note names and loop shading | v0.1 |
+| 4 | [`@pianomg/piano-roll`](packages/piano-roll) | Falling notes onto a keyboard, or a lit keyboard strip | v0.1 |
+| 5 | [`@pianomg/practice-controls`](packages/practice-controls) | Child-friendly Web Components for play, speed, hands, loop, metronome and view | v0.1 |
 | 6 | `midi-input` | Digital piano input over USB and Bluetooth, including Android | Planned |
 | 7 | `performance-matcher` | Wait mode, Flow-mode scoring and a bar-by-bar report | Planned |
 | 8 | `score-doctor` | Import checks and scanning guidance | Planned |
@@ -20,6 +20,10 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 10 | `mic-input` | Listening to an acoustic piano | Later |
 | 11 | `accompaniment` | Backing grooves that follow the tempo | Later |
 | 12 | `fingering` | Suggested finger numbers | Later |
+
+## Try it
+
+Open [`examples/demo/index.html`](examples/demo) in a browser to try every package so far.
 
 ## Development
 

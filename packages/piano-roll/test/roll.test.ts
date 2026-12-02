@@ -1,0 +1,163 @@
+import { parseMusicXml } from '@pianomg/score-model';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_COLORS, PianoRoll, fitRange, isBlackKey, keyboardLayout, notesInWindow, soundingKeys, type DrawingContext } from '../src/index.js';
+
+// Bar 1: right hand C5 D5 E5 F5 (fingers 1 2 3 4), left hand C3 whole. Bar 2: right G5, left E3.
+const xml = `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">
+<measure number="1">
+  <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+  <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff><notations><technical><fingering>1</fingering></technical></notations></note>
+  <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff><notations><technical><fingering>2</fingering></technical></notations></note>
+  <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff><notations><technical><fingering>3</fingering></technical></notations></note>
+  <note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration><staff>1</staff><notations><technical><fingering>4</fingering></technical></notations></note>
+  <backup><duration>4</duration></backup>
+  <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><staff>2</staff></note>
+</measure>
+<measure number="2">
+  <note><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><staff>1</staff></note>
+  <backup><duration>4</duration></backup>
+  <note><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><staff>2</staff></note>
+</measure>
+</part></score-partwise>`;
+const score = parseMusicXml(xml);
+
+/** A fake canvas context that records filled rectangles and text with the colour they used. */
+function recorder() {
+  const rects: Array<{ x: number; y: number; w: number; h: number; fill: string; alpha: number }> = [];
+  const texts: Array<{ text: string; x: number; y: number }> = [];
+  const state = { fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1, font: '', textAlign: 'left', textBaseline: 'alphabetic' };
+  let path: { x: number; y: number }[] = [];
+  const context = {
+    ...state,
+    save() {},
+    restore() {},
+    setTransform() {},
+    clearRect() {},
+    strokeRect() {},
+    stroke() {},
+    fillRect(x: number, y: number, w: number, h: number) {
+      rects.push({ x, y, w, h, fill: String(context.fillStyle), alpha: context.globalAlpha });
+    },
+    beginPath() {
+      path = [];
+    },
+    moveTo(x: number, y: number) {
+      path.push({ x, y });
+    },
+    lineTo(x: number, y: number) {
+      path.push({ x, y });
+    },
+    arcTo(x1: number, y1: number) {
+      path.push({ x: x1, y: y1 });
+    },
+    closePath() {},
+    fill() {
+      const xs = path.map((p) => p.x);
+      const ys = path.map((p) => p.y);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      rects.push({ x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, fill: String(context.fillStyle), alpha: context.globalAlpha });
+    },
+    fillText(text: string, x: number, y: number) {
+      texts.push({ text, x, y });
+    },
+  };
+  return { context: context as unknown as DrawingContext, rects, texts };
+}
+
+describe('keyboard layout', () => {
+  it('knows black keys', () => {
+    expect([60, 61, 62, 63, 64, 65, 66].map(isBlackKey)).toEqual([false, true, false, true, false, false, true]);
+  });
+
+  it('shares the width between white keys and puts black keys between them', () => {
+    const keys = keyboardLayout(60, 72, 800); // C4 to C5: 8 white keys
+    const whites = keys.filter((k) => !k.black);
+    expect(whites).toHaveLength(8);
+    expect(whites[0]!.width).toBe(100);
+    expect(whites[7]!.x).toBe(700);
+    const cSharp = keys.find((k) => k.midi === 61)!;
+    expect(cSharp.black).toBe(true);
+    expect(cSharp.x + cSharp.width / 2).toBeGreaterThan(80);
+    expect(cSharp.x + cSharp.width / 2).toBeLessThan(100);
+  });
+
+  it('fits the range to the piece, to white keys, at least two octaves', () => {
+    const [low, high] = fitRange(score);
+    expect(low).toBeLessThanOrEqual(48 - 2);
+    expect(high).toBeGreaterThanOrEqual(79 + 2);
+    expect(isBlackKey(low) || isBlackKey(high)).toBe(false);
+    const tiny = parseMusicXml(xml.replace(/<measure number="2">[\s\S]*<\/measure>\n<\/part>/, '</part>'));
+    const [l2, h2] = fitRange({ ...tiny, notes: tiny.notes.slice(0, 1) });
+    expect(h2 - l2 + 1).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe('timing helpers', () => {
+  it('finds notes in a window of beats', () => {
+    expect(notesInWindow(score.notes, 2, 4).map((n) => n.pitch.name)).toEqual(['C3', 'E5', 'F#5']);
+  });
+
+  it('finds the keys sounding at a beat', () => {
+    expect([...soundingKeys(score.notes, 1.5).keys()].sort()).toEqual([48, 74]);
+    expect([...soundingKeys(score.notes, 4).keys()].sort()).toEqual([52, 79]);
+  });
+});
+
+describe('drawing', () => {
+  it('lights the keys being played in their hand colour', () => {
+    const { context, rects } = recorder();
+    const roll = new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84] });
+    roll.render(1.5); // C3 (left) and D5 (right) sounding
+    const keys = roll.keys();
+    const kbTop = 400 - 80; // a fifth of the height
+    const lit = (midi: number, colour: string) => {
+      const k = keys.find((key) => key.midi === midi)!;
+      return rects.some((r) => r.fill === colour && r.y >= kbTop && Math.abs(r.x - (k.x + 1)) < 0.01);
+    };
+    expect(lit(74, DEFAULT_COLORS.rightHand)).toBe(true);
+    expect(lit(48, DEFAULT_COLORS.leftHand)).toBe(true);
+    expect(lit(76, DEFAULT_COLORS.rightHand)).toBe(false);
+  });
+
+  it('draws upcoming notes above the keyboard, nearer notes lower', () => {
+    const { context, rects } = recorder();
+    new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84], beatsVisible: 8 }).render(0);
+    const notes = rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand && r.y < 320);
+    expect(notes.length).toBe(5);
+    // 320 px for 8 beats = 40 px a beat. C5 sits just above the keyboard; G5 (beat 4) 160 px higher.
+    const sorted = [...notes].sort((a, b) => b.y - a.y);
+    expect(sorted[0]!.y + sorted[0]!.h).toBeCloseTo(320, 0);
+    expect(sorted[4]!.y + sorted[4]!.h).toBeCloseTo(160, 0);
+  });
+
+  it('writes finger numbers on notes and labels the Cs', () => {
+    const { context, texts } = recorder();
+    new PianoRoll({ context, width: 1200, height: 600 }, score, { range: [48, 84] }).render(0);
+    const words = texts.map((t) => t.text);
+    expect(words).toEqual(expect.arrayContaining(['1', '2', '3', '4', 'C3', 'C4', 'C5', 'C6']));
+  });
+
+  it('fades a muted hand', () => {
+    const { context, rects } = recorder();
+    new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, mutedHands: ['left'] });
+    const left = rects.filter((r) => r.fill === DEFAULT_COLORS.leftHand);
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.every((r) => r.alpha < 1)).toBe(true);
+    expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand).every((r) => r.alpha === 1)).toBe(true);
+  });
+
+  it('shades the loop and marks pressed keys', () => {
+    const { context, rects } = recorder();
+    new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, loop: { start: 0, end: 4 }, pressed: [60] });
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.loop && r.h > 100)).toBe(true);
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(true);
+  });
+
+  it('draws only the keyboard in keyboard mode', () => {
+    const { context, rects } = recorder();
+    new PianoRoll({ context, width: 880, height: 80 }, score, { mode: 'keyboard' }).render(0);
+    expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand).every((r) => r.y >= 0 && r.h <= 80)).toBe(true);
+    expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand)).toHaveLength(1); // only the lit C5 key
+  });
+});
