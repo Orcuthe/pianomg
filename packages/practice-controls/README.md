@@ -37,7 +37,7 @@ document.querySelector('pianomg-view-mode')!.addEventListener('change', (e) => {
 | `<pianomg-practice-controls>` | All five panels below in one responsive grid |
 | `<pianomg-transport>` | Play/Pause, Back to start, and "Bar 3, beat 2" |
 | `<pianomg-tempo>` | Speed as a percentage with the beats per minute, a slider and presets. Attributes `min`, `max`, `step`, `presets` ("50,75,100") |
-| `<pianomg-hands>` | Both, Right or Left |
+| `<pianomg-hands>` | Left, Both or Right |
 | `<pianomg-loop>` | Loop bars on or off, with from and to bars. The range is kept while the loop is off |
 | `<pianomg-click>` | Metronome and count-in. Attribute `count-in-bars` (default 1) |
 | `<pianomg-view-mode>` | A switch between views. Attribute `options` ("sheet:Sheet music,both:Both,falling:Falling notes") and `value`; fires `change` |

@@ -163,7 +163,7 @@ pianomg-practice-controls{margin-top:16px}
         </div>
         <div class="strip judged" aria-label="How to practise">
           <div class="pgroup"><span class="plabel">Practise</span><pianomg-view-mode id="practiceMode" value="listen" label="How to practise" options="listen:Listen,wait:Wait for me,along:Play along"></pianomg-view-mode></div>
-          <div class="pgroup youPlay"><span class="plabel">You play</span><pianomg-view-mode id="youPlay" value="right" label="Which hands you play" options="right:Right,left:Left,both:Both"></pianomg-view-mode></div>
+          <div class="pgroup youPlay"><span class="plabel">You play</span><pianomg-view-mode id="youPlay" value="right" label="Which hands you play" options="left:Left,both:Both,right:Right"></pianomg-view-mode></div>
           <p id="feedback" aria-live="polite" data-tone=""></p>
         </div>
         <div class="stageTop">
@@ -179,7 +179,7 @@ pianomg-practice-controls{margin-top:16px}
           <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
           <div class="rollBox"><canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard. Tap a key to play it."></canvas></div>
         </div>
-        <div class="legend"><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers. Tap a bar to jump there. Space bar plays and pauses.</span></div>
+        <div class="legend"><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers. Tap a bar to jump there. Space bar plays and pauses.</span></div>
       </div>
 
       <pianomg-practice-controls id="controls"></pianomg-practice-controls>
