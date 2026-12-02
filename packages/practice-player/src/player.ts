@@ -1,0 +1,405 @@
+import { beatAt, bpmAt, secondsAt, type Hand, type Measure, type Score } from '@pianomg/score-model';
+import type {
+  AudioClock,
+  Instrument,
+  Metronome,
+  PlayerEvents,
+  PlayerState,
+  ScheduledNote,
+  TempoInfo,
+  Ticker,
+} from './types.js';
+
+export interface PlayerOptions {
+  /** The audio clock, usually the AudioContext. */
+  clock: AudioClock;
+  instrument: Instrument;
+  metronome?: Metronome;
+  /** Defaults to setInterval. Tests pass a manual ticker. */
+  ticker?: Ticker;
+  /** How far ahead to schedule, in seconds. Default 0.15. */
+  lookahead?: number;
+  /** How often the scheduler runs, in milliseconds. Default 25. */
+  interval?: number;
+  /** Delay before the first note after pressing play, in seconds. Default 0.05. */
+  startDelay?: number;
+}
+
+export const MIN_SPEED = 0.1;
+export const MAX_SPEED = 2;
+const EPSILON = 1e-9;
+const MIN_NOTE_SECONDS = 0.03;
+
+type Listener<K extends keyof PlayerEvents> = (value: PlayerEvents[K]) => void;
+
+/**
+ * Plays a score for practice. Because it plays from notes rather than a recording,
+ * slowing down never distorts the sound: notes are simply triggered further apart.
+ *
+ * Positions are in quarter-note beats, the same units as `@pianomg/score-model`.
+ */
+export class PracticePlayer {
+  readonly score: Score;
+  private readonly clock: AudioClock;
+  private readonly instrument: Instrument;
+  private readonly metronome: Metronome | undefined;
+  private readonly ticker: Ticker;
+  private readonly lookahead: number;
+  private readonly interval: number;
+  private readonly startDelay: number;
+
+  private _state: PlayerState = 'stopped';
+  private _speed = 1;
+  private _metronomeOn = false;
+  private _countInBars = 0;
+  private _loop: { start: number; end: number } | null = null;
+  private readonly muted = new Set<Hand>();
+
+  /** Position while not playing. */
+  private restBeat = 0;
+  /** While playing: the audio time at which `anchorBeat` is (or was) heard. */
+  private anchorTime = 0;
+  private anchorBeat = 0;
+  /** Everything before this beat has been handed to the instrument. */
+  private scheduledUntil = 0;
+
+  private readonly listeners: { [K in keyof PlayerEvents]: Set<Listener<K>> } = {
+    statechange: new Set(),
+    loop: new Set(),
+    note: new Set(),
+  };
+
+  constructor(score: Score, options: PlayerOptions) {
+    this.score = score;
+    this.clock = options.clock;
+    this.instrument = options.instrument;
+    this.metronome = options.metronome;
+    this.ticker = options.ticker ?? intervalTicker();
+    this.lookahead = options.lookahead ?? 0.15;
+    this.interval = options.interval ?? 25;
+    this.startDelay = options.startDelay ?? 0.05;
+  }
+
+  // ---- reading state -------------------------------------------------------
+
+  get state(): PlayerState {
+    return this._state;
+  }
+
+  get isPlaying(): boolean {
+    return this._state === 'playing' || this._state === 'counting-in';
+  }
+
+  /** Current position in quarter-note beats. Read it every animation frame to move a cursor. */
+  get position(): number {
+    if (!this.isPlaying) return this.restBeat;
+    const now = this.clock.currentTime;
+    if (now < this.anchorTime) return this.anchorBeat;
+    let beat = this.beatAtTime(now);
+    if (this._loop && beat >= this._loop.end) beat = this._loop.start + (beat - this._loop.end);
+    return Math.min(beat, this.score.duration);
+  }
+
+  /** Index into `score.measures` of the bar at the current position. */
+  get measureIndex(): number {
+    return measureIndexAt(this.score.measures, this.position);
+  }
+
+  get speed(): number {
+    return this._speed;
+  }
+
+  get tempo(): TempoInfo {
+    const targetBpm = bpmAt(this.score, this.position);
+    return { targetBpm, currentBpm: targetBpm * this._speed, percent: Math.round(this._speed * 100) };
+  }
+
+  get loop(): { start: number; end: number } | null {
+    return this._loop ? { ...this._loop } : null;
+  }
+
+  get metronomeOn(): boolean {
+    return this._metronomeOn;
+  }
+
+  get countInBars(): number {
+    return this._countInBars;
+  }
+
+  isHandMuted(hand: Hand): boolean {
+    return this.muted.has(hand);
+  }
+
+  on<K extends keyof PlayerEvents>(event: K, listener: Listener<K>): () => void {
+    this.listeners[event].add(listener);
+    return () => this.listeners[event].delete(listener);
+  }
+
+  // ---- transport -----------------------------------------------------------
+
+  play(): void {
+    if (this.isPlaying) return;
+    const end = this._loop?.end ?? this.score.duration;
+    if (this._state === 'ended' || this.restBeat >= end - EPSILON) this.restBeat = this._loop?.start ?? 0;
+
+    const now = this.clock.currentTime;
+    let startAt = now + this.startDelay;
+    if (this._countInBars > 0 && this.metronome) startAt = this.scheduleCountIn(startAt);
+    this.anchor(this.restBeat, startAt);
+    this.setState(startAt > now + this.startDelay + EPSILON ? 'counting-in' : 'playing');
+    this.ticker.start(() => this.tick(), this.interval);
+    this.tick();
+  }
+
+  pause(): void {
+    if (!this.isPlaying) return;
+    this.restBeat = this.position;
+    this.halt();
+    this.setState('paused');
+  }
+
+  /** Stop and go back to the start of the loop, or of the piece. */
+  stop(): void {
+    this.halt();
+    this.restBeat = this._loop?.start ?? 0;
+    this.setState('stopped');
+  }
+
+  toggle(): void {
+    if (this.isPlaying) this.pause();
+    else this.play();
+  }
+
+  /** Jump to a beat. Keeps playing if playing. */
+  seek(beat: number): void {
+    const target = clamp(beat, 0, this.score.duration);
+    if (!this.isPlaying) {
+      this.restBeat = target;
+      if (this._state === 'ended') this.setState('paused');
+      return;
+    }
+    this.silence();
+    this.anchor(target, this.clock.currentTime + this.startDelay);
+    if (this._state === 'counting-in') this.setState('playing');
+    this.tick();
+  }
+
+  /** Jump to the start of a bar (0-based index into `score.measures`). */
+  seekToBar(measureIndex: number): void {
+    const m = this.score.measures[clamp(measureIndex, 0, this.score.measures.length - 1)];
+    this.seek(m?.start ?? 0);
+  }
+
+  // ---- practice settings ---------------------------------------------------
+
+  /** Practice speed: 1 is the written tempo, 0.5 half speed. Clamped to 0.1–2. */
+  setSpeed(speed: number): void {
+    const next = clamp(speed, MIN_SPEED, MAX_SPEED);
+    if (next === this._speed) return;
+    if (this.isPlaying && this.clock.currentTime >= this.anchorTime) {
+      // Re-anchor at the current moment so the position doesn't jump.
+      const now = this.clock.currentTime;
+      const beat = this.beatAtTime(now);
+      this._speed = next;
+      this.anchorBeat = beat;
+      this.anchorTime = now;
+    } else {
+      this._speed = next;
+    }
+  }
+
+  /** Set speed from a tempo in quarter notes per minute, relative to the tempo written at the current position. */
+  setTargetBpm(bpm: number): void {
+    this.setSpeed(bpm / bpmAt(this.score, this.position));
+  }
+
+  /** Silence one hand, so the learner can play it while hearing the other. */
+  setHandMuted(hand: Hand, muted: boolean): void {
+    if (muted) this.muted.add(hand);
+    else this.muted.delete(hand);
+  }
+
+  /** Loop between two beats. Playback jumps back to `start` on reaching `end`. */
+  setLoop(start: number, end: number): void {
+    const a = clamp(Math.min(start, end), 0, this.score.duration);
+    const b = clamp(Math.max(start, end), 0, this.score.duration);
+    if (b - a < EPSILON) return;
+    this._loop = { start: a, end: b };
+    const pos = this.position;
+    if (pos < a - EPSILON || pos >= b) this.seek(a);
+  }
+
+  /** Loop whole bars, from the start of `fromIndex` to the end of `toIndex` (0-based, inclusive). */
+  setLoopBars(fromIndex: number, toIndex: number): void {
+    const measures = this.score.measures;
+    const first = measures[clamp(Math.min(fromIndex, toIndex), 0, measures.length - 1)];
+    const last = measures[clamp(Math.max(fromIndex, toIndex), 0, measures.length - 1)];
+    if (first && last) this.setLoop(first.start, last.start + last.duration);
+  }
+
+  clearLoop(): void {
+    this._loop = null;
+  }
+
+  setMetronome(on: boolean): void {
+    this._metronomeOn = on;
+  }
+
+  /** Bars of metronome clicks before playback starts. 0 turns the count-in off. */
+  setCountIn(bars: number): void {
+    this._countInBars = Math.max(0, Math.floor(bars));
+  }
+
+  /** Stop playback and release the timer. Call when the player is no longer needed. */
+  dispose(): void {
+    this.halt();
+    for (const set of Object.values(this.listeners)) set.clear();
+  }
+
+  // ---- scheduling ----------------------------------------------------------
+
+  /** Hand everything due before now + lookahead to the instrument. Runs every `interval` ms. */
+  private tick(): void {
+    if (!this.isPlaying) return;
+    const now = this.clock.currentTime;
+    if (this._state === 'counting-in' && now >= this.anchorTime) this.setState('playing');
+    const horizon = now + this.lookahead;
+
+    for (let guard = 0; guard < 1000; guard++) {
+      const end = this._loop?.end ?? this.score.duration;
+      const horizonBeat = horizon < this.anchorTime ? this.anchorBeat : this.beatAtTime(horizon);
+      const windowEnd = Math.min(horizonBeat, end);
+      if (windowEnd > this.scheduledUntil) {
+        this.scheduleNotes(this.scheduledUntil, windowEnd, end);
+        if (this._metronomeOn && this.metronome) this.scheduleClicks(this.scheduledUntil, windowEnd);
+        this.scheduledUntil = windowEnd;
+      }
+      if (horizonBeat < end - EPSILON) return;
+
+      if (this._loop) {
+        const loop = this._loop;
+        this.anchor(loop.start, this.timeOfBeat(loop.end));
+        this.emit('loop', { ...loop });
+        continue;
+      }
+      if (now >= this.timeOfBeat(end)) {
+        this.halt();
+        this.restBeat = this.score.duration;
+        this.setState('ended');
+      }
+      return;
+    }
+  }
+
+  private scheduleNotes(from: number, to: number, end: number): void {
+    for (const n of this.score.notes) {
+      if (n.start < from - EPSILON) continue;
+      if (n.start >= to - EPSILON) break;
+      if (this.muted.has(n.hand)) continue;
+      const stop = Math.min(n.start + n.duration, end);
+      const note: ScheduledNote = {
+        id: n.id,
+        midi: n.pitch.midi,
+        velocity: n.velocity,
+        time: this.timeOfBeat(n.start),
+        duration: Math.max(MIN_NOTE_SECONDS, this.timeOfBeat(stop) - this.timeOfBeat(n.start)),
+        hand: n.hand,
+      };
+      this.instrument.playNote(note);
+      this.emit('note', note);
+    }
+  }
+
+  private scheduleClicks(from: number, to: number): void {
+    const measures = this.score.measures;
+    for (let i = measureIndexAt(measures, from); i < measures.length; i++) {
+      const m = measures[i]!;
+      if (m.start >= to - EPSILON) break;
+      const step = 4 / m.timeSignature.beatType;
+      // Count beats from the end of a pickup bar so its clicks line up with the full bars.
+      const offset = m.implicit || m.duration < (m.timeSignature.beats * step) - EPSILON ? m.duration % step : 0;
+      for (let b = m.start + offset; b < m.start + m.duration - EPSILON; b += step) {
+        if (b < from - EPSILON || b >= to - EPSILON) continue;
+        const beatNumber = Math.round((b - m.start - offset) / step);
+        const accent = beatNumber === 0 && !m.implicit;
+        this.metronome!.click(this.timeOfBeat(b), accent);
+      }
+    }
+  }
+
+  /** Schedule the count-in clicks starting at `at` and return when the music should start. */
+  private scheduleCountIn(at: number): number {
+    const m = this.score.measures[measureIndexAt(this.score.measures, this.restBeat)];
+    const beats = m?.timeSignature.beats ?? 4;
+    const step = 4 / (m?.timeSignature.beatType ?? 4);
+    const clickSeconds = (step * 60) / bpmAt(this.score, this.restBeat) / this._speed;
+    const total = this._countInBars * beats;
+    for (let i = 0; i < total; i++) this.metronome!.click(at + i * clickSeconds, i % beats === 0);
+    return at + total * clickSeconds;
+  }
+
+  // ---- time conversion -----------------------------------------------------
+
+  private anchor(beat: number, time: number): void {
+    this.anchorBeat = beat;
+    this.anchorTime = time;
+    this.scheduledUntil = beat;
+  }
+
+  private timeOfBeat(beat: number): number {
+    return this.anchorTime + (secondsAt(this.score, beat) - secondsAt(this.score, this.anchorBeat)) / this._speed;
+  }
+
+  private beatAtTime(time: number): number {
+    return beatAt(this.score, secondsAt(this.score, this.anchorBeat) + (time - this.anchorTime) * this._speed);
+  }
+
+  // ---- helpers -------------------------------------------------------------
+
+  private halt(): void {
+    this.ticker.stop();
+    this.silence();
+  }
+
+  private silence(): void {
+    this.instrument.stopAll();
+    this.metronome?.stopAll?.();
+  }
+
+  private setState(state: PlayerState): void {
+    if (state === this._state) return;
+    this._state = state;
+    this.emit('statechange', state);
+  }
+
+  private emit<K extends keyof PlayerEvents>(event: K, value: PlayerEvents[K]): void {
+    for (const listener of this.listeners[event]) listener(value);
+  }
+}
+
+function measureIndexAt(measures: Measure[], beat: number): number {
+  let index = 0;
+  for (let i = 0; i < measures.length; i++) {
+    if (measures[i]!.start <= beat + EPSILON) index = i;
+    else break;
+  }
+  return index;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function intervalTicker(): Ticker {
+  let handle: ReturnType<typeof setInterval> | undefined;
+  return {
+    start(callback, intervalMs) {
+      if (handle !== undefined) clearInterval(handle);
+      handle = setInterval(callback, intervalMs);
+    },
+    stop() {
+      if (handle !== undefined) clearInterval(handle);
+      handle = undefined;
+    },
+  };
+}

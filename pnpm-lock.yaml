@@ -15,6 +15,22 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)
 
+  packages/practice-player:
+    dependencies:
+      '@pianomg/score-model':
+        specifier: workspace:^
+        version: link:../score-model
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)
+
   packages/score-model:
     dependencies:
       '@tonejs/midi':

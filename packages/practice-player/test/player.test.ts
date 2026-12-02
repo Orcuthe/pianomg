@@ -1,0 +1,291 @@
+import { parseMusicXml } from '@pianomg/score-model';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PracticePlayer, type Instrument, type Metronome, type PlayerState, type ScheduledNote, type Ticker } from '../src/index.js';
+
+// Two bars of 4/4 at 120 bpm, so one beat lasts 0.5 s.
+// Right hand: C5 D5 E5 F5 | G5 (whole). Left hand: C3 (whole) | E3 (whole).
+const xml = `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">
+<measure number="1">
+  <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+  <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type></direction>
+  <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+  <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+  <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+  <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+  <backup><duration>4</duration></backup>
+  <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><staff>2</staff></note>
+</measure>
+<measure number="2">
+  <note><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><staff>1</staff></note>
+  <backup><duration>4</duration></backup>
+  <note><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><staff>2</staff></note>
+</measure>
+</part></score-partwise>`;
+const score = parseMusicXml(xml);
+
+class FakeClock {
+  currentTime = 0;
+}
+
+class ManualTicker implements Ticker {
+  callback: (() => void) | undefined;
+  start(callback: () => void) {
+    this.callback = callback;
+  }
+  stop() {
+    this.callback = undefined;
+  }
+}
+
+class RecordingInstrument implements Instrument {
+  notes: ScheduledNote[] = [];
+  stops = 0;
+  playNote(note: ScheduledNote) {
+    this.notes.push(note);
+  }
+  stopAll() {
+    this.stops++;
+  }
+  /** Note names in order with their start times, rounded to milliseconds. */
+  timeline() {
+    const names: Record<number, string> = { 72: 'C5', 74: 'D5', 76: 'E5', 77: 'F5', 79: 'G5', 48: 'C3', 52: 'E3' };
+    return this.notes.map((n) => [names[n.midi] ?? n.midi, Math.round(n.time * 1000) / 1000]);
+  }
+}
+
+class RecordingMetronome implements Metronome {
+  clicks: Array<[number, boolean]> = [];
+  click(time: number, accent: boolean) {
+    this.clicks.push([Math.round(time * 1000) / 1000, accent]);
+  }
+}
+
+let clock: FakeClock;
+let ticker: ManualTicker;
+let piano: RecordingInstrument;
+let metronome: RecordingMetronome;
+let player: PracticePlayer;
+
+/** Move the clock forward to `time`, running the scheduler every 25 ms as a real timer would. */
+function advanceTo(time: number) {
+  while (clock.currentTime < time - 1e-9) {
+    clock.currentTime = Math.min(time, clock.currentTime + 0.025);
+    ticker.callback?.();
+  }
+}
+
+beforeEach(() => {
+  clock = new FakeClock();
+  ticker = new ManualTicker();
+  piano = new RecordingInstrument();
+  metronome = new RecordingMetronome();
+  player = new PracticePlayer(score, { clock, instrument: piano, metronome, ticker, lookahead: 0.15, startDelay: 0.05 });
+});
+
+describe('playback timing', () => {
+  it('plays every note at the written tempo', () => {
+    player.play();
+    expect(player.state).toBe('playing');
+    advanceTo(4.5);
+    expect(piano.timeline()).toEqual([
+      ['C3', 0.05],
+      ['C5', 0.05],
+      ['D5', 0.55],
+      ['E5', 1.05],
+      ['F5', 1.55],
+      ['E3', 2.05],
+      ['G5', 2.05],
+    ]);
+    expect(piano.notes.find((n) => n.midi === 48)!.duration).toBeCloseTo(2);
+  });
+
+  it('only schedules a short way ahead, so changes take effect quickly', () => {
+    player.play();
+    expect(piano.timeline()).toEqual([
+      ['C3', 0.05],
+      ['C5', 0.05],
+    ]);
+    advanceTo(0.5);
+    expect(piano.notes).toHaveLength(3); // D5 at 0.55 is now inside the lookahead
+  });
+
+  it('slows down by spacing notes out, without changing them', () => {
+    player.setSpeed(0.5);
+    player.play();
+    advanceTo(9);
+    expect(piano.timeline().map(([, t]) => t)).toEqual([0.05, 0.05, 1.05, 2.05, 3.05, 4.05, 4.05]);
+    expect(piano.notes.find((n) => n.midi === 72)!.duration).toBeCloseTo(1);
+  });
+
+  it('changes speed mid-piece without jumping', () => {
+    player.play();
+    advanceTo(1.05); // beat 2
+    expect(player.position).toBeCloseTo(2);
+    player.setSpeed(0.5);
+    expect(player.position).toBeCloseTo(2);
+    advanceTo(3.05); // 2 s later at half speed = 2 more beats
+    expect(player.position).toBeCloseTo(4);
+  });
+
+  it('reports the target and current tempo', () => {
+    player.setTargetBpm(60);
+    expect(player.speed).toBe(0.5);
+    expect(player.tempo).toEqual({ targetBpm: 120, currentBpm: 60, percent: 50 });
+  });
+
+  it('clamps speed to a sensible range', () => {
+    player.setSpeed(0);
+    expect(player.speed).toBe(0.1);
+    player.setSpeed(5);
+    expect(player.speed).toBe(2);
+  });
+});
+
+describe('hands', () => {
+  it('mutes one hand', () => {
+    player.setHandMuted('left', true);
+    expect(player.isHandMuted('left')).toBe(true);
+    player.play();
+    advanceTo(4.5);
+    expect(piano.notes.every((n) => n.hand === 'right')).toBe(true);
+    expect(piano.notes).toHaveLength(5);
+  });
+});
+
+describe('transport', () => {
+  it('pauses and resumes from the same place', () => {
+    player.play();
+    advanceTo(1.05);
+    player.pause();
+    expect(player.state).toBe('paused');
+    expect(player.position).toBeCloseTo(2);
+    expect(piano.stops).toBe(1);
+    const before = piano.notes.length;
+    advanceTo(10); // time passes while paused
+    expect(piano.notes).toHaveLength(before);
+    player.play();
+    expect(player.position).toBeCloseTo(2);
+    advanceTo(10.1);
+    expect(piano.notes.at(-1)).toMatchObject({ midi: 76, time: 10.05 }); // E5 on beat 2
+  });
+
+  it('seeks while playing', () => {
+    player.play();
+    advanceTo(0.3);
+    player.seekToBar(1);
+    expect(piano.stops).toBe(1);
+    advanceTo(0.4);
+    expect(piano.timeline().slice(-2)).toEqual([
+      ['E3', 0.35],
+      ['G5', 0.35],
+    ]);
+  });
+
+  it('ends at the end and starts again from the top', () => {
+    const states: PlayerState[] = [];
+    player.on('statechange', (s) => states.push(s));
+    player.play();
+    advanceTo(4.2);
+    expect(player.state).toBe('ended');
+    expect(player.position).toBe(8);
+    expect(states).toEqual(['playing', 'ended']);
+    player.play();
+    expect(player.position).toBe(0);
+  });
+
+  it('stop returns to the start', () => {
+    player.play();
+    advanceTo(1);
+    player.stop();
+    expect(player.state).toBe('stopped');
+    expect(player.position).toBe(0);
+  });
+});
+
+describe('A–B loop', () => {
+  it('repeats the chosen bars', () => {
+    const loops: unknown[] = [];
+    player.on('loop', (l) => loops.push(l));
+    player.setLoopBars(0, 0);
+    expect(player.loop).toEqual({ start: 0, end: 4 });
+    player.play();
+    advanceTo(4.2);
+    expect(loops).toHaveLength(2);
+    expect(piano.timeline().filter(([n]) => n === 'C5').map(([, t]) => t)).toEqual([0.05, 2.05, 4.05]);
+    expect(piano.notes.some((n) => n.midi === 79)).toBe(false); // bar 2 never plays
+    expect(player.state).toBe('playing');
+  });
+
+  it('moves into the loop when set outside the current position', () => {
+    player.seek(1);
+    player.setLoopBars(1, 1);
+    expect(player.position).toBe(4);
+  });
+
+  it('cuts notes that would ring past the loop end', () => {
+    player.setLoop(0, 1);
+    player.play();
+    advanceTo(0.2);
+    expect(piano.notes.find((n) => n.midi === 48)!.duration).toBeCloseTo(0.5);
+  });
+});
+
+describe('metronome and count-in', () => {
+  it('clicks every beat with an accent on the first', () => {
+    player.setMetronome(true);
+    player.play();
+    advanceTo(2.0);
+    expect(metronome.clicks).toEqual([
+      [0.05, true],
+      [0.55, false],
+      [1.05, false],
+      [1.55, false],
+      [2.05, true],
+    ]);
+  });
+
+  it('counts in one bar before the music starts', () => {
+    player.setCountIn(1);
+    player.play();
+    expect(player.state).toBe('counting-in');
+    expect(metronome.clicks).toEqual([
+      [0.05, true],
+      [0.55, false],
+      [1.05, false],
+      [1.55, false],
+    ]);
+    expect(piano.notes).toHaveLength(0);
+    advanceTo(2.1);
+    expect(player.state).toBe('playing');
+    expect(piano.timeline().slice(0, 2)).toEqual([
+      ['C3', 2.05],
+      ['C5', 2.05],
+    ]);
+  });
+
+  it('counts in at the practice speed', () => {
+    player.setCountIn(1);
+    player.setSpeed(0.5);
+    player.play();
+    expect(metronome.clicks.map(([t]) => t)).toEqual([0.05, 1.05, 2.05, 3.05]);
+  });
+});
+
+describe('events', () => {
+  it('announces each note as it is scheduled', () => {
+    const ids: string[] = [];
+    player.on('note', (n) => ids.push(n.id));
+    player.play();
+    advanceTo(4.5);
+    expect(ids).toEqual(score.notes.map((n) => n.id));
+  });
+
+  it('stops calling listeners after unsubscribing', () => {
+    const seen: string[] = [];
+    const off = player.on('statechange', (s) => seen.push(s));
+    player.play();
+    off();
+    player.pause();
+    expect(seen).toEqual(['playing']);
+  });
+});
