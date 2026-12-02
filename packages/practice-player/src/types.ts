@@ -47,6 +47,17 @@ export interface PlayerEvents {
   loop: { start: number; end: number };
   /** A note was handed to the instrument. `time` is on the audio clock. */
   note: ScheduledNote;
+  /** Speed, hands, loop, metronome or count-in changed. Lets several controls stay in step. */
+  change: PracticeSettings;
+}
+
+/** The practice settings a learner can change. */
+export interface PracticeSettings {
+  speed: number;
+  mutedHands: Hand[];
+  loop: { start: number; end: number } | null;
+  metronome: boolean;
+  countInBars: number;
 }
 
 export interface TempoInfo {

@@ -5,6 +5,7 @@ import type {
   Metronome,
   PlayerEvents,
   PlayerState,
+  PracticeSettings,
   ScheduledNote,
   TempoInfo,
   Ticker,
@@ -67,6 +68,7 @@ export class PracticePlayer {
     statechange: new Set(),
     loop: new Set(),
     note: new Set(),
+    change: new Set(),
   };
 
   constructor(score: Score, options: PlayerOptions) {
@@ -124,6 +126,17 @@ export class PracticePlayer {
 
   get countInBars(): number {
     return this._countInBars;
+  }
+
+  /** All the practice settings at once. */
+  get settings(): PracticeSettings {
+    return {
+      speed: this._speed,
+      mutedHands: [...this.muted].sort(),
+      loop: this.loop,
+      metronome: this._metronomeOn,
+      countInBars: this._countInBars,
+    };
   }
 
   isHandMuted(hand: Hand): boolean {
@@ -206,6 +219,7 @@ export class PracticePlayer {
     } else {
       this._speed = next;
     }
+    this.changed();
   }
 
   /** Set speed from a tempo in quarter notes per minute, relative to the tempo written at the current position. */
@@ -215,8 +229,10 @@ export class PracticePlayer {
 
   /** Silence one hand, so the learner can play it while hearing the other. */
   setHandMuted(hand: Hand, muted: boolean): void {
+    if (muted === this.muted.has(hand)) return;
     if (muted) this.muted.add(hand);
     else this.muted.delete(hand);
+    this.changed();
   }
 
   /** Loop between two beats. Playback jumps back to `start` on reaching `end`. */
@@ -224,9 +240,11 @@ export class PracticePlayer {
     const a = clamp(Math.min(start, end), 0, this.score.duration);
     const b = clamp(Math.max(start, end), 0, this.score.duration);
     if (b - a < EPSILON) return;
+    if (this._loop && Math.abs(this._loop.start - a) < EPSILON && Math.abs(this._loop.end - b) < EPSILON) return;
     this._loop = { start: a, end: b };
     const pos = this.position;
     if (pos < a - EPSILON || pos >= b) this.seek(a);
+    this.changed();
   }
 
   /** Loop whole bars, from the start of `fromIndex` to the end of `toIndex` (0-based, inclusive). */
@@ -238,16 +256,23 @@ export class PracticePlayer {
   }
 
   clearLoop(): void {
+    if (!this._loop) return;
     this._loop = null;
+    this.changed();
   }
 
   setMetronome(on: boolean): void {
+    if (on === this._metronomeOn) return;
     this._metronomeOn = on;
+    this.changed();
   }
 
   /** Bars of metronome clicks before playback starts. 0 turns the count-in off. */
   setCountIn(bars: number): void {
-    this._countInBars = Math.max(0, Math.floor(bars));
+    const next = Math.max(0, Math.floor(bars));
+    if (next === this._countInBars) return;
+    this._countInBars = next;
+    this.changed();
   }
 
   /** Stop playback and release the timer. Call when the player is no longer needed. */
@@ -370,6 +395,10 @@ export class PracticePlayer {
     if (state === this._state) return;
     this._state = state;
     this.emit('statechange', state);
+  }
+
+  private changed(): void {
+    this.emit('change', this.settings);
   }
 
   private emit<K extends keyof PlayerEvents>(event: K, value: PlayerEvents[K]): void {

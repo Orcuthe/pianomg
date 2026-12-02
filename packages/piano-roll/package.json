@@ -1,0 +1,32 @@
+{
+  "name": "@pianomg/piano-roll",
+  "version": "0.1.0",
+  "description": "Falling notes onto a piano keyboard, or just a lit keyboard strip, drawn on a canvas from a MusicXML or MIDI score.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "piano-roll", "falling-notes", "keyboard", "canvas", "musicxml", "midi", "visualizer"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

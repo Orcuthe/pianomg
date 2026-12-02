@@ -280,6 +280,21 @@ describe('events', () => {
     expect(ids).toEqual(score.notes.map((n) => n.id));
   });
 
+  it('announces setting changes once each, so separate controls stay in step', () => {
+    const seen: unknown[] = [];
+    player.on('change', (s) => seen.push(s));
+    player.setSpeed(0.5);
+    player.setSpeed(0.5); // no change, no event
+    player.setHandMuted('left', true);
+    player.setLoopBars(0, 0);
+    player.setMetronome(true);
+    player.setCountIn(1);
+    player.clearLoop();
+    expect(seen).toHaveLength(6);
+    expect(seen.at(-1)).toEqual({ speed: 0.5, mutedHands: ['left'], loop: null, metronome: true, countInBars: 1 });
+    expect(player.settings).toEqual(seen.at(-1));
+  });
+
   it('stops calling listeners after unsubscribing', () => {
     const seen: string[] = [];
     const off = player.on('statechange', (s) => seen.push(s));

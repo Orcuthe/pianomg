@@ -46,13 +46,15 @@ player.position; // current beat; read it every animation frame to move a cursor
 | `setHandMuted(hand, muted)`, `isHandMuted(hand)` | Hear one hand only |
 | `setLoop(startBeat, endBeat)`, `setLoopBars(from, to)`, `clearLoop()` | A–B loop |
 | `setMetronome(on)`, `setCountIn(bars)` | Click on every beat (accent on beat 1) and count-in bars |
-| `position`, `measureIndex`, `state`, `speed`, `tempo`, `loop` | Read the current state |
-| `on('statechange' \| 'loop' \| 'note', listener)` | Events. Returns an unsubscribe function |
+| `position`, `measureIndex`, `state`, `speed`, `tempo`, `loop`, `settings` | Read the current state |
+| `on('statechange' \| 'loop' \| 'note' \| 'change', listener)` | Events. Returns an unsubscribe function |
 | `dispose()` | Stop and release the timer |
 
 States: `stopped`, `counting-in`, `playing`, `paused`, `ended`.
 
 The `note` event fires as each note is handed to the audio engine, about 0.15 s early, with its exact audio-clock `time`. Use it to light up keys at the right moment.
+
+The `change` event fires when speed, hands, loop, metronome or count-in change, with the new `settings`, so several controls can share one player.
 
 ### Bring your own sound
 

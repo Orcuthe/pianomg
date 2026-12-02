@@ -1,0 +1,69 @@
+# @pianomg/score-view
+
+Real sheet music for practice: a cursor that follows playback, notes coloured by hand, finger numbers, letter names under the notes for early readers, and shading over looped bars. Tap a bar to jump there.
+
+It draws with [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD-3-Clause) and reads the same file with [`@pianomg/score-model`](../score-model), so its positions are the same quarter-note beats that [`@pianomg/practice-player`](../practice-player) uses.
+
+Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). MIT licensed.
+
+## Install
+
+```sh
+npm install @pianomg/score-view @pianomg/score-model
+```
+
+## Use
+
+```ts
+import { ScoreView } from '@pianomg/score-view';
+
+const view = await ScoreView.create(document.querySelector('#sheet')!, fileBytes, {
+  colorByHand: true,
+  fingering: true,
+  noteNames: false,
+});
+
+view.score;                 // the timeline, ready for a PracticePlayer
+const stop = view.follow(player);           // cursor and loop shading follow the player
+view.onBarClick((bar) => player.seekToBar(bar));
+```
+
+Give the container (or `scrollContainer`) a fixed height with `overflow: auto` and the view scrolls to keep the cursor in sight.
+
+Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have no notation, so `create` throws a `ScoreViewError`; show them with [`@pianomg/piano-roll`](../piano-roll) instead.
+
+## API
+
+| Member | What it does |
+| --- | --- |
+| `ScoreView.create(container, input, options)` | Read and draw a score |
+| `moveTo(beat)` | Put the cursor on the note sounding at `beat`. Cheap enough to call every frame |
+| `follow(player)` | Call `moveTo` and `setLoop` every frame from a player. Returns a stop function |
+| `setLoopBars([from, to] \| null)`, `setLoop({start, end} \| null)` | Shade looped bars |
+| `onBarClick(listener)` | Taps on a bar, as a 0-based bar index |
+| `setOptions(options)` | Change how the music looks; redraws |
+| `measureIndex` | The bar the cursor is in |
+| `osmd` | The OpenSheetMusicDisplay instance, for anything else |
+| `dispose()` | Remove the music and listeners |
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `colorByHand` | `true` | Right and left hand in different colours |
+| `fingering` | `true` | Finger numbers from the score |
+| `noteNames` | `false` | Letter names under the notes |
+| `title` | `false` | Title and composer above the music |
+| `zoom` | `1` | Size of the music |
+| `followCursor` | `true` | Scroll to keep the cursor in view |
+| `scrollContainer` | the container | The element that scrolls |
+| `colors` | light theme | `rightHand`, `leftHand`, `ink`, `cursor`, `loop`, `noteName` |
+
+## Notes
+
+- Repeats: the timeline plays each bar once (see score-model's `unsupported-repeat` warning), so the cursor does too.
+- OpenSheetMusicDisplay adds about 1.3 MB (minified) to an app. Load this package only on screens that show sheet music.
+
+## License
+
+MIT. OpenSheetMusicDisplay is BSD-3-Clause.
