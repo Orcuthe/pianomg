@@ -1,0 +1,8 @@
+{
+  "appId": "app.pianomg.practice",
+  "appName": "PianOMG",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

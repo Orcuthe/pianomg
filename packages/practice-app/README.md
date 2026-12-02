@@ -1,0 +1,62 @@
+# PianOMG practice app
+
+The PianOMG app: everything in packages 1 to 8 and 10 put together for a beginner pianist. It runs as one offline web page, and as an Android app through [Capacitor](https://capacitorjs.com/).
+
+Part of [PianOMG](../../README.md). MIT licensed. This is an app, not a library, so it isn't published to npm.
+
+## What it does
+
+- **Your pieces.** A library kept on the device. It comes with three public-domain pieces (Ode to Joy, Twinkle Twinkle Little Star and Lightly Row), and you add your own as MusicXML (.musicxml, .mxl) or MIDI (.mid).
+- **Import check.** Every new piece goes through [`@pianomg/score-doctor`](../score-doctor), which points out bars a scan probably got wrong, with **Listen** and **Show** buttons for each.
+- **Practice.** Sheet music and falling notes that follow the music, with speed, hands, loop, metronome and count-in. Each piece remembers its speed, loop, hands and view.
+- **The listening switch.** It has four settings:
+  - **Off.** The app is a plain practice partner: it plays and the learner plays along on their own piano, with nothing judged.
+  - **Screen keys.** The letter keys and taps on the drawn keyboard.
+  - **Digital piano.** Web MIDI, by USB or Bluetooth.
+  - **Microphone.** An acoustic piano, heard through [`@pianomg/mic-input`](../mic-input).
+- **Wait for me and Play along.** These need listening on. The music waits for each note, or keeps time and grades each one. A report at the end suggests bars to loop and a speed.
+- **Progress.** Every run is kept. The piece shows its recent runs and each bar's average score, with an arrow for which way it is going.
+- **Settings.** The listening setting with a live "Heard:" line and a microphone meter, plus a timing check that measures the piano's or microphone's delay. Also theme, look, and removing all data.
+
+The app's own sound is kept from the microphone: every note it plays is passed to `MicInput.suppress()`. Headphones avoid the problem entirely.
+
+## Build and run
+
+From the repository root:
+
+```sh
+pnpm install
+pnpm build                       # builds every package, then this app
+open packages/practice-app/dist/index.html
+```
+
+`dist/index.html` is a single self-contained page: no server, no downloads, works offline. The build also copies it to `www/` for Android.
+
+## Android
+
+```sh
+cd packages/practice-app
+npx cap sync android             # copy www/ into the Android project
+cd android && ./gradlew assembleDebug
+# app/build/outputs/apk/debug/app-debug.apk
+```
+
+Building needs Java 21 and the Android SDK, as installed by Android Studio. CI builds the debug APK on every pull request and attaches it to the run as `pianomg-android-debug`. To try it, download that and install it on a phone with installs from unknown sources allowed.
+
+The app asks for the microphone only when Microphone is chosen. A digital piano works in Chrome on Android, but not yet inside the app, because Android's WebView has no Web MIDI. A small native MIDI plug-in feeding `@pianomg/midi-input` is the next step for that.
+
+## Code
+
+| File | What it does |
+| --- | --- |
+| `src/main.ts` | Starts the app, the screens and the routes (`#/`, `#/check/<id>`, `#/piece/<id>`, `#/settings`) |
+| `src/practice.ts` | The practice screen, Wait mode, Play along, the report and history |
+| `src/listening.ts` | The listening switch: keys, digital piano or microphone |
+| `src/library.ts` | Pieces, per-piece settings, runs and preferences |
+| `src/store.ts` | IndexedDB storage, with an in-memory fallback |
+| `src/audio.ts` | The audio context and a synthesised piano |
+| `src/pieces/` | The built-in public-domain pieces (CC0 arrangements) |
+
+## License
+
+MIT.

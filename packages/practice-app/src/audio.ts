@@ -1,0 +1,117 @@
+import { MetronomeClick } from '@pianomg/practice-player';
+
+/** A note for the synth: times in audio-context seconds. */
+export interface SynthNote {
+  midi: number;
+  velocity: number;
+  time: number;
+  duration: number;
+}
+
+/** A simple synthesised piano, so the app works offline with no sample files to download. */
+export class SynthPiano {
+  private readonly out: GainNode;
+  private readonly voices = new Set<{ oscs: OscillatorNode[]; env: GainNode }>();
+
+  constructor(private readonly ctx: AudioContext) {
+    this.out = ctx.createGain();
+    this.out.gain.value = 0.32;
+    const comp = ctx.createDynamicsCompressor();
+    this.out.connect(comp).connect(ctx.destination);
+  }
+
+  playNote(note: SynthNote): void {
+    const ctx = this.ctx;
+    const t = Math.max(note.time, ctx.currentTime);
+    const f = 440 * 2 ** ((note.midi - 69) / 12);
+    const level = 0.15 + 0.85 * note.velocity ** 1.5;
+    const decay = 0.6 + 2.4 * (1 - (note.midi - 21) / 87); // low notes ring longer
+    const end = t + note.duration;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(12000, f * 9), t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(f * 2, 400), t + decay);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(level, t + 0.006);
+    env.gain.setTargetAtTime(level * 0.25, t + 0.006, decay / 2.5);
+    env.gain.setTargetAtTime(0, end, 0.09);
+    filter.connect(env).connect(this.out);
+    const partials: Array<[number, number, OscillatorType]> = [[1, 1, 'triangle'], [2, 0.35, 'sine'], [3, 0.12, 'sine'], [4.01, 0.06, 'sine']];
+    const oscs = partials.map(([mult, gain, type]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.value = f * mult;
+      g.gain.value = gain;
+      o.connect(g).connect(filter);
+      o.start(t);
+      o.stop(end + 0.6);
+      return o;
+    });
+    const voice = { oscs, env };
+    this.voices.add(voice);
+    oscs[0]!.onended = () => {
+      this.voices.delete(voice);
+      env.disconnect();
+    };
+  }
+
+  stopAll(): void {
+    const now = this.ctx.currentTime;
+    for (const v of this.voices) {
+      v.env.gain.cancelScheduledValues(now);
+      v.env.gain.setTargetAtTime(0, now, 0.015);
+      for (const o of v.oscs) {
+        try {
+          o.stop(now + 0.1);
+        } catch {
+          // already stopped
+        }
+      }
+    }
+  }
+}
+
+/**
+ * The app's one audio context, made on the first tap because browsers only allow sound after one.
+ * `onPlay` hears every note the app plays out loud, so the microphone can ignore them.
+ */
+export class Audio {
+  ctx: AudioContext | null = null;
+  piano: SynthPiano | null = null;
+  metronome: MetronomeClick | null = null;
+  onPlay: ((note: SynthNote) => void) | null = null;
+
+  readonly clock = { get currentTime(): number { return audio.ctx?.currentTime ?? 0; } };
+  readonly instrument = {
+    playNote: (n: SynthNote) => {
+      this.piano?.playNote(n);
+      this.onPlay?.(n);
+    },
+    stopAll: () => this.piano?.stopAll(),
+  };
+  readonly click = {
+    click: (time: number, accent: boolean) => this.metronome?.click(time, accent),
+    stopAll: () => (this.metronome as { stopAll?: () => void } | null)?.stopAll?.(),
+  };
+
+  ensure(): AudioContext {
+    if (!this.ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx = new Ctor({ latencyHint: 'interactive' });
+      this.piano = new SynthPiano(this.ctx);
+      this.metronome = new MetronomeClick(this.ctx, { volume: 0.35 });
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    return this.ctx;
+  }
+
+  /** Sound a key the learner pressed on the screen or computer keyboard, which make no sound of their own. */
+  sound(midi: number): void {
+    if (!this.ctx || !this.piano) return;
+    this.piano.playNote({ midi, velocity: 0.7, time: this.ctx.currentTime, duration: 0.5 });
+  }
+}
+
+export const audio = new Audio();

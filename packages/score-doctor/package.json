@@ -1,0 +1,44 @@
+{
+  "name": "@pianomg/score-doctor",
+  "version": "0.1.0",
+  "description": "Checks an imported score before practice: finds bars a scan probably got wrong, explains each problem in plain words with how to fix it, and guides learners to a good scan.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "piano",
+    "musicxml",
+    "omr",
+    "sheet-music-scanning",
+    "validation",
+    "web-components"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

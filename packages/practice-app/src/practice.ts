@@ -1,0 +1,438 @@
+import { loadScore, type Hand, type Score } from '@pianomg/score-model';
+import { PracticePlayer } from '@pianomg/practice-player';
+import { ScoreView } from '@pianomg/score-view';
+import { PianoRoll, colorsFromCss } from '@pianomg/piano-roll';
+import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
+import type { PracticeControlsElement } from '@pianomg/practice-controls';
+import { audio } from './audio.js';
+import { barProgress, type HandChoice, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
+import type { HeardNote, ListeningSwitch } from './listening.js';
+import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
+
+interface ViewModeElement extends HTMLElement {
+  value: string;
+}
+
+const handsFor = (choice: HandChoice): Hand[] => (choice === 'both' ? ['right', 'left'] : [choice]);
+
+/** The practice screen: sheet music, falling notes, controls, Wait mode, Play along, the report and history. */
+export class PracticeScreen {
+  piece: PieceRecord | null = null;
+  score: Score | null = null;
+  player: PracticePlayer | null = null;
+  private sheet: ScoreView | null = null;
+  private roll: PianoRoll | null = null;
+  private settings: PieceSettings | null = null;
+  private stopFollowing: Array<() => void> = [];
+  private unhook: Array<() => void> = [];
+  private wait: WaitMode | null = null;
+  private scorer: FlowScorer | null = null;
+  private loadId = 0;
+  private lastReport: Report | null = null;
+  private saveTimer = 0;
+
+  constructor(
+    private readonly library: Library,
+    private readonly listening: ListeningSwitch,
+    private prefs: Prefs,
+  ) {
+    listening.onNote((note) => this.heard(note));
+    listening.onStatus((status) => {
+      $('listenStatus').textContent = status.text;
+      $('listenStatus').dataset.problem = String(status.problem);
+      document.body.dataset.listening = status.mode;
+      const mode = $<ViewModeElement>('listening');
+      if (mode.value !== status.mode) mode.value = status.mode;
+      // With listening off there is nothing to judge, so it is plain practice with the music.
+      if (status.mode === 'off' && this.mode !== 'listen') this.setPractice('listen');
+      else this.updateExpected();
+    });
+    listening.onLevel((level) => {
+      for (const bar of document.querySelectorAll<HTMLElement>('.meter > i')) bar.style.width = `${Math.round(level * 100)}%`;
+    });
+    this.wire();
+  }
+
+  get mode(): PracticeMode {
+    return this.settings?.practice ?? 'listen';
+  }
+
+  /** The roll's key under a point, for taps on the drawn keyboard. */
+  keyAt(x: number, y: number): number | null {
+    return this.roll?.keyAt(x, y) ?? null;
+  }
+
+  setPrefs(prefs: Prefs): void {
+    this.prefs = prefs;
+    this.restyle();
+  }
+
+  /** Open a piece, as it was left. */
+  async open(piece: PieceRecord, startBar?: { measureIndex: number; action: 'listen' | 'show' }): Promise<void> {
+    const id = ++this.loadId;
+    this.close();
+    this.piece = piece;
+    this.score = loadScore(piece.data);
+    this.settings = await this.library.settings(piece.id);
+    void this.library.touch(piece.id);
+    if (id !== this.loadId) return;
+    const score = this.score;
+    const s = this.settings;
+
+    this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click });
+    this.player.setSpeed(s.speed);
+    for (const hand of s.mutedHands) this.player.setHandMuted(hand, true);
+    if (s.loopBars) this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
+    this.player.setMetronome(s.metronome);
+    $<PracticeControlsElement>('controls').player = this.player;
+    // Remember speed, loop, hands and metronome as they change.
+    this.player.on('change', () => this.rememberPlayer());
+
+    const look = this.prefs.look;
+    this.roll = new PianoRoll($<HTMLCanvasElement>('roll'), score, {
+      colors: this.rollColours(),
+      showFingering: look.fingering,
+      showNoteNames: look.noteNames,
+      mode: s.view === 'sheet' ? 'keyboard' : 'falling',
+    });
+
+    $('pieceTitle').textContent = piece.title;
+    $('composer').textContent = piece.composer ? `by ${piece.composer}` : '';
+    $<ViewModeElement>('youPlay').value = s.youPlay;
+    const isMidi = score.source === 'midi';
+    $('sheetNote').hidden = !isMidi;
+    $('viewMode').toggleAttribute('hidden', isMidi);
+    this.setView(isMidi ? 'falling' : s.view, false);
+    this.setPractice(this.listening.judging ? s.practice : 'listen', false);
+    this.hideReport();
+    void this.showHistory();
+
+    if (!isMidi) {
+      $('sheet').replaceChildren();
+      try {
+        const view = await ScoreView.create($('sheet'), piece.data, { ...look, colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
+        if (id !== this.loadId) return view.dispose();
+        this.sheet = view;
+        this.follow();
+        view.onBarClick((bar) => (this.wait ? this.wait.seekToBar(bar) : this.player?.seekToBar(bar)));
+      } catch (error) {
+        $('sheet').textContent = `The sheet music could not be drawn: ${(error as Error).message}`;
+      }
+    }
+    if (startBar) this.goToBar(startBar.measureIndex, startBar.action === 'listen');
+  }
+
+  /** Leave the piece: stop playing and let go of everything. */
+  close(): void {
+    this.player?.pause();
+    for (const off of this.unhook) off();
+    this.unhook = [];
+    for (const stop of this.stopFollowing) stop();
+    this.stopFollowing = [];
+    this.player?.dispose();
+    this.sheet?.dispose();
+    this.player = null;
+    this.sheet = null;
+    this.roll = null;
+    this.wait = null;
+    this.scorer = null;
+    window.clearTimeout(this.saveTimer);
+  }
+
+  /** Jump to a bar; with `play`, loop it so it can be heard. */
+  goToBar(measureIndex: number, play: boolean): void {
+    if (!this.player) return;
+    if (play) {
+      this.player.setLoopBars(measureIndex, measureIndex);
+      this.player.seekToBar(measureIndex);
+      audio.ensure();
+      this.player.play();
+      this.say(`Looping bar ${this.score?.measures[measureIndex]?.number ?? measureIndex + 1}. Clear the loop to play on.`, '');
+    } else {
+      this.player.seekToBar(measureIndex);
+    }
+  }
+
+  // ---- practising --------------------------------------------------------------
+
+  setPractice(next: PracticeMode, save = true): void {
+    for (const off of this.unhook) off();
+    this.unhook = [];
+    this.wait = null;
+    this.scorer = null;
+    if (!this.listening.judging) next = 'listen';
+    if (this.settings) this.settings.practice = next;
+    if (save) this.save({ practice: next });
+    document.body.dataset.practice = next;
+    const control = $<ViewModeElement>('practiceMode');
+    if (control.value !== next) control.value = next;
+    const player = this.player;
+    const score = this.score;
+    if (!player || !score || !this.settings) return;
+    player.pause();
+    const learner = handsFor(this.settings.youPlay);
+    // In Play along the app plays the other hand. Otherwise the learner's own choice of muted hands applies.
+    const muted = next === 'along' ? learner : this.settings.mutedHands;
+    for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
+
+    if (next === 'wait') {
+      const loop = player.loop;
+      const wait = new WaitMode(score, { hands: learner, loopBars: loop ? this.loopBars(loop) : null });
+      this.wait = wait;
+      this.unhook.push(
+        wait.on('correct', (e) => e.remaining.length && this.say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good')),
+        wait.on('wrong', (e) => this.say(`That was ${noteName(e.midi)}. Try ${wait.waitingFor.map(noteName).join(' and ')}.`, 'bad')),
+        wait.on('step', (e) => {
+          this.updateExpected();
+          if (e.next) this.say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good');
+        }),
+        wait.on('loop', () => {
+          this.finishRun(waitReport(score, wait.results), 'wait');
+          wait.reset();
+          this.say('Round again! Loop started over.', 'good');
+        }),
+        wait.on('finished', (e) => {
+          this.say('You reached the end!', 'good');
+          this.finishRun(waitReport(score, e.bars), 'wait');
+        }),
+        player.on('change', () => {
+          const l = player.loop;
+          wait.setLoopBars(l ? this.loopBars(l) : null);
+          this.prompt();
+        }),
+      );
+      this.prompt();
+    } else if (next === 'along') {
+      const scorer = new FlowScorer(score, playerTimeline(player), { hands: learner });
+      this.scorer = scorer;
+      const words = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: 'Missed one', wrong: 'Wrong note' } as const;
+      this.unhook.push(
+        scorer.onResult((r) => this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh')),
+        player.on('loop', (l) => {
+          scorer.newPass(l.start, l.end);
+          this.finishRun(flowReport(score, scorer.results), 'along', false);
+        }),
+        player.on('statechange', (state) => {
+          if (state === 'ended') {
+            scorer.finish();
+            this.finishRun(flowReport(score, scorer.results), 'along');
+          }
+          if (state === 'playing') this.hideReport();
+        }),
+      );
+      let raf = 0;
+      const tick = () => {
+        if (player.isPlaying) {
+          scorer.update(player.position);
+          this.updateExpected();
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      this.unhook.push(() => cancelAnimationFrame(raf));
+      const who = this.settings.youPlay === 'both' ? 'both hands' : `your ${this.settings.youPlay} hand`;
+      this.say(`Press Play and play ${who} along with the music.`, '');
+    } else {
+      this.say(this.listening.judging ? '' : 'Practice partner: the app plays, you play along. Turn listening on for Wait for me and Play along.', '');
+    }
+    this.hideReport();
+    this.follow();
+    this.updateExpected();
+  }
+
+  private heard(note: HeardNote) {
+    if (note.type !== 'on') return;
+    if (this.wait) this.wait.heard(note);
+    else if (this.scorer && this.player?.isPlaying) this.scorer.heard(note);
+  }
+
+  /** Tell the microphone which notes are coming, so it hears them more readily. */
+  private updateExpected() {
+    if (this.listening.mode !== 'mic') return;
+    if (this.wait) return this.listening.expect(this.wait.waitingFor);
+    const player = this.player;
+    const score = this.score;
+    if (!this.scorer || !player || !score || !this.settings) return this.listening.expect([]);
+    const hands = handsFor(this.settings.youPlay);
+    const at = player.position;
+    const soon = score.notes.filter((n) => hands.includes(n.hand) && n.start > at - 0.5 && n.start < at + 1).map((n) => n.pitch.midi);
+    this.listening.expect([...new Set(soon)]);
+  }
+
+  private prompt() {
+    if (!this.wait || this.wait.finished) return;
+    this.say(`Play ${this.wait.waitingFor.map(noteName).join(' and ')}`, '');
+  }
+
+  private say(text: string, tone: '' | 'good' | 'bad' | 'meh') {
+    const el = $('feedback');
+    el.textContent = text;
+    el.dataset.tone = tone;
+  }
+
+  private loopBars(loop: { start: number; end: number }): [number, number] {
+    const ms = this.score!.measures;
+    const from = ms.findIndex((m) => m.start + m.duration > loop.start + 1e-6);
+    let to = from;
+    while (to + 1 < ms.length && ms[to + 1]!.start < loop.end - 1e-6) to++;
+    return [Math.max(0, from), to];
+  }
+
+  /** Who the music and falling notes follow: the player, or Wait mode. */
+  private follow() {
+    for (const stop of this.stopFollowing) stop();
+    this.stopFollowing = [];
+    const target = this.wait ?? this.player;
+    if (!target) return;
+    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed })));
+    if (this.sheet) this.stopFollowing.push(this.sheet.follow(target));
+  }
+
+  // ---- results ---------------------------------------------------------------------
+
+  /** A run ended (or a loop came round): keep it, and show the report. */
+  private finishRun(report: Report, mode: 'wait' | 'along', show = true) {
+    if (!report.bars.length || !this.piece || !this.settings || !this.player) return;
+    const loop = this.player.loop;
+    void this.library
+      .record(this.piece.id, report, {
+        mode,
+        hands: this.settings.youPlay,
+        listening: this.listening.mode,
+        speed: this.player.speed,
+        loopBars: loop ? this.loopBars(loop) : null,
+      })
+      .then(() => this.showHistory());
+    if (show) this.showReport(report);
+  }
+
+  private showReport(report: Report) {
+    this.lastReport = report;
+    $('report').hidden = false;
+    $('overall').textContent = `${report.overall}%`;
+    $('summary').textContent = report.summary;
+    $('bars').innerHTML = report.bars
+      .map((b) => `<li class="${b.score >= 90 ? 'ok' : b.score >= 60 ? 'meh' : 'bad'}"><b>Bar ${esc(b.measureNumber)}</b><span>${b.score}%</span></li>`)
+      .join('');
+    $('tryLoop').hidden = !report.suggestedLoop;
+  }
+
+  private hideReport() {
+    $('report').hidden = true;
+  }
+
+  private async showHistory() {
+    const piece = this.piece;
+    if (!piece) return;
+    const sessions = await this.library.sessions(piece.id);
+    if (piece !== this.piece) return;
+    const box = $('history');
+    if (!sessions.length) {
+      box.innerHTML = `<p class="muted">No runs yet. Finish a run in Wait for me or Play along and it will appear here, with how each bar is going.</p>`;
+      return;
+    }
+    const recent = sessions.slice(-6).reverse();
+    const mode = { wait: 'Wait for me', along: 'Play along' };
+    const hands = { right: 'right hand', left: 'left hand', both: 'both hands' };
+    const progress = barProgress(sessions);
+    const arrow = { up: '↑', down: '↓', same: '' };
+    box.innerHTML = `
+      <ol class="runs">${recent
+        .map((s) => `<li><span class="score ${s.overall >= 90 ? 'ok' : s.overall >= 60 ? 'meh' : 'bad'}">${s.overall}%</span>
+          <span>${mode[s.mode]}, ${hands[s.hands]}, ${Math.round(s.speed * 100)}% speed${s.loopBars ? `, bars ${s.loopBars[0] + 1}–${s.loopBars[1] + 1}` : ''}</span>
+          <span class="muted">${esc(timeAgo(s.at))}</span></li>`)
+        .join('')}</ol>
+      <h4>Each bar, over the last ${Math.min(5, sessions.length)} run${sessions.length === 1 ? '' : 's'}</h4>
+      <ul class="barGrid">${progress
+        .map((b) => `<li class="${b.average >= 90 ? 'ok' : b.average >= 60 ? 'meh' : 'bad'}" title="Bar ${esc(b.measureNumber)}: ${b.average}% average over ${b.runs} run${b.runs === 1 ? '' : 's'}"><b>${esc(b.measureNumber)}</b><span>${b.average}%${arrow[b.trend]}</span></li>`)
+        .join('')}</ul>`;
+  }
+
+  // ---- views and saving ------------------------------------------------------------
+
+  setView(view: ViewMode, save = true): void {
+    $('views').dataset.mode = view;
+    const control = $<ViewModeElement>('viewMode');
+    if (control.value !== view) control.value = view;
+    this.roll?.setOptions({ mode: view === 'sheet' ? 'keyboard' : 'falling' });
+    requestAnimationFrame(() => this.roll?.render(this.player?.position ?? 0));
+    if (save && this.settings) {
+      this.settings.view = view;
+      this.save({ view });
+    }
+  }
+
+  restyle(): void {
+    const look = this.prefs.look;
+    this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, showNoteNames: look.noteNames });
+    this.sheet?.setOptions({ ...look, colors: this.sheetColours() });
+  }
+
+  private rollColours() {
+    const c = colorsFromCss(document.documentElement);
+    if (!this.prefs.look.colorByHand) c.leftHand = c.rightHand;
+    return c;
+  }
+
+  private sheetColours() {
+    return {
+      rightHand: cssColour('--rh'),
+      leftHand: cssColour('--lh'),
+      ink: cssColour('--ink'),
+      noteName: cssColour('--muted'),
+      cursor: cssColour('--cursor'),
+      loop: cssColour('--loopBand'),
+    };
+  }
+
+  private rememberPlayer() {
+    const p = this.player;
+    if (!p || !this.settings) return;
+    const change: Partial<PieceSettings> = {
+      speed: p.speed,
+      loopBars: p.loop ? this.loopBars(p.loop) : null,
+      metronome: p.metronomeOn,
+    };
+    // Muted hands are the learner's own choice only outside Play along, where the app sets them.
+    if (this.mode !== 'along') change.mutedHands = (['right', 'left'] as const).filter((h) => p.isHandMuted(h));
+    Object.assign(this.settings, change);
+    this.save(change);
+  }
+
+  private save(change: Partial<PieceSettings>) {
+    const id = this.piece?.id;
+    if (!id) return;
+    window.clearTimeout(this.saveTimer);
+    const all = { ...this.settings, ...change };
+    this.saveTimer = window.setTimeout(() => void this.library.saveSettings(id, all), 300);
+  }
+
+  private wire() {
+    $('viewMode').addEventListener('change', (e) => this.setView((e as CustomEvent).detail.value));
+    $('practiceMode').addEventListener('change', (e) => this.setPractice((e as CustomEvent).detail.value));
+    $('youPlay').addEventListener('change', (e) => {
+      if (!this.settings) return;
+      this.settings.youPlay = (e as CustomEvent).detail.value;
+      this.save({ youPlay: this.settings.youPlay });
+      this.setPractice(this.mode);
+    });
+    $('tryLoop').addEventListener('click', () => {
+      const r = this.lastReport;
+      if (!r?.suggestedLoop || !this.player) return;
+      this.player.setSpeed(r.suggestedSpeed ?? 0.75);
+      this.player.setLoopBars(r.suggestedLoop.from, r.suggestedLoop.to);
+      this.setPractice(this.mode);
+      $('views').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    // Space bar plays and pauses, unless typing or on a control that uses it.
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'Space' || e.repeat || !this.player || document.body.dataset.screen !== 'practice') return;
+      const t = e.composedPath()[0];
+      if (t instanceof HTMLElement && t.closest('input,select,button,textarea,[role=radio]')) return;
+      e.preventDefault();
+      if (!this.wait) this.player.toggle();
+    });
+  }
+}
+
+export type { Listening };

@@ -1,0 +1,274 @@
+// PianOMG practice app: ties packages 1 to 8 and 10 together.
+import { ScoreParseError, loadScore } from '@pianomg/score-model';
+import { defineControls } from '@pianomg/practice-controls';
+import { defineScoreDoctor, type BarRequest, type ScoreDoctorElement } from '@pianomg/score-doctor';
+import { estimateLatency } from '@pianomg/midi-input';
+import odeToJoy from './pieces/ode-to-joy.musicxml';
+import twinkle from './pieces/twinkle.musicxml';
+import lightlyRow from './pieces/lightly-row.musicxml';
+import { audio } from './audio.js';
+import { Library, type Listening, type PieceRecord, type Prefs } from './library.js';
+import { ListeningSwitch, type HeardNote } from './listening.js';
+import { PracticeScreen } from './practice.js';
+import { IdbStore } from './store.js';
+import { $, esc, noteName, timeAgo } from './ui.js';
+
+defineControls();
+defineScoreDoctor();
+
+const BUILT_INS = [
+  { id: 'builtin-ode-to-joy', fileName: 'Ode to Joy', data: odeToJoy },
+  { id: 'builtin-twinkle', fileName: 'Twinkle, Twinkle, Little Star', data: twinkle },
+  { id: 'builtin-lightly-row', fileName: 'Lightly Row', data: lightlyRow },
+];
+
+// Sound is only allowed after a tap, so make the audio context on the first one.
+document.addEventListener('pointerdown', () => audio.ensure(), { capture: true });
+document.addEventListener('keydown', () => audio.ensure(), { capture: true });
+
+type Screen = 'library' | 'check' | 'practice' | 'settings';
+
+async function start() {
+  const store = await IdbStore.open();
+  const library = new Library(store, BUILT_INS);
+  await library.ensureBuiltIns();
+  let prefs = await library.prefs();
+  applyTheme(prefs.theme);
+
+  const listening = new ListeningSwitch();
+  listening.latency = { ...prefs.latency };
+  const practice = new PracticeScreen(library, listening, prefs);
+  listening.attach(window, $('roll'), (x, y) => practice.keyAt(x, y));
+  // Microphone and piano need a tap to start, so the saved choice waits for one; keys and off start now.
+  await listening.set(prefs.listening === 'mic' || prefs.listening === 'piano' ? 'keys' : prefs.listening);
+  if (prefs.listening === 'mic' || prefs.listening === 'piano') {
+    const wanted = prefs.listening;
+    $('listenStatus').textContent = `Tap anywhere to start listening with the ${wanted === 'mic' ? 'microphone' : 'digital piano'}.`;
+    document.addEventListener('pointerdown', () => void chooseListening(wanted), { once: true, capture: true });
+  }
+
+  async function chooseListening(mode: Listening) {
+    audio.ensure();
+    await listening.set(mode);
+    prefs = await library.savePrefs({ listening: mode });
+    for (const id of ['listening', 'listeningSetting']) ($(id) as HTMLElement & { value: string }).value = mode;
+  }
+  for (const id of ['listening', 'listeningSetting']) {
+    const control = $(id) as HTMLElement & { value: string };
+    control.value = prefs.listening;
+    control.addEventListener('change', (e) => void chooseListening((e as CustomEvent).detail.value));
+  }
+  if (!ListeningSwitch.micSupported) $('listening').setAttribute('options', 'off:Off,keys:Screen keys,piano:Digital piano');
+
+  // ---- screens -------------------------------------------------------------------------
+
+  async function show(screen: Screen, id?: string, extra?: string) {
+    if (screen !== 'practice') practice.close();
+    document.body.dataset.screen = screen;
+    window.scrollTo({ top: 0 });
+    if (screen === 'library') return renderLibrary();
+    if (screen === 'settings') return renderSettings();
+    const piece = id ? await library.piece(id) : undefined;
+    if (!piece) return go('library');
+    if (screen === 'check') {
+      const doctor = $<ScoreDoctorElement>('doctor');
+      try {
+        (doctor as unknown as { score: unknown }).score = loadScore(piece.data);
+      } catch (error) {
+        return fail(error);
+      }
+      return;
+    }
+    const bar = extra?.match(/^(listen|show)-(\d+)$/);
+    await practice.open(piece, bar ? { action: bar[1] as BarRequest['action'], measureIndex: Number(bar[2]) } : undefined);
+  }
+
+  function go(screen: Screen, id?: string, extra?: string) {
+    const path = screen === 'practice' ? 'piece' : screen;
+    const hash = screen === 'library' ? '#/' : `#/${path}${id ? `/${id}` : ''}${extra ? `/${extra}` : ''}`;
+    if (location.hash === hash) void show(screen, id, extra);
+    else location.hash = hash;
+  }
+
+  function route() {
+    const [, screen = '', id, extra] = location.hash.split('/');
+    const known: Record<string, Screen> = { '': 'library', piece: 'practice', check: 'check', settings: 'settings' };
+    void show(known[screen] ?? 'library', id, extra);
+  }
+  window.addEventListener('hashchange', route);
+
+  // ---- library -------------------------------------------------------------------------
+
+  async function renderLibrary() {
+    const pieces = await library.list();
+    $('pieces').innerHTML = pieces
+      .map(({ piece, best, sessions, lastPractised }) => {
+        const facts = [piece.composer, `${piece.bars} bars`, lastPractised ? `practised ${timeAgo(lastPractised)}` : 'not practised yet'].filter(Boolean);
+        return `<li class="piece" data-id="${esc(piece.id)}">
+          <a class="open" href="#/piece/${esc(piece.id)}"><strong>${esc(piece.title)}</strong><span class="muted">${esc(facts.join(' · '))}</span></a>
+          ${best !== undefined ? `<span class="best" title="Best of ${sessions} run${sessions === 1 ? '' : 's'}">${best}%</span>` : ''}
+          <div class="pieceActions"><a href="#/check/${esc(piece.id)}">Check</a><button type="button" data-remove="${esc(piece.id)}">Remove</button></div>
+        </li>`;
+      })
+      .join('');
+  }
+
+  $('pieces').addEventListener('click', async (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button[data-remove]');
+    if (!button) return;
+    const id = button.dataset.remove!;
+    if (button.dataset.sure !== 'yes') {
+      button.dataset.sure = 'yes';
+      button.textContent = 'Tap again to remove';
+      setTimeout(() => {
+        button.dataset.sure = '';
+        button.textContent = 'Remove';
+      }, 4000);
+      return;
+    }
+    await library.remove(id);
+    void renderLibrary();
+  });
+
+  async function addFile(file: File) {
+    $('addError').hidden = true;
+    try {
+      const text = /\.(musicxml|xml)$/i.test(file.name);
+      const data = text ? await file.text() : new Uint8Array(await file.arrayBuffer());
+      const { piece } = await library.add(file.name, data);
+      go('check', piece.id);
+    } catch (error) {
+      fail(error);
+    }
+  }
+
+  function fail(error: unknown) {
+    go('library');
+    $('addError').textContent = error instanceof ScoreParseError ? error.message : `That file could not be opened: ${(error as Error)?.message ?? error}`;
+    $('addError').hidden = false;
+  }
+
+  for (const id of ['addFile', 'addFile2']) {
+    $<HTMLInputElement>(id).addEventListener('change', (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = '';
+      if (file) void addFile(file);
+    });
+  }
+
+  // ---- the import check ---------------------------------------------------------------
+
+  const doctor = $('doctor');
+  const checkedId = () => location.hash.split('/')[2];
+  doctor.addEventListener('practise', () => go('practice', checkedId()));
+  doctor.addEventListener('choose-file', () => $('addFile2').click());
+  doctor.addEventListener('bar', (e) => {
+    const { measureIndex, action } = (e as CustomEvent<BarRequest>).detail;
+    go('practice', checkedId(), `${action}-${measureIndex}`);
+  });
+
+  // ---- settings ------------------------------------------------------------------------
+
+  function renderSettings() {
+    $<HTMLSelectElement>('theme').value = prefs.theme;
+    for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
+    $('latencyNow').textContent = `Digital piano: ${ms(prefs.latency.piano)}. Microphone: ${ms(prefs.latency.mic)}.`;
+  }
+  const ms = (s: number) => `${Math.round(s * 1000)} ms`;
+
+  $<HTMLSelectElement>('theme').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ theme: (e.target as HTMLSelectElement).value as Prefs['theme'] });
+    applyTheme(prefs.theme);
+    practice.setPrefs(prefs);
+  });
+  for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) {
+    for (const id of [`set-${key}`, key]) {
+      $<HTMLInputElement>(id).checked = prefs.look[key];
+      $<HTMLInputElement>(id).addEventListener('change', async (e) => {
+        const look = { ...prefs.look, [key]: (e.target as HTMLInputElement).checked };
+        prefs = await library.savePrefs({ look });
+        for (const other of [`set-${key}`, key]) $<HTMLInputElement>(other).checked = look[key];
+        practice.setPrefs(prefs);
+      });
+    }
+  }
+
+  // The last notes heard, on the settings screen, to test the piano or microphone.
+  const lastHeard: string[] = [];
+  listening.onNote((note: HeardNote) => {
+    if (note.type !== 'on') return;
+    lastHeard.unshift(`${noteName(note.midi)}${Math.floor(note.midi / 12) - 1}${note.confidence < 0.99 ? ` (${Math.round(note.confidence * 100)}%)` : ''}`);
+    lastHeard.length = Math.min(lastHeard.length, 8);
+    $('heard').textContent = lastHeard.join('  ');
+  });
+
+  // Timing check: eight clicks; the learner plays any note on each. The typical gap is the input's delay.
+  $('checkTiming').addEventListener('click', async () => {
+    const input = listening.mode === 'mic' ? 'mic' : listening.mode === 'piano' ? 'piano' : null;
+    if (!input) {
+      $('timingResult').textContent = 'Choose Digital piano or Microphone under Listening first, then check the timing.';
+      return;
+    }
+    const ctx = audio.ensure();
+    const beat = 60 / 80;
+    const first = ctx.currentTime + 1;
+    const pageOffset = performance.now() / 1000 - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0);
+    const clicks: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      audio.metronome?.click(first + i * beat, i % 4 === 0);
+      clicks.push(first + i * beat + pageOffset);
+    }
+    const taps: number[] = [];
+    // Measure without the current correction, then save the new one.
+    const saved = listening.latency[input];
+    listening.latency[input] = 0;
+    await listening.set(input);
+    const off = listening.onNote((n) => n.type === 'on' && taps.push(n.time));
+    $('timingResult').textContent = 'Play any note on each click…';
+    setTimeout(async () => {
+      off();
+      const latency = estimateLatency(clicks, taps);
+      if (latency === null) {
+        listening.latency[input] = saved;
+        await listening.set(input);
+        $('timingResult').textContent = 'Not enough notes were heard on the clicks. Try again, playing one note on each click.';
+        return;
+      }
+      const value = Math.max(0, latency);
+      listening.latency[input] = value;
+      await listening.set(input);
+      prefs = await library.savePrefs({ latency: { ...prefs.latency, [input]: value } });
+      $('timingResult').textContent = `Done. Your ${input === 'mic' ? 'microphone' : 'digital piano'} is ${ms(value)} behind, and the app now allows for it.`;
+      renderSettings();
+    }, (1 + 8 * beat + 0.8) * 1000);
+  });
+
+  $('resetData').addEventListener('click', async (e) => {
+    const button = e.target as HTMLButtonElement;
+    if (button.dataset.sure !== 'yes') {
+      button.dataset.sure = 'yes';
+      button.textContent = 'Tap again to delete everything';
+      return;
+    }
+    for (const { piece } of await library.list()) await library.remove(piece.id);
+    await store.put('prefs', 'builtInsSeen', []);
+    await library.ensureBuiltIns();
+    button.dataset.sure = '';
+    button.textContent = 'Remove all pieces and results';
+    go('library');
+  });
+
+  route();
+}
+
+function applyTheme(theme: Prefs['theme']) {
+  if (theme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+}
+
+void start().catch((error) => {
+  document.body.insertAdjacentHTML('afterbegin', `<p class="err band">The app could not start: ${esc(String((error as Error)?.message ?? error))}</p>`);
+});
+
+export type { PieceRecord };
