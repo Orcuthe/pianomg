@@ -75,15 +75,39 @@ export function notesInWindow(notes: readonly NoteEvent[], from: number, to: num
   return notes.filter((n) => n.start < to && n.start + Math.max(n.duration, 0.05) > from);
 }
 
-/** Notes sounding at `beat`, keyed by MIDI number. Later notes win when two share a key. */
-export function soundingKeys(notes: readonly NoteEvent[], beat: number): Map<number, NoteEvent> {
+/** How long a key is let go before the same key is struck again, in beats, so repeated notes look like separate presses. */
+export const REPEAT_GAP = 0.15;
+
+/**
+ * Notes sounding at `beat`, keyed by MIDI number. Later notes win when two share a key.
+ * A note followed straight away by another on the same key ends a little early (`gap` beats,
+ * at most a third of the note), so the key visibly comes up between the two presses.
+ */
+export function soundingKeys(notes: readonly NoteEvent[], beat: number, gap = REPEAT_GAP): Map<number, NoteEvent> {
   const keys = new Map<number, NoteEvent>();
-  for (const n of notes) {
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i]!;
     if (n.start > beat + 1e-9) break; // notes are sorted by start
-    if (n.start <= beat + 1e-9 && beat < n.start + n.duration - 1e-9) keys.set(n.pitch.midi, n);
+    let end = n.start + n.duration;
+    if (beat >= end - Math.min(gap, n.duration / 3) - 1e-9 && restruck(notes, i, end)) end -= Math.min(gap, n.duration / 3);
+    if (beat < end - 1e-9) keys.set(n.pitch.midi, n);
   }
   return keys;
 }
+
+/** Whether the key of `notes[i]` is struck again by the time that note ends. */
+function restruck(notes: readonly NoteEvent[], i: number, end: number): boolean {
+  const midi = notes[i]!.pitch.midi;
+  for (let j = i + 1; j < notes.length; j++) {
+    const m = notes[j]!;
+    if (m.start > end + 1e-6) return false;
+    if (m.pitch.midi === midi) return true;
+  }
+  return false;
+}
+
+/** How long, in seconds, a key goes dark when a new note takes it over with no gap, as in Wait mode. */
+const RETRIGGER_BLINK = 0.1;
 
 /**
  * Falling notes onto a piano keyboard, drawn on a canvas from a `@pianomg/score-model` score.
@@ -96,6 +120,9 @@ export class PianoRoll {
   private options: Required<Omit<PianoRollOptions, 'colors'>> & { colors: RollColors };
   private size: { width: number; height: number; ratio: number } | undefined;
   private lastFrame: RollFrame = { beat: 0 };
+  /** The note each key was lit for last frame, and when a key was last taken over by a new note. */
+  private litNotes = new Map<number, string>();
+  private retriggered = new Map<number, number>();
 
   /**
    * @param target A canvas, or for tests any drawing context together with its size.
@@ -217,7 +244,7 @@ export class PianoRoll {
         if (!key) continue;
         const top = y(n.start + n.duration);
         const bottom = y(n.start);
-        const h = Math.max(4, bottom - top - 1);
+        const h = Math.max(4, bottom - top - 3);
         const inset = key.black ? 0.5 : Math.max(1, key.width * 0.08);
         const x = key.x + inset;
         const w = Math.max(2, key.width - inset * 2);
@@ -238,7 +265,7 @@ export class PianoRoll {
     }
 
     // Keyboard.
-    const sounding = soundingKeys(this.score.notes, pos);
+    const sounding = this.blink(soundingKeys(this.score.notes, pos));
     const pressed = new Set(f.pressed ?? []);
     const whiteH = kbH;
     const blackH = kbH * 0.62;
@@ -293,6 +320,23 @@ export class PianoRoll {
     };
   }
 
+  /**
+   * When a key goes straight from one note to the next on the same key (in Wait mode the position
+   * jumps from step to step), leave it dark for a moment so the new press can be seen.
+   */
+  private blink(sounding: Map<number, NoteEvent>): Map<number, NoteEvent> {
+    const now = clock();
+    const shown = new Map(sounding);
+    for (const [midi, note] of sounding) {
+      const before = this.litNotes.get(midi);
+      if (before !== undefined && before !== note.id) this.retriggered.set(midi, now);
+      const at = this.retriggered.get(midi);
+      if (at !== undefined && now - at < RETRIGGER_BLINK) shown.delete(midi);
+    }
+    this.litNotes = new Map([...sounding].map(([midi, n]) => [midi, n.id]));
+    return shown;
+  }
+
   private lightKey(k: KeyRect, top: number, h: number, note: NoteEvent | undefined, pressed: boolean, muted: Set<Hand>) {
     const g = this.context;
     const c = this.options.colors;
@@ -324,6 +368,10 @@ export class PianoRoll {
     }
     return { width, height, ratio };
   }
+}
+
+function clock(): number {
+  return (globalThis.performance?.now() ?? Date.now()) / 1000;
 }
 
 function noteLabel(n: NoteEvent, fingering: boolean, names: boolean): string {
