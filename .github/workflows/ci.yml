@@ -20,3 +20,30 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm -r run smoke
+
+  android:
+    # The app as an Android debug APK, attached to the run to download and install.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec cap sync android
+        working-directory: packages/practice-app
+      - run: ./gradlew assembleDebug --no-daemon
+        working-directory: packages/practice-app/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pianomg-android-debug
+          path: packages/practice-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

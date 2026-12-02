@@ -2,7 +2,7 @@
 
 Free, open-source building blocks for piano practice apps, and an Android app built from them for beginner pianists.
 
-PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clean slow-down playback without distortion, and Wait-mode feedback from a digital piano. Each part is a separate npm package, so other projects can use just the pieces they need.
+PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clean slow-down playback without distortion, and Wait-mode feedback from a digital piano or an acoustic piano heard through the microphone. Each part is a separate npm package, so other projects can use just the pieces they need.
 
 ## Packages
 
@@ -15,15 +15,15 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 5 | [`@pianomg/practice-controls`](packages/practice-controls) | Child-friendly Web Components for play, speed, hands, loop, metronome and view | v0.1 |
 | 6 | [`@pianomg/midi-input`](packages/midi-input) | Notes from a digital piano (USB or Bluetooth), the computer keyboard or the screen, with chord grouping and latency calibration | v0.1 |
 | 7 | [`@pianomg/performance-matcher`](packages/performance-matcher) | Wait mode, play-along scoring and a bar-by-bar report, from any input including a microphone | v0.1 |
-| 8 | `score-doctor` | Import checks and scanning guidance | Planned (phase 4) |
-| 9 | `practice-app` | The PianOMG Android app | Planned (phase 4) |
-| 10 | `mic-input` | Listening to an acoustic piano through the microphone | Planned (phase 4) |
+| 8 | [`@pianomg/score-doctor`](packages/score-doctor) | Checks an imported piece for likely scan mistakes, explains them, and guides learners to a good scan | v0.1 |
+| 9 | [`practice-app`](packages/practice-app) | The PianOMG app (web page and Android): piece library, practice, listening switch, progress | v0.1 |
+| 10 | [`@pianomg/mic-input`](packages/mic-input) | Hears an acoustic piano through the microphone: notes, chords and repeated notes, with confidence | v0.1 |
 | 11 | `accompaniment` | Backing grooves that follow the tempo | Later |
 | 12 | `fingering` | Suggested finger numbers | Later |
 
 ## Try it
 
-Open [`examples/demo/index.html`](examples/demo) in a browser to try every package so far.
+Build, then open [`packages/practice-app/dist/index.html`](packages/practice-app) in a browser: it is the whole app in one offline page. CI also builds an Android debug APK for every pull request. [`examples/demo`](examples/demo) is the simpler page used to try phases 1 to 3.
 
 ## Development
 

@@ -1,0 +1,41 @@
+{
+  "name": "@pianomg/mic-input",
+  "version": "0.1.0",
+  "description": "Listens to an acoustic piano through the microphone and turns what it hears into note events with a confidence score. Handles chords, repeated notes and notes still ringing. No dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "piano",
+    "microphone",
+    "pitch-detection",
+    "polyphonic",
+    "onset-detection",
+    "web-audio",
+    "transcription"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

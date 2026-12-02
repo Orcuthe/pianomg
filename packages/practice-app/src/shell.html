@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>PianOMG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE everyday: a practice tool for a young learner, friendly but tidy
+   IDEA the lid of a practice piano: sheet music above, falling notes onto a keyboard below, right hand coral, left hand indigo
+   COLOUR white ground, ink #16161d, coral #f2542d (right hand), indigo #3b48d1 (left hand), soft lemon loop band
+   TYPE Rubik 800 for titles, Rubik 400/600 for text */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121218);--ink:light-dark(#16161d,#f1f1f5);--muted:light-dark(#5d5d6b,#a4a4b4);--panel:light-dark(#f4f4f7,#1c1c25);--edge:light-dark(#dedee6,#2e2e3b);--grid:light-dark(#e3e3ea,#2a2a36);--rh:light-dark(#f2542d,#ff7a57);--lh:light-dark(#3b48d1,#7d88ff);--cursor:light-dark(rgba(242,84,45,.28),rgba(255,122,87,.35));--loopBand:light-dark(rgba(255,214,10,.28),rgba(255,214,10,.16));--ok:light-dark(#1d7a46,#5fd393);--warn:light-dark(#8a5a00,#f0c45a);--err:light-dark(#b42318,#ff8a80)}
+:root{--pianomg-right-hand:var(--rh);--pianomg-left-hand:var(--lh);--pianomg-background:var(--bg);--pianomg-grid:var(--grid);--pianomg-label:var(--muted);--pianomg-loop:var(--loopBand);--pianomg-ink:var(--ink);--pianomg-muted:var(--muted);--pianomg-surface:var(--bg);--pianomg-panel:var(--panel);--pianomg-edge:var(--edge);--pianomg-accent:var(--rh);--pianomg-focus:var(--lh);--pianomg-good:var(--ok);--pianomg-warn:var(--warn);--pianomg-bad:var(--err);--pianomg-font:500 16px/1.45 Rubik,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip;margin:0}
+a{color:var(--lh)}
+.band{padding-block:clamp(14px,2.4vw,32px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.muted{color:var(--muted)}
+.err{color:var(--err);font-size:15px;margin:8px 0 0}
+/* App bar */
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:4px}
+.brand{font-weight:800;font-size:26px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+.brand b{color:var(--rh)}
+nav{display:flex;gap:6px}
+nav a{text-decoration:none;color:var(--ink);font-weight:600;padding:10px 14px;border-radius:12px;min-height:44px;display:inline-flex;align-items:center}
+nav a:hover{background:var(--panel)}
+body[data-screen=library] nav a[href="#/"],body[data-screen=settings] nav a[href="#/settings"]{background:var(--panel)}
+/* Screens */
+main > section{display:none}
+body[data-screen=library] #libraryScreen,body[data-screen=check] #checkScreen,body[data-screen=practice] #practiceScreen,body[data-screen=settings] #settingsScreen{display:block}
+h1{font-weight:800;font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.02em;margin:12px 0 4px}
+h2{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+h3{font-size:18px;margin:0 0 8px}
+h4{font-size:15px;margin:16px 0 8px}
+button,.button{font:inherit;font-weight:600;cursor:pointer;border-radius:12px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);min-height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;gap:8px}
+button:hover,.button:hover{border-color:var(--muted)}
+.primary{background:var(--rh);border-color:var(--rh);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,label.button:focus-within{outline:3px solid var(--lh);outline-offset:2px}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:9px 12px;min-height:44px}
+.fileButton input{position:absolute;width:1px;height:1px;opacity:0}
+/* Library */
+.libTop{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+.libTop p{margin:0;max-width:46em}
+#pieces{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
+.piece{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:16px}
+.piece .open{text-decoration:none;color:var(--ink);display:grid;gap:4px}
+.piece .open::after{content:"";position:absolute;inset:0;border-radius:16px}
+.piece strong{font-size:19px;line-height:1.25}
+.piece .muted{font-size:14px}
+.best{font-weight:800;font-size:20px;color:var(--ok)}
+.pieceActions{grid-column:1/-1;display:flex;gap:8px;margin-top:8px;position:relative;z-index:1}
+.pieceActions a,.pieceActions button{font-size:14px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;font-weight:600}
+.pieceActions button[data-sure=yes]{border-color:var(--err);color:var(--err)}
+.hint{margin-top:20px;font-size:15px}
+/* Practice */
+.back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:600;min-height:44px}
+.stage{margin-top:8px;border:1px solid var(--edge);border-radius:16px;padding:14px 14px 10px;background:var(--bg)}
+.titleRow{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;padding:0 4px 8px}
+.titleRow small{color:var(--muted);font-size:15px}
+.strip{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--edge)}
+.pgroup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plabel{font-size:14px;font-weight:600;color:var(--muted)}
+#listenStatus{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
+#listenStatus[data-problem=true]{color:var(--err)}
+.meter{display:none;width:120px;height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--edge);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s linear}
+body[data-listening=mic] .meter{display:block}
+body[data-listening=off] .judged{display:none}
+body:not([data-practice=wait]):not([data-practice=along]) .youPlay{display:none}
+#feedback{flex-basis:100%;margin:0;font-size:20px;font-weight:700;min-height:1.4em}
+#feedback:empty{display:none}
+#feedback[data-tone=good]{color:var(--ok)}
+#feedback[data-tone=bad]{color:var(--err)}
+#feedback[data-tone=meh]{color:var(--warn)}
+.stageTop{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:0 4px 10px}
+.looks{display:flex;flex-wrap:wrap;gap:4px 18px}
+.check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
+.check input{width:20px;height:20px;margin:0;accent-color:var(--lh)}
+pianomg-view-mode{max-width:100%}
+#sheetScroll{max-height:clamp(220px,36vh,380px);overflow:auto;border-radius:10px;cursor:pointer;-webkit-overflow-scrolling:touch}
+.rollBox{position:relative;height:clamp(240px,42vh,440px)}
+.rollBox canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;touch-action:none}
+#views{display:grid;gap:12px}
+#views[data-mode=sheet] #sheetScroll{max-height:clamp(260px,56vh,620px)}
+#views[data-mode=sheet] .rollBox{height:clamp(64px,9vw,96px)}
+#views[data-mode=falling] #sheetScroll{display:none}
+#sheetNote{color:var(--muted);font-size:15px;margin:0 4px 8px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);padding:8px 4px 0}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+pianomg-practice-controls{margin-top:16px}
+.report{margin-top:16px;border:2px solid var(--lh);border-radius:16px;padding:16px 18px}
+.reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#overall{font-size:34px;font-weight:800;letter-spacing:-.02em}
+#summary{font-size:17px;margin:4px 0 12px}
+.chips{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}
+.chips li,.barGrid li{display:flex;gap:8px;padding:8px 12px;border-radius:10px;background:var(--panel);font-size:15px}
+.ok span,.score.ok{color:var(--ok)}.meh span,.score.meh{color:var(--warn)}.bad span,.score.bad{color:var(--err)}
+#tryLoop{background:var(--lh);border-color:var(--lh);color:#fff}
+.historyBox{margin-top:16px;border:1px solid var(--edge);border-radius:16px;padding:16px 18px}
+.runs{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.runs li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:15px}
+.runs .score{font-weight:800;min-width:3.2em}
+.runs .muted{margin-left:auto;font-size:14px}
+.barGrid{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.barGrid li{flex-direction:column;gap:0;align-items:center;min-width:56px;padding:6px 8px}
+.barGrid b{font-size:13px;color:var(--muted)}
+/* Check */
+#checkScreen pianomg-score-doctor{margin-top:8px;max-width:820px}
+/* Settings */
+.settings{display:grid;gap:16px;max-width:820px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:16px 18px}
+.card p{margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px}
+#heard{font-weight:700;font-size:20px;min-height:1.5em;letter-spacing:.02em}
+.foot{color:var(--muted);font-size:14px;margin-top:24px}
+@media(max-width:560px){.runs .muted{margin-left:0}}
+</style>
+</head>
+<body data-screen="library" data-listening="off">
+<div class="band">
+  <div class="wrap bar">
+    <a class="brand" href="#/">Pian<b>OMG</b></a>
+    <nav aria-label="Main"><a href="#/">Pieces</a><a href="#/settings">Settings</a></nav>
+  </div>
+
+  <main class="wrap">
+    <!-- Library -->
+    <section id="libraryScreen" aria-labelledby="libTitle">
+      <div class="libTop">
+        <div><h1 id="libTitle">Your pieces</h1><p class="muted">Add your own music as MusicXML (.musicxml or .mxl) or MIDI (.mid). Everything stays on this device.</p></div>
+        <label class="button primary fileButton">Add a piece<input id="addFile" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi"></label>
+      </div>
+      <p id="addError" class="err" hidden></p>
+      <ul id="pieces"></ul>
+      <p class="hint muted">Got printed music? Scan it with an app such as PlayScore 2 or MuseScore, save it as MusicXML, then add it here. PianOMG checks every new piece for bars a scan may have got wrong.</p>
+    </section>
+
+    <!-- Import check -->
+    <section id="checkScreen" aria-label="Check the piece">
+      <a class="back" href="#/">← Your pieces</a>
+      <h1>Check the piece</h1>
+      <pianomg-score-doctor id="doctor"></pianomg-score-doctor>
+      <input id="addFile2" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi" hidden>
+    </section>
+
+    <!-- Practice -->
+    <section id="practiceScreen" aria-label="Practise">
+      <a class="back" href="#/">← Your pieces</a>
+      <div class="stage">
+        <div class="titleRow"><h2 id="pieceTitle">Loading…</h2><small id="composer"></small></div>
+        <div class="strip" aria-label="Listening">
+          <div class="pgroup"><span class="plabel">Listening</span><pianomg-view-mode id="listening" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode></div>
+          <span class="meter" aria-hidden="true"><i></i></span>
+          <p id="listenStatus" aria-live="polite"></p>
+        </div>
+        <div class="strip judged" aria-label="How to practise">
+          <div class="pgroup"><span class="plabel">Practise</span><pianomg-view-mode id="practiceMode" value="listen" label="How to practise" options="listen:Listen,wait:Wait for me,along:Play along"></pianomg-view-mode></div>
+          <div class="pgroup youPlay"><span class="plabel">You play</span><pianomg-view-mode id="youPlay" value="right" label="Which hands you play" options="right:Right,left:Left,both:Both"></pianomg-view-mode></div>
+          <p id="feedback" aria-live="polite" data-tone=""></p>
+        </div>
+        <div class="stageTop">
+          <pianomg-view-mode id="viewMode" value="both" label="Show"></pianomg-view-mode>
+          <div class="looks">
+            <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
+            <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>
+            <label class="check"><input type="checkbox" id="noteNames">Note names</label>
+          </div>
+        </div>
+        <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
+        <div id="views" data-mode="both">
+          <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
+          <div class="rollBox"><canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard. Tap a key to play it."></canvas></div>
+        </div>
+        <div class="legend"><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers. Tap a bar to jump there. Space bar plays and pauses.</span></div>
+      </div>
+
+      <pianomg-practice-controls id="controls"></pianomg-practice-controls>
+
+      <section id="report" class="report" aria-label="How it went" hidden>
+        <div class="reportTop"><h3>How it went</h3><span id="overall"></span></div>
+        <p id="summary"></p>
+        <ul id="bars" class="chips"></ul>
+        <button id="tryLoop" type="button">Loop those bars</button>
+      </section>
+
+      <section class="historyBox judged" aria-labelledby="historyTitle">
+        <h3 id="historyTitle">Your progress on this piece</h3>
+        <div id="history"></div>
+      </section>
+    </section>
+
+    <!-- Settings -->
+    <section id="settingsScreen" aria-labelledby="setTitle">
+      <h1 id="setTitle">Settings</h1>
+      <div class="settings">
+        <div class="card">
+          <h3>Listening</h3>
+          <p class="muted">Off makes PianOMG a practice partner: it plays the music and you play along on your own piano. Turn listening on for Wait for me, Play along scoring and reports.</p>
+          <div class="row"><pianomg-view-mode id="listeningSetting" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
+          <p>Heard: <span id="heard" aria-live="polite"></span></p>
+          <p class="muted">With the microphone, put the phone or tablet on the music stand. Headphones stop the app’s own sound being heard. A digital piano connects by USB or Bluetooth in Chrome or Edge.</p>
+        </div>
+        <div class="card">
+          <h3>Timing check</h3>
+          <p class="muted">Every piano and microphone has a small delay. Choose it under Listening, press Start, and play any note on each of the eight clicks.</p>
+          <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
+          <p class="muted" id="latencyNow"></p>
+        </div>
+        <div class="card">
+          <h3>Look</h3>
+          <div class="row"><label for="theme">Theme</label><select id="theme"><option value="system">Same as this device</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="set-colorByHand">Colour by hand</label>
+            <label class="check"><input type="checkbox" id="set-fingering">Finger numbers</label>
+            <label class="check"><input type="checkbox" id="set-noteNames">Note names</label>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Your data</h3>
+          <p class="muted">Pieces, settings and results are kept only on this device.</p>
+          <div class="row"><button id="resetData" type="button">Remove all pieces and results</button></div>
+        </div>
+      </div>
+      <p class="foot">PianOMG is free and open source (MIT). Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). The built-in pieces are public domain. The piano sound is synthesised, so the app works with no downloads.</p>
+    </section>
+  </main>
+</div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

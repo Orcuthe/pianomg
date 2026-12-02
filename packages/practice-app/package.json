@@ -1,0 +1,35 @@
+{
+  "name": "@pianomg/practice-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The PianOMG practice app: a library of pieces, an import check, sheet music and falling notes, Wait mode and play-along scoring by digital piano or microphone, progress history, and a listening switch that turns it into a plain practice partner.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@pianomg/mic-input": "workspace:^",
+    "@pianomg/midi-input": "workspace:^",
+    "@pianomg/performance-matcher": "workspace:^",
+    "@pianomg/piano-roll": "workspace:^",
+    "@pianomg/practice-controls": "workspace:^",
+    "@pianomg/practice-player": "workspace:^",
+    "@pianomg/score-doctor": "workspace:^",
+    "@pianomg/score-model": "workspace:^",
+    "@pianomg/score-view": "workspace:^"
+  },
+  "devDependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/cli": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@types/node": "^22.10.0",
+    "esbuild": "0.25.10",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
