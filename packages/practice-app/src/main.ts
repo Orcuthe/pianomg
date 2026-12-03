@@ -174,6 +174,7 @@ async function start() {
 
   function renderSettings() {
     $<HTMLSelectElement>('theme').value = prefs.theme;
+    $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
     for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     $('latencyNow').textContent = `Digital piano: ${ms(prefs.latency.piano)}. Microphone: ${ms(prefs.latency.mic)}.`;
     const check = prefs.micCheck;
@@ -185,6 +186,10 @@ async function start() {
   $<HTMLSelectElement>('theme').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ theme: (e.target as HTMLSelectElement).value as Prefs['theme'] });
     applyTheme(prefs.theme);
+    practice.setPrefs(prefs);
+  });
+  $<HTMLSelectElement>('wrongNotes').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'] });
     practice.setPrefs(prefs);
   });
   for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) {

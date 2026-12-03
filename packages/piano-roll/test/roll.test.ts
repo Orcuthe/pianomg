@@ -185,6 +185,14 @@ describe('drawing', () => {
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(true);
   });
 
+  it('shows a wrong key in red with its name, instead of as pressed', () => {
+    const { context, rects, texts } = recorder();
+    new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, pressed: [61], wrong: [{ midi: 61, label: 'C♯' }] });
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.wrong)).toBe(true);
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(false);
+    expect(texts.some((t) => t.text === 'C♯')).toBe(true);
+  });
+
   it('finds the key under a tap, black keys first', () => {
     const { context } = recorder();
     const roll = new PianoRoll({ context, width: 800, height: 400 }, score, { range: [60, 72] }); // 8 white keys of 100 px

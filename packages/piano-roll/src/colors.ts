@@ -16,6 +16,8 @@ export interface RollColors {
   loop: string;
   /** Keys the learner is pressing, such as from a digital piano. */
   pressed: string;
+  /** A key the learner played that wasn't due (see `RollFrame.wrong`). */
+  wrong: string;
 }
 
 export const DEFAULT_COLORS: RollColors = {
@@ -30,6 +32,7 @@ export const DEFAULT_COLORS: RollColors = {
   keyEdge: '#b9b9c6',
   loop: 'rgba(255, 214, 10, 0.18)',
   pressed: '#1d7a46',
+  wrong: '#c2187a',
 };
 
 export const DARK_COLORS: RollColors = {
@@ -44,6 +47,7 @@ export const DARK_COLORS: RollColors = {
   keyEdge: '#55556a',
   loop: 'rgba(255, 214, 10, 0.12)',
   pressed: '#5fd393',
+  wrong: '#ff6ec7',
 };
 
 const CSS_NAMES: Record<keyof RollColors, string> = {
@@ -58,6 +62,7 @@ const CSS_NAMES: Record<keyof RollColors, string> = {
   keyEdge: '--pianomg-key-edge',
   loop: '--pianomg-loop',
   pressed: '--pianomg-pressed',
+  wrong: '--pianomg-wrong',
 };
 
 /**

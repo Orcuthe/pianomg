@@ -74,6 +74,8 @@ The `finished` event's `DrillSummary` has the first-try rate, typical and fastes
 
 A `DrillNote` is a spelled pitch on a stave, keyed like `treble:G4` or `bass:F#3`. Middle C on the treble stave and on the bass stave are different notes to read, so they are recorded separately.
 
+`spellPlayed(asked, midi, preferFlats?)` spells a played key the way the learner would read it next to the asked note (a played black key is a flat beside a flat, and a sharp beside a sharp or, unless `preferFlats`, a natural); `nameOfPlayed` gives its name. The PianOMG practice app uses these to name and draw wrong notes.
+
 Lesson decks are small JSON files (or plain lists such as `G2 A2 B2`) that a teacher can send:
 
 ```json

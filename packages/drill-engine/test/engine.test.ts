@@ -12,6 +12,7 @@ import {
   seededRandom,
   serialiseDeck,
   simulate,
+  spellPlayed,
   type DrillEvents,
   type DrillSettings,
 } from '../src/index.js';
@@ -327,5 +328,15 @@ describe('lesson decks', () => {
     expect(() => parseDeck('{"format":"something-else"}')).toThrow(/isn't a PianOMG lesson deck/);
     expect(() => parseDeck('G2 X9')).toThrow(/"X9" isn't a note name/);
     expect(() => parseDeck('')).toThrow(/at least one note/);
+  });
+});
+
+describe('spellPlayed', () => {
+  it('spells a black key near the asked note', () => {
+    expect(spellPlayed(parseNote('Bb4').pitch, 70).name).toBe('Bb4');
+    expect(spellPlayed(parseNote('F#4').pitch, 70).name).toBe('A#4');
+    expect(spellPlayed(parseNote('C5').pitch, 70).name).toBe('A#4');
+    expect(spellPlayed(parseNote('C5').pitch, 70, true).name).toBe('Bb4');
+    expect(spellPlayed(parseNote('C5').pitch, 69, true).name).toBe('A4');
   });
 });

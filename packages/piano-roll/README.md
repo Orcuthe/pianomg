@@ -24,6 +24,9 @@ const stop = roll.follow(player);
 
 // Or draw a frame yourself:
 roll.render({ beat: 6, mutedHands: ['left'], loop: { start: 4, end: 12 }, pressed: [60, 64] });
+
+// Show a wrong note: the key turns the `wrong` colour (pink), with its name on it.
+roll.render({ beat: 6, wrong: [{ midi: 63, label: 'E♭' }] });
 ```
 
 Size the canvas with CSS; the roll matches its pixels to the screen on every frame.
@@ -40,13 +43,13 @@ Size the canvas with CSS; the roll matches its pixels to the screen on every fra
 | `showNoteNames` | `false` | Letter names on notes |
 | `labelCs` | `true` | Label every C, with middle C as C4 |
 | `showBars` | `true` | Bar lines and numbers in the falling area |
-| `colors` | light theme | Any of `rightHand`, `leftHand`, `background`, `grid`, `label`, `whiteKey`, `blackKey`, `keyEdge`, `loop`, `pressed`, `noteText` |
+| `colors` | light theme | Any of `rightHand`, `leftHand`, `background`, `grid`, `label`, `whiteKey`, `blackKey`, `keyEdge`, `loop`, `pressed`, `wrong`, `noteText` |
 
 Change options later with `roll.setOptions(...)`.
 
 ### Theming from CSS
 
-`colorsFromCss(element)` reads `--pianomg-right-hand`, `--pianomg-left-hand`, `--pianomg-background`, `--pianomg-grid`, `--pianomg-label`, `--pianomg-white-key`, `--pianomg-black-key`, `--pianomg-key-edge`, `--pianomg-loop`, `--pianomg-pressed` and `--pianomg-note-text`, resolving `var()` and `light-dark()` (which a canvas can't use directly). Call it again when the theme changes:
+`colorsFromCss(element)` reads `--pianomg-right-hand`, `--pianomg-left-hand`, `--pianomg-background`, `--pianomg-grid`, `--pianomg-label`, `--pianomg-white-key`, `--pianomg-black-key`, `--pianomg-key-edge`, `--pianomg-loop`, `--pianomg-pressed`, `--pianomg-wrong` and `--pianomg-note-text`, resolving `var()` and `light-dark()` (which a canvas can't use directly). Call it again when the theme changes:
 
 ```ts
 roll.setOptions({ colors: colorsFromCss(document.documentElement) });

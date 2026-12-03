@@ -1,6 +1,7 @@
 import { extractMxl, loadScore, type Hand, type Score } from '@pianomg/score-model';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';
+import { placeOnStaff, type ClefLike, type SpelledPitch } from './played-mark.js';
 
 export interface ScoreViewColors {
   rightHand: string;
@@ -13,6 +14,8 @@ export interface ScoreViewColors {
   loop: string;
   /** Note names written under the notes. */
   noteName: string;
+  /** A note the learner played that wasn't due, drawn beside the one that was. */
+  wrong: string;
 }
 
 export interface ScoreViewOptions {
@@ -40,7 +43,16 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   cursor: 'rgba(242, 84, 45, 0.28)',
   loop: 'rgba(255, 214, 10, 0.22)',
   noteName: '#5d5d6b',
+  wrong: '#c2187a',
 };
+
+/** A played note to show beside the cursor. */
+export interface PlayedMark {
+  /** The note played, spelled as it should be read. */
+  pitch: SpelledPitch;
+  /** MIDI number of the note that was due; the mark goes on its staff. Default: the nearest note under the cursor. */
+  near?: number;
+}
 
 /** Thrown when a file can't be shown as sheet music, such as a MIDI file. */
 export class ScoreViewError extends Error {
@@ -78,6 +90,8 @@ export class ScoreView {
   private loopBars: [number, number] | null = null;
   private overlay: SVGGElement | undefined;
   private loopLayer: SVGGElement | undefined;
+  private markLayer: SVGGElement | undefined;
+  private played: PlayedMark | null = null;
   private readonly listeners = new Set<Listener>();
   private readonly onClick = (event: MouseEvent) => this.handleClick(event);
   private resizeObserver: ResizeObserver | undefined;
@@ -166,12 +180,23 @@ export class ScoreView {
     const index = stepIndexAt(this.map, beat);
     if (index === this.current) return;
     this.current = index;
+    if (this.played) this.markPlayed(null);
     const cursor = this.osmd.cursor;
     const iterator = this.iterators[index] as { clone(): unknown } | undefined;
     if (!cursor || !iterator) return;
     (cursor as unknown as { iterator: unknown }).iterator = iterator.clone();
     cursor.update();
     if (this.options.followCursor) this.scrollToCursor();
+  }
+
+  /**
+   * Show a note the learner played, in the `wrong` colour (pink), just after the note under the cursor and on its staff,
+   * with any ledger lines and sharp or flat it needs, so they can see where it is written.
+   * Pass null to clear. The mark also clears when the cursor moves on.
+   */
+  markPlayed(mark: PlayedMark | null): void {
+    this.played = mark;
+    this.drawPlayed();
   }
 
   /** The bar the cursor is in, 0-based. */
@@ -244,8 +269,10 @@ export class ScoreView {
     this.buildCursor();
     this.overlay = undefined;
     this.loopLayer = undefined;
+    this.markLayer = undefined;
     this.drawLoop();
     this.drawNoteNames();
+    this.drawPlayed();
   }
 
   private colourNotes(): void {
@@ -323,6 +350,84 @@ export class ScoreView {
       rect.setAttribute('fill', this.options.colors.loop);
       g.appendChild(rect);
     }
+  }
+
+  private drawPlayed(): void {
+    if (!this.markLayer || !this.markLayer.isConnected) {
+      if (!this.played) return;
+      this.markLayer = this.layer(false);
+    }
+    const g = this.markLayer;
+    if (!g) return;
+    g.replaceChildren();
+    const mark = this.played;
+    if (!mark) return;
+    const under = this.notesUnderCursor();
+    if (under.length === 0) return;
+    // The staff of the note that was due (or the nearest), placed just after it.
+    const target = mark.near ?? midiOf(mark.pitch);
+    const ref = under.reduce((best, n) => (Math.abs(n.midi - target) < Math.abs(best.midi - target) ? n : best));
+    const { y, ledgers } = placeOnStaff(mark.pitch, ref.clef);
+    const scale = UNIT * this.osmd.Zoom;
+    const x = ref.right + 2.4 + (mark.pitch.alter !== 0 ? 1.2 : 0);
+    const doc = g.ownerDocument;
+    const colour = this.options.colors.wrong;
+    for (const l of ledgers) {
+      const line = doc.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', String((x - 1) * scale));
+      line.setAttribute('x2', String((x + 1) * scale));
+      line.setAttribute('y1', String((ref.staffTop + l) * scale));
+      line.setAttribute('y2', String((ref.staffTop + l) * scale));
+      line.setAttribute('stroke', colour);
+      line.setAttribute('stroke-width', String(Math.max(1, 0.13 * scale)));
+      g.appendChild(line);
+    }
+    const head = doc.createElementNS(SVG_NS, 'ellipse');
+    const cx = x * scale;
+    const cy = (ref.staffTop + y) * scale;
+    head.setAttribute('cx', String(cx));
+    head.setAttribute('cy', String(cy));
+    head.setAttribute('rx', String(0.66 * scale));
+    head.setAttribute('ry', String(0.46 * scale));
+    head.setAttribute('transform', `rotate(-20 ${cx} ${cy})`);
+    head.setAttribute('fill', colour);
+    g.appendChild(head);
+    if (mark.pitch.alter !== 0) {
+      const sign = doc.createElementNS(SVG_NS, 'text');
+      sign.setAttribute('x', String((x - 1.05) * scale));
+      sign.setAttribute('y', String(cy + 0.55 * scale));
+      sign.setAttribute('text-anchor', 'end');
+      sign.setAttribute('font-size', String(2 * scale));
+      sign.setAttribute('font-family', 'system-ui, sans-serif');
+      sign.setAttribute('fill', colour);
+      sign.textContent = mark.pitch.alter > 0 ? '♯'.repeat(mark.pitch.alter) : '♭'.repeat(-mark.pitch.alter);
+      g.appendChild(sign);
+    }
+  }
+
+  /** Notes under the cursor, with where they are drawn and the clef of their staff (OpenSheetMusicDisplay units). */
+  private notesUnderCursor(): Array<{ midi: number; right: number; staffTop: number; clef: ClefLike }> {
+    const cursor = this.osmd.cursor as unknown as { GNotesUnderCursor?: () => CursorNoteLike[] } | undefined;
+    let notes: CursorNoteLike[] = [];
+    try {
+      notes = cursor?.GNotesUnderCursor?.() ?? [];
+    } catch {
+      return [];
+    }
+    const result: Array<{ midi: number; right: number; staffTop: number; clef: ClefLike }> = [];
+    for (const note of notes) {
+      const measure = note.parentVoiceEntry?.parentStaffEntry?.parentMeasure;
+      const box = note.PositionAndShape;
+      if (!measure?.PositionAndShape || !box || note.sourceNote.isRest()) continue;
+      const clef = measure.InitiallyActiveClef;
+      result.push({
+        midi: (note.sourceNote.halfTone ?? 48) + 12,
+        right: box.AbsolutePosition.x + box.BorderRight,
+        staffTop: measure.PositionAndShape.AbsolutePosition.y,
+        clef: { type: clef?.ClefType ?? 0, line: clef?.Line ?? 0, octaveOffset: clef?.OctaveOffset ?? 0 },
+      });
+    }
+    return result;
   }
 
   private drawNoteNames(): void {
@@ -461,8 +566,12 @@ interface GraphicalNoteLike {
   PositionAndShape: BoxLike;
   sourceNote: SourceNoteLike;
 }
+interface CursorNoteLike extends GraphicalNoteLike {
+  parentVoiceEntry?: { parentStaffEntry?: { parentMeasure?: GraphicalMeasureLike } };
+}
 interface GraphicalMeasureLike {
   PositionAndShape: BoxLike;
+  InitiallyActiveClef?: { ClefType: number; Line: number; OctaveOffset: number };
   staffEntries?: Array<{ graphicalVoiceEntries?: Array<{ notes?: GraphicalNoteLike[] }> }>;
 }
 interface SourceNoteLike {
@@ -471,6 +580,11 @@ interface SourceNoteLike {
   halfTone?: number;
   NoteheadColor: string;
   ParentVoiceEntry?: { StemColor: string };
+}
+
+const SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 } as const;
+function midiOf(p: SpelledPitch): number {
+  return (p.octave + 1) * 12 + SEMITONES[p.step] + p.alter;
 }
 
 /** OpenSheetMusicDisplay numbers note letters by semitone (C=0, D=2, E=4, F=5, G=7, A=9, B=11). */

@@ -17,6 +17,7 @@ Part of [PianOMG](../../README.md). MIT licensed. This is an app, not a library,
   - **Digital piano.** In a browser, Web MIDI by USB or Bluetooth. In the Android app, a built-in native plug-in, by USB cable.
   - **Microphone.** An acoustic piano, heard through [`@pianomg/mic-input`](../mic-input).
 - **Wait for me and Play along.** These need listening on. The music waits for each note, or keeps time and grades each one. A report at the end suggests bars to loop and a speed.
+- **Which wrong note.** In Wait for me a wrong note turns its key pink, with its name, and appears in pink on the music beside the note that was due (spelled from the drill engine, with ledger lines and sharps or flats). Settings > Look > Show wrong notes: in Wait for me (default), in Wait for me and Play along (the key just flashes), or off.
 - **Progress.** Every run is kept. The piece shows its recent runs and each bar's average score, with an arrow for which way it is going.
 - **Settings.** The listening setting with a live "Heard:" line and a microphone meter, plus a timing check that measures the piano's or microphone's delay. Also theme, look, and removing all data.
 
