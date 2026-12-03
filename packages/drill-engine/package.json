@@ -1,0 +1,32 @@
+{
+  "name": "@pianomg/drill-engine",
+  "version": "0.1.0",
+  "description": "A configurable note-reading drill engine: picks notes or patterns from a note set, judges what the learner plays (octave rules, retries, time limits, anti-mashing), records speed, accuracy and confusions per note, and favours weak notes next time. Works the same with MIDI, keys or a microphone.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "sight-reading", "note-reading", "flashcards", "spaced-repetition", "drill", "midi", "microphone"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

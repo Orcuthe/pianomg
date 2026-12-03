@@ -19,11 +19,15 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 9 | [`practice-app`](packages/practice-app) | The PianOMG app (web page and Android): piece library, practice, listening switch, progress | v0.1 |
 | 10 | [`@pianomg/mic-input`](packages/mic-input) | Hears an acoustic piano through the microphone: notes, chords and repeated notes, with confidence | v0.1 |
 | 11 | [`@pianomg/accompaniment`](packages/accompaniment) | Backing tracks: finds the chords and plays a gentle bass, chords and drums groove that follows the speed and loop | v0.1 |
-| 12 | `fingering` | Suggested finger numbers | Later |
+| 12 | [`@pianomg/drill-engine`](packages/drill-engine) | Note-reading drills: picks notes or patterns, judges what is played (octaves, retries, time limits, anti-mashing), records accuracy, speed and mix-ups per note, and brings weak notes round more often | v0.1 |
+| 13 | [`drill-lab`](packages/drill-lab) | A plain test screen for the drills: grand stave, feedback and debrief, on MIDI, microphone or screen | v0.1 |
+| 14 | `fingering` | Suggested finger numbers | Later |
 
 ## Try it
 
 Build, then open [`packages/practice-app/dist/index.html`](packages/practice-app) in a browser: it is the whole app in one offline page. CI also builds an Android debug APK for every pull request. [`examples/demo`](examples/demo) is the simpler page used to try phases 1 to 3.
+
+The drill lab, [`packages/drill-lab/dist/index.html`](packages/drill-lab), is a second offline page: note-reading drills on a grand stave.
 
 ## Development
 

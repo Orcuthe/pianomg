@@ -1,0 +1,27 @@
+{
+  "name": "@pianomg/drill-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A plain test screen for @pianomg/drill-engine: a grand stave, one prompt at a time, feedback and a debrief, played on a digital piano, an acoustic piano through the microphone, or the screen.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pianomg/drill-engine": "workspace:^",
+    "@pianomg/mic-input": "workspace:^",
+    "@pianomg/midi-input": "workspace:^",
+    "@pianomg/piano-roll": "workspace:^",
+    "vexflow": "5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "0.25.10",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

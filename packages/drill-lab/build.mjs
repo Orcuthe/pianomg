@@ -1,0 +1,21 @@
+// Builds the drill lab into one self-contained HTML file (dist/index.html) that works offline.
+// Run after the packages are built.
+import { build } from 'esbuild';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const dir = fileURLToPath(new URL('.', import.meta.url));
+const result = await build({
+  entryPoints: [`${dir}src/main.ts`],
+  bundle: true,
+  format: 'iife',
+  minify: true,
+  write: false,
+  target: 'es2022',
+  logLevel: 'warning',
+});
+const script = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const html = readFileSync(`${dir}src/shell.html`, 'utf8').replace('/*BUNDLE*/', () => script);
+mkdirSync(`${dir}dist`, { recursive: true });
+writeFileSync(`${dir}dist/index.html`, html);
+console.log(`drill-lab: wrote dist/index.html (${Math.round(html.length / 1024)} KB)`);
