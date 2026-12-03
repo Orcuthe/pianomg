@@ -56,6 +56,10 @@ Timing windows default to `BEGINNER_WINDOWS` (perfect ±0.08 s, good ±0.16 s, a
 
 `flowReport(score, results)` and `waitReport(score, bars)` both return `{ overall, bars, weakest, suggestedLoop, suggestedSpeed, summary }`. Bars under 90 need work. The suggested loop is the worst bar, plus a weak neighbour when there is one. The speed is 60%, 75% or 90%, depending on how the worst bar went.
 
+## Section stars
+
+`scoreSections(report.bars, findSections(score), { played, maxStars })` scores each section of a run out of three stars, from the average of its bars: one at 60, two at 80, three at 95 (`STAR_THRESHOLDS`, or pass your own `thresholds`). Only sections played all the way through count, so pass the loop as `played`. `maxStars` caps a run, for example at 2 for a slowed-down one. `starsFor(score)` gives the stars for any 0 to 100 score.
+
 ## License
 
 MIT.

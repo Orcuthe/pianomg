@@ -42,6 +42,8 @@ export interface RawMeasure {
   keyFifths: number;
   voiceTotals: Array<{ staff: number; voice: string; total: number }>;
   handForStaff?: (staff: number) => Hand;
+  mark?: string;
+  sectionEnd?: boolean;
 }
 
 export interface BuildInput {
@@ -73,6 +75,8 @@ export function buildScore(input: BuildInput): Score {
       timeSignature: m.timeSignature,
       keyFifths: m.keyFifths,
       implicit: m.implicit,
+      ...(m.mark ? { mark: m.mark } : {}),
+      ...(m.sectionEnd ? { sectionEnd: true } : {}),
     });
     cursor += m.duration;
   });

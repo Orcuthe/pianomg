@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { loadScore } from '@pianomg/score-model';
 import { diagnose } from '@pianomg/score-doctor';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, barProgress, keyMakesSound, type Session } from '../src/library.js';
+import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, barProgress, keyMakesSound, nextSection, sectionProgress, starLimit, type Session } from '../src/library.js';
 import { MemoryStore } from '../src/store.js';
 
 const piece = (name: string) => readFileSync(join(process.cwd(), 'src/pieces', name), 'utf8');
@@ -108,5 +108,51 @@ describe('barProgress', () => {
       { measureIndex: 0, measureNumber: '1', average: 60, trend: 'up', runs: 3 },
       { measureIndex: 1, measureNumber: '2', average: 84, trend: 'down', runs: 3 },
     ]);
+  });
+});
+
+describe('section stars', () => {
+  const bars = (from: number, to: number, score: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ measureIndex: from + i, measureNumber: String(from + i + 1), score }));
+  const s = (at: number, over: Partial<Session>): Session => ({ id: String(at), pieceId: 'p', at, ...run, overall: 0, bars: [], ...over });
+
+  it('splits the built-in pieces into four-bar phrases', async () => {
+    const library = new Library(new MemoryStore(), BUILT_INS);
+    await library.ensureBuiltIns();
+    const twinkle = (await library.piece('builtin-twinkle'))!;
+    expect(library.sections(twinkle).map((x) => [x.from, x.to])).toEqual([[0, 3], [4, 7], [8, 11]]);
+  });
+
+  it('keeps three stars for Play along at full speed', () => {
+    expect(starLimit({ mode: 'along', speed: 1 })).toBe(3);
+    expect(starLimit({ mode: 'along', speed: 0.75 })).toBe(2);
+    expect(starLimit({ mode: 'wait', speed: 1 })).toBe(2);
+  });
+
+  it('keeps the best stars per section for each hands choice, and picks the section to work on next', async () => {
+    const library = new Library(new MemoryStore(), BUILT_INS);
+    await library.ensureBuiltIns();
+    const sections = library.sections((await library.piece('builtin-twinkle'))!);
+    const runs = [
+      s(1, { mode: 'along', speed: 1, bars: [...bars(0, 3, 98), ...bars(4, 7, 70), ...bars(8, 11, 85)] }),
+      s(2, { mode: 'wait', speed: 0.7, bars: [...bars(0, 3, 100), ...bars(4, 7, 50)] }),
+      // A loop over part of section 3 doesn't count for it.
+      s(3, { mode: 'along', speed: 1, loopBars: [9, 10], bars: bars(9, 10, 100) }),
+      s(4, { hands: 'both', mode: 'along', speed: 1, bars: bars(0, 11, 100) }),
+    ];
+    const right = sectionProgress(runs, sections, 'right');
+    expect(right.map((p) => [p.best, p.last, p.runs])).toEqual([[3, 100, 2], [1, 50, 2], [2, 85, 1]]);
+    expect(nextSection(right)?.section.index).toBe(1);
+    expect(sectionProgress(runs, sections, 'left').map((p) => p.best)).toEqual([0, 0, 0]);
+    expect(nextSection(sectionProgress(runs, sections, 'left'))?.section.index).toBe(0);
+    expect(nextSection(sectionProgress(runs, sections, 'both'))).toBeUndefined();
+  });
+
+  it('shows stars earned on the library list', async () => {
+    const library = new Library(new MemoryStore(), BUILT_INS);
+    await library.ensureBuiltIns();
+    await library.record('builtin-twinkle', report(90, [[0, 100], [1, 100], [2, 100], [3, 100], [4, 70]]), { ...run, mode: 'along', speed: 1 });
+    const twinkle = (await library.list()).find((p) => p.piece.id === 'builtin-twinkle')!;
+    // Section 1 three stars; section 2 one star (bars 6 to 8 have nothing for this hand in this made-up report).
+    expect(twinkle.stars).toEqual({ earned: 4, total: 9 });
   });
 });

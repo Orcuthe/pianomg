@@ -79,6 +79,10 @@ export interface Measure {
   keyFifths: number;
   /** True when the score marks this bar as not counted, as with a pickup bar. */
   implicit: boolean;
+  /** A rehearsal mark printed at this bar, such as "A" or "Verse", if any. */
+  mark?: string;
+  /** True when a double bar line or repeat sign closes this bar: a natural end of a section. */
+  sectionEnd?: boolean;
 }
 
 export interface TempoMark {

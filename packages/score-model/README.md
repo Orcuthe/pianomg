@@ -56,6 +56,10 @@ All times are in **beats, where one beat is a quarter note**, counted from the s
 | `notesForHand(score, hand)` | Practise hands separately |
 | `notesInBars(score, from, to)` | Notes for an A–B loop |
 | `notesSoundingAt(score, beat)` | What should be held down right now (for Wait mode) |
+| `findSections(score, options?)` | Sections to practise and score: at rehearsal marks, double bar lines and repeat signs, otherwise four-bar phrases (a pickup joins the first) |
+| `sectionOf(sections, measureIndex)` | The section a bar is in |
+
+Bars also carry `mark` (a rehearsal mark, such as "A") and `sectionEnd` (a double bar line or repeat sign closes the bar) when the MusicXML has them.
 
 ## MIDI files
 
