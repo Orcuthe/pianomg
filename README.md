@@ -17,7 +17,7 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 7 | [`@pianomg/performance-matcher`](packages/performance-matcher) | Wait mode, play-along scoring and a bar-by-bar report, from any input including a microphone | v0.1 |
 | 8 | [`@pianomg/score-doctor`](packages/score-doctor) | Checks an imported piece for likely scan mistakes, explains them, and guides learners to a good scan | v0.1 |
 | 9 | [`practice-app`](packages/practice-app) | The PianOMG app (web page and Android): piece library, practice, listening switch, progress | v0.1 |
-| 10 | [`@pianomg/mic-input`](packages/mic-input) | Hears an acoustic piano through the microphone: notes, chords and repeated notes, with confidence | v0.1 |
+| 10 | [`@pianomg/mic-input`](packages/mic-input) | Hears an acoustic piano through the microphone: notes, chords and repeated notes, with confidence, and a microphone check that learns the room and leaves out the app's own sounds | v0.1 |
 | 11 | [`@pianomg/accompaniment`](packages/accompaniment) | Backing tracks: finds the chords and plays a gentle bass, chords and drums groove that follows the speed and loop | v0.1 |
 | 12 | [`@pianomg/drill-engine`](packages/drill-engine) | Note-reading drills: picks notes or patterns, judges what is played (octaves, retries, time limits, anti-mashing), records accuracy, speed and mix-ups per note, and brings weak notes round more often | v0.1 |
 | 13 | [`drill-lab`](packages/drill-lab) | A plain test screen for the drills: grand stave, feedback and debrief, on MIDI, microphone or screen | v0.1 |

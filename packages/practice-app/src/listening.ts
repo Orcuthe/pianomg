@@ -1,5 +1,5 @@
 import { ComputerKeyboard, MidiInput, ScreenKeyboard, type MidiDevice, type NoteEvent } from '@pianomg/midi-input';
-import { MicInput, type MicNote } from '@pianomg/mic-input';
+import { MicInput, type MicCalibration, type MicNote } from '@pianomg/mic-input';
 import { audio } from './audio.js';
 import type { Listening } from './library.js';
 import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from './native-midi.js';
@@ -25,6 +25,8 @@ export interface ListeningStatus {
 export class ListeningSwitch {
   mode: Listening = 'off';
   latency = { piano: 0, mic: 0 };
+  /** What the microphone check found, used whenever the microphone listens. */
+  calibration: MicCalibration | null = null;
   private keys: ComputerKeyboard | null = null;
   private screen: ScreenKeyboard | null = null;
   private midi: MidiInput | null = null;
@@ -60,6 +62,28 @@ export class ListeningSwitch {
   onLevel(listener: (level: number) => void): () => void {
     this.levelListeners.add(listener);
     return () => this.levelListeners.delete(listener);
+  }
+
+  /**
+   * Whether the microphone may hear the app's own sound, so the app must hold some of it back (the
+   * band's chords, the learner's own part). False with the microphone off, and when the microphone
+   * check found that it can't hear the app, as with headphones.
+   */
+  get micHearsApp(): boolean {
+    return this.mode === 'mic' && this.calibration?.hearsApp !== false;
+  }
+
+  /** Use the microphone check's findings, or `null` to go back to the defaults. */
+  async useCalibration(calibration: MicCalibration | null): Promise<void> {
+    this.calibration = calibration;
+    this.mic?.calibrate(calibration);
+    if (this.mode === 'mic') await this.set('mic');
+  }
+
+  /** The microphone, started if need be, for the microphone check. Null if it can't be started. */
+  async micForCheck(): Promise<MicInput | null> {
+    if (this.mode !== 'mic' || !this.mic) await this.set('mic');
+    return this.mic;
   }
 
   /** Whether notes are being judged at all. */
@@ -173,7 +197,8 @@ export class ListeningSwitch {
     if (!MicInput.supported()) return this.report('This browser can’t use a microphone.', true);
     try {
       if (!this.mic) {
-        this.mic = await MicInput.request({ audioContext: audio.ensure(), latency: this.latency.mic });
+        const ctx = audio.ensure();
+        this.mic = await MicInput.request({ audioContext: ctx, latency: this.latency.mic, reference: audio.master ?? undefined });
         this.mic.expect(this.expected);
         this.offMic.push(
           this.mic.on('note', (n) => {
@@ -184,10 +209,20 @@ export class ListeningSwitch {
           }),
         );
         // The app's own notes, played out loud, must not count as the learner's.
-        audio.onPlay = (n) => this.mic?.suppress([n.midi], Math.max(0, n.time - (audio.ctx?.currentTime ?? 0)) + n.duration + 0.4);
+        // Until they have reached the microphone (the check measures how long that takes) and died away.
+        audio.onPlay = (n) =>
+          this.mic?.suppress([n.midi], Math.max(0, n.time - (audio.ctx?.currentTime ?? 0)) + n.duration + 0.4 + (this.calibration?.echo?.delay ?? 0));
       }
       this.mic.latency = this.latency.mic;
-      return this.report(`Listening through ${this.mic.label}. Play on your piano. Headphones stop the app’s own sound being heard.`, false);
+      this.mic.calibrate(this.calibration);
+      const tip = !this.calibration
+        ? ' Run the microphone check in Settings so it knows your room.'
+        : !this.calibration.hearsApp
+          ? ' The microphone check found it can’t hear the app, so the whole band can play.'
+          : this.mic.removingAppSound
+            ? ' It leaves out the app’s own sounds, drums included.'
+            : ' Headphones stop the app’s own sound being heard.';
+      return this.report(`Listening through ${this.mic.label}. Play on your piano.${tip}`, false);
     } catch (error) {
       return this.report((error as Error).message || 'The microphone could not be started.', true);
     }

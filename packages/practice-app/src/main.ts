@@ -3,6 +3,7 @@ import { ScoreParseError, loadScore } from '@pianomg/score-model';
 import { defineControls } from '@pianomg/practice-controls';
 import { defineScoreDoctor, type BarRequest, type ScoreDoctorElement } from '@pianomg/score-doctor';
 import { estimateLatency } from '@pianomg/midi-input';
+import { clickTest, runMicCheck } from './mic-check.js';
 import odeToJoy from './pieces/ode-to-joy.musicxml';
 import twinkle from './pieces/twinkle.musicxml';
 import lightlyRow from './pieces/lightly-row.musicxml';
@@ -37,6 +38,7 @@ async function start() {
 
   const listening = new ListeningSwitch();
   listening.latency = { ...prefs.latency };
+  listening.calibration = prefs.micCheck;
   const practice = new PracticeScreen(library, listening, prefs);
   listening.attach(window, $('roll'), (x, y) => practice.keyAt(x, y));
   // Microphone and piano need a tap to start, so the saved choice waits for one; keys and off start now.
@@ -174,6 +176,9 @@ async function start() {
     $<HTMLSelectElement>('theme').value = prefs.theme;
     for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     $('latencyNow').textContent = `Digital piano: ${ms(prefs.latency.piano)}. Microphone: ${ms(prefs.latency.mic)}.`;
+    const check = prefs.micCheck;
+    $('micCheckLast').textContent = check ? `Last checked ${timeAgo(check.at)} with ${check.micLabel}.` : 'Not checked yet.';
+    $('micCheckReset').hidden = !check;
   }
   const ms = (s: number) => `${Math.round(s * 1000)} ms`;
 
@@ -203,6 +208,45 @@ async function start() {
     $('heard').textContent = lastHeard.join('  ');
   });
 
+  // Microphone check: the room, the app's own sounds, then middle C on eight clicks.
+  let checking = false;
+  $('micCheckStart').addEventListener('click', async () => {
+    if (checking) return;
+    if (!ListeningSwitch.micSupported) {
+      $('micCheckStep').textContent = 'This browser can’t use a microphone.';
+      return;
+    }
+    checking = true;
+    const button = $<HTMLButtonElement>('micCheckStart');
+    button.disabled = true;
+    $('micCheckResult').innerHTML = '';
+    audio.ensure();
+    try {
+      const result = await runMicCheck(listening, (p) => ($('micCheckStep').textContent = p.text));
+      if ('error' in result) {
+        $('micCheckStep').textContent = result.error;
+        return;
+      }
+      prefs = await library.savePrefs({ listening: 'mic', micCheck: result.check, latency: { ...prefs.latency, mic: listening.latency.mic } });
+      for (const id of ['listening', 'listeningSetting']) ($(id) as HTMLElement & { value: string }).value = 'mic';
+      $('micCheckStep').textContent = 'Done. Here is what the app found:';
+      $('micCheckResult').innerHTML = result.lines.map((line) => `<li>${esc(line)}</li>`).join('');
+      renderSettings();
+    } finally {
+      checking = false;
+      button.disabled = false;
+      button.textContent = 'Check again';
+    }
+  });
+
+  $('micCheckReset').addEventListener('click', async () => {
+    prefs = await library.savePrefs({ micCheck: null });
+    await listening.useCalibration(null);
+    $('micCheckStep').textContent = 'The microphone is back to its usual settings.';
+    $('micCheckResult').innerHTML = '';
+    renderSettings();
+  });
+
   // Timing check: eight clicks; the learner plays any note on each. The typical gap is the input's delay.
   $('checkTiming').addEventListener('click', async () => {
     const input = listening.mode === 'mic' ? 'mic' : listening.mode === 'piano' ? 'piano' : null;
@@ -210,38 +254,25 @@ async function start() {
       $('timingResult').textContent = 'Choose Digital piano or Microphone under Listening first, then check the timing.';
       return;
     }
-    const ctx = audio.ensure();
-    const beat = 60 / 80;
-    const first = ctx.currentTime + 1;
-    const pageOffset = performance.now() / 1000 - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0);
-    const clicks: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      audio.metronome?.click(first + i * beat, i % 4 === 0);
-      clicks.push(first + i * beat + pageOffset);
-    }
-    const taps: number[] = [];
     // Measure without the current correction, then save the new one.
     const saved = listening.latency[input];
     listening.latency[input] = 0;
     await listening.set(input);
-    const off = listening.onNote((n) => n.type === 'on' && taps.push(n.time));
     $('timingResult').textContent = 'Play any note on each click…';
-    setTimeout(async () => {
-      off();
-      const latency = estimateLatency(clicks, taps);
-      if (latency === null) {
-        listening.latency[input] = saved;
-        await listening.set(input);
-        $('timingResult').textContent = 'Not enough notes were heard on the clicks. Try again, playing one note on each click.';
-        return;
-      }
-      const value = Math.max(0, latency);
-      listening.latency[input] = value;
+    const { taps } = await clickTest(listening);
+    const latency = estimateLatency(taps.clicks, taps.times);
+    if (latency === null) {
+      listening.latency[input] = saved;
       await listening.set(input);
-      prefs = await library.savePrefs({ latency: { ...prefs.latency, [input]: value } });
-      $('timingResult').textContent = `Done. Your ${input === 'mic' ? 'microphone' : 'digital piano'} is ${ms(value)} behind, and the app now allows for it.`;
-      renderSettings();
-    }, (1 + 8 * beat + 0.8) * 1000);
+      $('timingResult').textContent = 'Not enough notes were heard on the clicks. Try again, playing one note on each click.';
+      return;
+    }
+    const value = Math.max(0, latency);
+    listening.latency[input] = value;
+    await listening.set(input);
+    prefs = await library.savePrefs({ latency: { ...prefs.latency, [input]: value } });
+    $('timingResult').textContent = `Done. Your ${input === 'mic' ? 'microphone' : 'digital piano'} is ${ms(value)} behind, and the app now allows for it.`;
+    renderSettings();
   });
 
   $('resetData').addEventListener('click', async (e) => {
