@@ -52,7 +52,7 @@ Each drill is the same series of stages. Its settings decide how each one behave
 ### Judging
 
 - **Only the first try counts.** By default a wrong key shows what was played and lets the learner find the right one, but the note is scored as missed. `judge.retries` limits the tries before the answer is shown.
-- **Octaves.** `strict` needs the exact key; `lenient` accepts the right letter in any octave and records the slip. For microphones, `micOctave` defaults to `lenient-low`: strict, except below C3, where microphones are least sure of the octave.
+- **Octaves.** `strict` needs the exact key; `lenient` accepts the right letter in any octave and records the slip. For microphones, `micOctave` defaults to `lenient`: microphones often hear a piano note an octave out, and learners rarely play the wrong octave, so a strict rule would mostly mark right notes wrong. The `octaves` style sets it to `strict`.
 - **Anti-mashing.** With `judge.fizzle`, two wrong keys within a second stop listening for a second. The cooldown doesn't count against a time limit.
 - **Unsure notes** (a microphone's `confidence` under `judge.minConfidence`), note-offs, and keys pressed before the prompt are ignored, with an `ignored` event saying why.
 

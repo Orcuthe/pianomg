@@ -24,8 +24,10 @@ label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
 select,textarea{font:inherit;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);min-height:48px}
 textarea{min-height:72px;resize:vertical}
-input[type=checkbox]{width:24px;height:24px}
+input[type=checkbox]{width:24px;height:24px;flex:none}
 .about{font-weight:400;color:var(--muted);font-size:16px;margin:0}
+.micbox{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.micbox .check{font-size:16px}
 .note{background:var(--panel);border-radius:12px;padding:12px 14px;margin:16px 0 0}
 .err{color:var(--bad);margin:8px 0 0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
@@ -65,6 +67,11 @@ button.go{background:var(--accent);border-color:var(--accent);color:#fff}
         <option value="midi">A digital piano (USB or Bluetooth MIDI)</option>
         <option value="mic">A piano, through the microphone</option>
       </select><span id="inputStatus" class="about"></span></label>
+      <div id="micRow" class="micbox">
+        <button id="roomCheck" type="button">Check the room</button>
+        <span id="roomStatus" class="about">Three seconds of quiet, so everyday noise isn't taken for notes.</span>
+        <label class="check"><input type="checkbox" id="micStrict"> The octave must be exact (the microphone sometimes hears a note an octave out)</label>
+      </div>
       <label class="check"><input type="checkbox" id="landmarks"> Light the landmark lines (treble G, bass F)</label>
     </div>
     <p id="readiness" class="note"></p>

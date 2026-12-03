@@ -91,6 +91,7 @@ Options for `MicInput.request` and `PitchListener`:
 | `maxNotes` | 4 | The most notes heard at once |
 | `sensitivity` | 9 | How clearly a note must stand out. Lower hears softer notes but guesses more |
 | `onsetThreshold` | 1 | Raise it in a noisy room |
+| `confirm` | off | `true` (or seconds; `true` is 0.1): look at each note again a moment later and report it only if it is still ringing at a steady pitch, as a piano string does. Knocks, claps and thuds die away too fast, and speech and singing waver in pitch, so they aren't taken for notes. Notes keep the time they were struck; they are reported 0.1 s later. Good for one-note-at-a-time drills |
 | `windowSize` | 4096 | Samples used to name notes. 8192 separates low chords better but is slower |
 | `deviceId`, `audioContext` | | Which microphone; share the app's audio context |
 | `reference` | | A node carrying everything the app plays, in the shared audio context, so its sound can be taken out |
@@ -101,6 +102,7 @@ Options for `MicInput.request` and `PitchListener`:
 - Close chords low in the bass (such as G2, B2 and D3 together) are hard to tell apart in 85 ms. `windowSize: 8192` helps.
 - Played through a phone speaker, the app's own sound reaches the microphone. The microphone check and `reference` take most of it out, and `suppress()` covers the app's own notes, but a speaker much louder than the piano can't be heard past. Headphones avoid the problem.
 - It hears note starts, not when keys are let go.
+- Background sounds can be heard as notes. `confirm` removes almost all of them; a steady hum or a held, unwavering sung note can still get through.
 - So far it has been tuned and tested on synthetic piano audio only. Real pianos, rooms and phones vary, so use `confidence` and give feedback kindly.
 
 ## License

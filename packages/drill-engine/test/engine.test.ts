@@ -151,16 +151,24 @@ describe('judging', () => {
     expect(done.notes[0]!.octaveSlip).toBe(true);
   });
 
-  it('forgives low octaves from a microphone only', () => {
-    const fromMic = session({ pool: notes('bass:A2') });
-    fromMic.s.start(0);
-    fromMic.s.heard({ midi: 57, time: 1, source: 'mic' });
-    expect(fromMic.names()).toContain('itemDone');
+  it('forgives octave slips from a microphone only, unless told to be strict', () => {
+    for (const asked of ['bass:A2', 'treble:C4', 'treble:G4']) {
+      const note = parseNote(asked).pitch.midi;
+      const fromMic = session({ pool: notes(asked) });
+      fromMic.s.start(0);
+      fromMic.s.heard({ midi: note + 12, time: 1, source: 'mic' });
+      expect(fromMic.names()).toContain('itemDone');
 
-    const fromMidi = session({ pool: notes('bass:A2') });
-    fromMidi.s.start(0);
-    fromMidi.s.heard({ midi: 57, time: 1, source: 'midi' });
-    expect(fromMidi.names()).not.toContain('itemDone');
+      const fromMidi = session({ pool: notes(asked) });
+      fromMidi.s.start(0);
+      fromMidi.s.heard({ midi: note + 12, time: 1, source: 'midi' });
+      expect(fromMidi.names()).not.toContain('itemDone');
+    }
+    const strict = session({ pool: notes('G4'), judge: { micOctave: 'strict' } });
+    strict.s.start(0);
+    strict.s.heard({ midi: 55, time: 1, source: 'mic' });
+    expect(strict.names()).not.toContain('itemDone');
+    expect(DRILL_STYLES.octaves.judge.micOctave).toBe('strict');
   });
 
   it('ignores unsure, early and released notes', () => {
