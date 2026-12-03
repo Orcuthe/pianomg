@@ -15,6 +15,8 @@ export interface PieceRecord {
   bars: number;
   addedAt: number;
   builtIn?: boolean;
+  /** The piece's id in the shared library, when it came from there. */
+  sharedId?: string;
 }
 
 /** How to listen to the learner. `off` makes the app a practice partner: it plays, the learner plays along. */
@@ -173,12 +175,18 @@ export class Library {
    * Read a file and add it. Throws `ScoreParseError` (from score-model) when it can't be read, so
    * nothing broken is stored. Returns the record and the score, ready to check.
    */
-  async add(fileName: string, data: string | Uint8Array): Promise<{ piece: PieceRecord; score: Score }> {
+  /** Add a file. `from` gives a shared-library piece's id and the title and composer it is listed with there. */
+  async add(
+    fileName: string,
+    data: string | Uint8Array,
+    from?: { sharedId: string; title?: string; composer?: string },
+  ): Promise<{ piece: PieceRecord; score: Score }> {
     const score = loadScore(data);
     const piece: PieceRecord = {
       id: newId('piece'),
-      title: score.title?.trim() || fileName.replace(/\.[^.]+$/, ''),
-      composer: score.composer?.trim() || undefined,
+      title: from?.title?.trim() || score.title?.trim() || fileName.replace(/\.[^.]+$/, ''),
+      composer: from?.composer?.trim() || score.composer?.trim() || undefined,
+      ...(from ? { sharedId: from.sharedId } : {}),
       fileName,
       data,
       bars: score.measures.length,

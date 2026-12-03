@@ -1,0 +1,42 @@
+{
+  "name": "@pianomg/library-client",
+  "version": "0.1.0",
+  "description": "A private, invite-only shared music library for piano apps: sign in, join with an invite code, browse folders and subfolders of MusicXML and MIDI pieces, search, and download. Keepers add pieces and make invite codes. Runs on a free Supabase project, set up with one SQL script; plain fetch, no other dependencies.",
+  "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/library-client#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/library-client"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "server/setup.sql", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "sheet-music", "musicxml", "library", "supabase", "invite", "practice"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:db": "server/test/run.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -24,6 +24,7 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 14 | [`@pianomg/native-midi`](packages/native-midi) | Digital pianos over USB inside Capacitor Android apps, whose WebView has no Web MIDI | v0.1 |
 | 15 | [`@pianomg/keyquest-core`](packages/keyquest-core) | KeyQuest's game rules: the Forge's metals, blueprints, item grades and power, and players' saved progress | v0.1 |
 | 16 | [`@pianomg/fingering`](packages/fingering) | Suggests finger numbers where a score has none, keeping any that are written, for beginner pieces | v0.1 |
+| 17 | [`@pianomg/library-client`](packages/library-client) | A private, invite-only shared music library: accounts, invite codes, folders and subfolders, search and download, on a free Supabase project | v0.1 |
 
 Packages 9, 13 and 15 are the apps themselves (PianOMG and KeyQuest) and are not published to npm. Every other package is.
 
@@ -58,7 +59,7 @@ pnpm test        # unit tests for every package
 
 ## Scores and copyright
 
-Only public-domain or CC0 scores go in this repository. Never commit exam pieces or other copyrighted music, even as test files. Users import their own legally owned scores on their own devices.
+Only public-domain or CC0 scores go in this repository. Never commit exam pieces or other copyrighted music, even as test files. Users import their own legally owned scores on their own devices. The optional shared library ([package 17](packages/library-client)) is private and invite-only, run by whoever sets it up; they are responsible for what goes in it. See [PRIVACY.md](PRIVACY.md).
 
 ## Contributing
 

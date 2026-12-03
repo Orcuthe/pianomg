@@ -11,6 +11,7 @@ import { audio } from './audio.js';
 import { Library, type Listening, type PieceRecord, type Prefs } from './library.js';
 import { ListeningSwitch, type HeardNote } from './listening.js';
 import { PracticeScreen } from './practice.js';
+import { SharedScreen } from './shared.js';
 import { IdbStore } from './store.js';
 import { $, esc, noteName, timeAgo } from './ui.js';
 
@@ -30,7 +31,7 @@ const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames'] as
 document.addEventListener('pointerdown', () => audio.ensure(), { capture: true });
 document.addEventListener('keydown', () => audio.ensure(), { capture: true });
 
-type Screen = 'library' | 'check' | 'practice' | 'settings';
+type Screen = 'library' | 'check' | 'practice' | 'settings' | 'shared';
 
 async function start() {
   const store = await IdbStore.open();
@@ -43,6 +44,7 @@ async function start() {
   listening.latency = { ...prefs.latency };
   listening.calibration = prefs.micCheck;
   const practice = new PracticeScreen(library, listening, prefs);
+  const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
   listening.attach(window, $('roll'), (x, y) => practice.keyAt(x, y));
   // Microphone and piano need a tap to start, so the saved choice waits for one; keys and off start now.
   await listening.set(prefs.listening === 'mic' || prefs.listening === 'piano' ? 'keys' : prefs.listening);
@@ -74,6 +76,7 @@ async function start() {
     window.scrollTo({ top: 0 });
     if (screen === 'library') return renderLibrary();
     if (screen === 'settings') return renderSettings();
+    if (screen === 'shared') return shared.open();
     const piece = id ? await library.piece(id) : undefined;
     if (!piece) return go('library');
     if (screen === 'check') {
@@ -98,7 +101,7 @@ async function start() {
 
   function route() {
     const [, screen = '', id, extra] = location.hash.split('/');
-    const known: Record<string, Screen> = { '': 'library', piece: 'practice', check: 'check', settings: 'settings' };
+    const known: Record<string, Screen> = { '': 'library', piece: 'practice', check: 'check', settings: 'settings', shared: 'shared' };
     void show(known[screen] ?? 'library', id, extra);
   }
   window.addEventListener('hashchange', route);
