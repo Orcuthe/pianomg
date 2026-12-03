@@ -88,18 +88,29 @@ button:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){.hammer.swing,.spark{animation:none}}
 #battlefield{margin-top:4px}
 #battlefield svg{display:block;width:100%;height:100%}
-.ogre.hurt{animation:hurt .3s ease-out}
-@keyframes hurt{0%,100%{transform-box:fill-box}30%{opacity:.5}}
-.ogre.down{animation:down .65s ease-in forwards}
-@keyframes down{to{opacity:0;transform-box:fill-box;transform:translateY(16px)}}
-.ogre .coin{animation:coin .65s ease-out forwards}
-@keyframes coin{to{transform:translateY(-28px);opacity:0}}
+.ogre-body{transform-box:fill-box;transform-origin:50% 100%}
+.ogre-body.hurt{animation:hurt .3s ease-out}
+@keyframes hurt{30%{opacity:.45}}
+.ogre-body.down.left{animation:fall-left .7s ease-in forwards}
+.ogre-body.down.right{animation:fall-right .7s ease-in forwards}
+@keyframes fall-left{to{transform:translateX(-34px) rotate(-28deg);opacity:0}}
+@keyframes fall-right{to{transform:translateX(34px) rotate(28deg);opacity:0}}
+.ogre .coin{transform-box:fill-box;animation:coin .7s ease-out forwards}
+@keyframes coin{to{transform:translateY(-30px);opacity:0}}
 svg.shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
 .miss{animation:missfade .9s forwards}
 @keyframes missfade{70%{opacity:1}to{opacity:0}}
+.volley .trail{stroke-dasharray:calc(var(--len) * 1px);stroke-dashoffset:calc(var(--len) * 1px);animation:loose .16s linear forwards,trailfade .9s ease-in forwards}
+@keyframes loose{to{stroke-dashoffset:0}}
+@keyframes trailfade{60%{opacity:1}to{opacity:0}}
+.volley .arrowhead{opacity:0;animation:arrive .9s forwards}
+@keyframes arrive{0%,15%{opacity:0}18%,60%{opacity:1}to{opacity:0}}
+#siegeHud{display:flex;gap:10px;margin:4px 0 0}
+#siegeHud div{flex:1;background:var(--panel);border-radius:12px;padding:4px 10px;display:flex;align-items:baseline;justify-content:center;gap:8px;font-size:16px;color:var(--muted)}
+#siegeHud strong{font-size:24px;color:var(--ink)}
 .walls{letter-spacing:2px;color:#9a8f7d;font-weight:700}
-@media (prefers-reduced-motion:reduce){.ogre.hurt,.ogre.down,.ogre .coin,svg.shake,.miss{animation:none}}
+@media (prefers-reduced-motion:reduce){.ogre-body.hurt,.ogre .coin,svg.shake,.miss{animation:none}.ogre-body.down{animation:none;opacity:0}.volley .trail{animation:none;stroke-dasharray:none}.volley .arrowhead{animation:none;opacity:1}}
 #keys{display:block;width:100%;height:clamp(90px,16vh,150px);touch-action:none;margin-top:10px;border-radius:8px}
 #debrief,#forgedLines,#siegeLines{font-size:21px;line-height:1.5;padding-left:1.2em}
 #debrief li,#forgedLines li,#siegeLines li{margin:6px 0}
@@ -114,7 +125,7 @@ svg.shake{animation:shake .35s}
 .gear article strong{font-size:17px}
 .gear article span{font-size:15px;color:var(--muted)}
 .gear article.best{outline:3px solid var(--gold)}
-@media (max-width:600px){#feedback{font-size:21px;line-height:1.3;min-height:2.6em}}
+@media (max-width:600px){#siegeHud div{font-size:13px;flex-direction:column;align-items:center;gap:0}#siegeHud strong{font-size:20px}#feedback{font-size:21px;line-height:1.3;min-height:2.6em}}
 @media (max-height:520px){header{display:none}main{padding-top:6px;padding-bottom:4px}#feedback{font-size:20px;min-height:30px;margin:2px 0}#keys{height:84px;margin-top:4px}#forgeScene{height:62px}.status{min-height:0}.status button{min-height:40px;padding:4px 14px}}
 </style>
 </head>
@@ -199,6 +210,11 @@ svg.shake{animation:shake .35s}
   <section id="drillScreen" aria-label="Drill">
     <div class="status"><strong id="drillTitle"></strong><span id="progress" class="muted"></span><button id="stop" class="small">Stop</button></div>
     <div id="forgeScene" hidden></div>
+    <div id="siegeHud" hidden>
+      <div>Still to come <strong id="hudComing">0</strong></div>
+      <div>Stopped <strong id="hudStopped">0</strong></div>
+      <div>Wall <strong id="hudWall" class="walls"></strong></div>
+    </div>
     <div id="battlefield" hidden></div>
     <div id="heat" hidden><div id="heatFill"></div></div>
     <div id="stave"></div>

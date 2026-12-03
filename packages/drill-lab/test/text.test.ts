@@ -51,3 +51,15 @@ describe('forged item wording', () => {
     expect(lines.some((l) => l.startsWith('Dark-quenched'))).toBe(true);
   });
 });
+
+describe('one strike, one note', () => {
+  it('keeps the note being asked for, else the same letter, else the nearest', async () => {
+    const { pickOne } = await import('../src/inputs.js');
+    const n = (midi: number, confidence = 0.9) => ({ type: 'on' as const, midi, time: 1, source: 'mic', confidence });
+    expect(pickOne([n(72), n(60)], [60]).midi).toBe(60); // the note and its octave
+    expect(pickOne([n(67), n(55, 0.6)], [55, 64]).midi).toBe(55);
+    expect(pickOne([n(79), n(65)], [67]).midi).toBe(79); // same letter, octave out: the microphone's usual slip
+    expect(pickOne([n(50), n(65)], [64]).midi).toBe(65); // nearest the boulder
+    expect(pickOne([n(50, 0.6), n(65, 0.95)], []).midi).toBe(65); // nothing asked: the surest
+  });
+});
