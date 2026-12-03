@@ -34,6 +34,56 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
 
+  packages/drill-engine:
+    dependencies:
+      '@pianomg/score-model':
+        specifier: workspace:^
+        version: link:../score-model
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
+  packages/drill-lab:
+    dependencies:
+      '@pianomg/drill-engine':
+        specifier: workspace:^
+        version: link:../drill-engine
+      '@pianomg/mic-input':
+        specifier: workspace:^
+        version: link:../mic-input
+      '@pianomg/midi-input':
+        specifier: workspace:^
+        version: link:../midi-input
+      '@pianomg/piano-roll':
+        specifier: workspace:^
+        version: link:../piano-roll
+      vexflow:
+        specifier: 5.0.0
+        version: 5.0.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      esbuild:
+        specifier: 0.25.10
+        version: 0.25.10
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
   packages/mic-input:
     devDependencies:
       '@types/node':
@@ -1291,6 +1341,9 @@ packages:
   vexflow@1.2.93:
     resolution: {integrity: sha512-LwHQDCc257Lwju35BhyZuPYcVWu0hIUqEdM7j9+B+bq91bSelssnAG5JR8odTUtgGuwwvGwLhXw37wtmHNCS6Q==}
 
+  vexflow@5.0.0:
+    resolution: {integrity: sha512-rjB7TV4ygKE5Fl3W5OlG+0dHv22CFufUJdMG6oNgvcn0zp34u+sOboZsadQXnF1O3tZ3myXThaUIaLkJlpNM2Q==}
+
   vite-node@3.2.4:
     resolution: {integrity: sha512-EbKSKh+bh1E1IFxeO0pg1n4dvoOTt0UDiXMd/qn++r98+jPO1xtJilvXldeuQ8giIB5IkpjCgMleHMNEsGH6pg==}
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
@@ -2344,6 +2397,8 @@ snapshots:
   util-deprecate@1.0.2: {}
 
   vexflow@1.2.93: {}
+
+  vexflow@5.0.0: {}
 
   vite-node@3.2.4(@types/node@22.20.7):
     dependencies:
