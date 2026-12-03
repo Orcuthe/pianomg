@@ -20,7 +20,7 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 10 | [`@pianomg/mic-input`](packages/mic-input) | Hears an acoustic piano through the microphone: notes, chords and repeated notes, with confidence, and a microphone check that learns the room and leaves out the app's own sounds | v0.1 |
 | 11 | [`@pianomg/accompaniment`](packages/accompaniment) | Backing tracks: finds the chords and plays a gentle bass, chords and drums groove that follows the speed and loop | v0.1 |
 | 12 | [`@pianomg/drill-engine`](packages/drill-engine) | Note-reading drills: picks notes or patterns, judges what is played (octaves, retries, time limits, anti-mashing), records accuracy, speed and mix-ups per note, and brings weak notes round more often | v0.1 |
-| 13 | [`drill-lab`](packages/drill-lab) | KeyQuest (web page and Android app): a note-reading RPG. Players, the village, the Forge, your gear, and a practice room of plain drills, on a digital piano, the microphone or the screen | v0.1 |
+| 13 | [`drill-lab`](packages/drill-lab) | KeyQuest (web page and Android app): a note-reading RPG. Players, the village, the Forge, Defend the Village, your gear, and a practice room of plain drills, on a digital piano, the microphone or the screen | v0.1 |
 | 14 | [`@pianomg/native-midi`](packages/native-midi) | Digital pianos over USB inside Capacitor Android apps, whose WebView has no Web MIDI | v0.1 |
 | 15 | [`@pianomg/keyquest-core`](packages/keyquest-core) | KeyQuest's game rules: the Forge's metals, blueprints, item grades and power, and players' saved progress | v0.1 |
 | 16 | [`@pianomg/fingering`](packages/fingering) | Suggests finger numbers where a score has none, keeping any that are written, for beginner pieces | v0.1 |
@@ -42,6 +42,8 @@ Each package's README shows how to use it. They are ES modules with TypeScript t
 Build, then open [`packages/practice-app/dist/index.html`](packages/practice-app) in a browser: it is the whole app in one offline page. CI also builds an Android debug APK for every pull request. [`examples/demo`](examples/demo) is the simpler page used to try phases 1 to 3.
 
 The drill lab, [`packages/drill-lab/dist/index.html`](packages/drill-lab), is a second offline page: note-reading drills on a grand stave. CI also builds it as its own Android app, KeyQuest.
+
+See [ROADMAP.md](ROADMAP.md) for what's built, what's next and the ideas parked for later.
 
 ## Development
 

@@ -83,3 +83,44 @@ export function simulate(session: DrillSession, pupil: PupilModel, options: Simu
   }
   return session.state === 'finished' ? session.summary(t) : session.finish(t);
 }
+
+/**
+ * Run a whole `TargetSession` with a pretend learner, who reads the live targets nearest the end
+ * of their road first. Time moves on in small steps, as frames would.
+ */
+export function simulateTargets(
+  session: import('./targets.js').TargetSession,
+  pupil: PupilModel,
+  options: SimulateOptions & { step?: number; maxSeconds?: number },
+): void {
+  const { random } = options;
+  const step = options.step ?? 0.05;
+  const source = pupil.source ?? 'midi';
+  const value = (v: number | ((n: DrillNote) => number), n: DrillNote) => (typeof v === 'number' ? v : v(n));
+  const ready = new Map<string, number>();
+  let t = options.startTime ?? 0;
+  const end = t + (options.maxSeconds ?? 600);
+  session.start(t);
+  while (!session.finished && t < end) {
+    t += step;
+    session.tick(t);
+    const live = [...session.live].sort((a, b) => a.deadline - b.deadline);
+    const next = live[0];
+    if (!next) continue;
+    const key = `${next.id}:${next.noteShown}`;
+    if (!ready.has(key)) {
+      const typical = value(pupil.reaction, next.note);
+      const noise = (random() + random() + random() - 1.5) * 2 * (pupil.spread ?? 0.3);
+      ready.set(key, Math.max(t, next.noteShown) + Math.max(typical * 0.25, typical * (1 + noise)));
+    }
+    if (t < ready.get(key)!) continue;
+    if (random() < value(pupil.accuracy, next.note)) {
+      session.heard({ midi: next.note.pitch.midi, time: t, source, type: 'on' });
+    } else {
+      const steps = (random() < 0.7 ? 1 : 2) * (random() < 0.5 ? -1 : 1);
+      session.heard({ midi: stepFrom(next.note.pitch, steps).midi, time: t, source, type: 'on' });
+      ready.set(key, t + (pupil.retryPause ?? 0.6));
+    }
+  }
+  if (!session.finished) session.finish(t);
+}

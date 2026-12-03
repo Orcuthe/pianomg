@@ -44,5 +44,6 @@ export { StatsBook, type NoteAttempt, type NoteStat, type Readiness, type StatsO
 export { summarise, type Confusion, type DrillSummary } from './summary.js';
 export { DECK_FORMAT, DeckError, parseDeck, serialiseDeck, type LessonDeck } from './deck.js';
 export { DRILL_STYLES, type DrillStyleName } from './presets.js';
-export { simulate, type PupilModel, type SimulateOptions } from './simulate.js';
+export { simulate, simulateTargets, type PupilModel, type SimulateOptions } from './simulate.js';
+export { DEFAULT_TRAVEL, TargetSession, type Side, type Target, type TargetEvents, type TargetSettings } from './targets.js';
 export { median, percentile, seededRandom, weightedPick, type Random } from './random.js';
