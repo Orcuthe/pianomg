@@ -13,6 +13,7 @@ import {
 } from '@pianomg/drill-engine';
 import { MicInput } from '@pianomg/mic-input';
 import { ComputerKeyboard, MidiInput, ScreenKeyboard, type NoteEvent } from '@pianomg/midi-input';
+import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from '@pianomg/native-midi';
 import { KeyStrip } from './keys.js';
 import { KeySound } from './sound.js';
 import { GrandStave } from './stave.js';
@@ -122,6 +123,7 @@ const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
 const screenKeys = new ScreenKeyboard($('keys'), (x, y) => strip.keyAt(x, y));
 const computerKeys = new ComputerKeyboard(window, { octaveStart: 60 });
 let midi: MidiInput | null = null;
+let nativeMidi: NativeMidiAccess | null = null;
 let mic: MicInput | null = null;
 const inputStatus = $('inputStatus');
 
@@ -147,6 +149,8 @@ async function connectInput(): Promise<void> {
   if (choice !== 'midi' && midi) {
     midi.dispose();
     midi = null;
+    void nativeMidi?.close();
+    nativeMidi = null;
   }
   if (choice !== 'mic' && mic) {
     mic.stop();
@@ -154,7 +158,13 @@ async function connectInput(): Promise<void> {
   }
   try {
     if (choice === 'midi' && !midi) {
-      midi = await MidiInput.request();
+      // In the Android app, the WebView has no Web MIDI: the native plug-in stands in for it.
+      if (nativeMidiAvailable()) {
+        nativeMidi = await nativeMidiAccess();
+        midi = MidiInput.fromAccess(nativeMidi);
+      } else {
+        midi = await MidiInput.request();
+      }
       midi.on('note', heard);
       const show = () => {
         const names = midi?.devices.filter((d) => d.connected).map((d) => d.name) ?? [];

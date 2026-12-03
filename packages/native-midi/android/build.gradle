@@ -1,0 +1,25 @@
+// The NativeMidi plug-in as an Android library, picked up by `cap sync` in any Capacitor app
+// that depends on @pianomg/native-midi. Versions come from the app's variables.gradle.
+apply plugin: 'com.android.library'
+
+android {
+    namespace = "app.pianomg.nativemidi"
+    compileSdk = project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 36
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+}

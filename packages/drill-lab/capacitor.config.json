@@ -1,0 +1,8 @@
+{
+  "appId": "app.pianomg.drills",
+  "appName": "PianOMG Drills",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

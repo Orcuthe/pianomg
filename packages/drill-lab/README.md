@@ -1,8 +1,8 @@
-# PianOMG drill lab
+# PianOMG Drills (drill lab)
 
 A plain test screen for [`@pianomg/drill-engine`](../drill-engine): a grand stave, one prompt at a time, feedback, and a debrief at the end. It is for trying drills on a real piano before they get a game around them, so it is deliberately bare.
 
-Part of [PianOMG](../../README.md). MIT licensed. Not published to npm.
+It runs as one offline web page, and as its own Android app, **PianOMG Drills**, through [Capacitor](https://capacitorjs.com/). Part of [PianOMG](../../README.md). MIT licensed. Not published to npm.
 
 ## What it does
 
@@ -26,3 +26,17 @@ pnpm build
 Then open `packages/drill-lab/dist/index.html`. It is one self-contained file and works offline. The music font (Bravura, SIL Open Font License) is built in via [VexFlow](https://www.vexflow.com/) (MIT).
 
 A digital piano needs Chrome or Edge (Web MIDI). The microphone needs the page to be opened from a web address or a file, not inside another app.
+
+## Android app
+
+CI builds a debug APK of PianOMG Drills for every pull request (the `pianomg-drills-android-debug` download on the run's Summary page). It installs alongside the PianOMG practice app.
+
+In the app, a digital piano connects by USB cable (an OTG adapter on most tablets) through [`@pianomg/native-midi`](../native-midi), because Android's WebView has no Web MIDI. The microphone asks for permission the first time it is chosen.
+
+To build it yourself (needs the Android SDK and Java 21):
+
+```sh
+pnpm build
+cd packages/drill-lab && npx cap sync android
+cd android && ./gradlew assembleDebug
+```

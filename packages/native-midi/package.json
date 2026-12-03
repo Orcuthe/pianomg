@@ -1,0 +1,39 @@
+{
+  "name": "@pianomg/native-midi",
+  "version": "0.1.0",
+  "description": "Digital pianos (USB MIDI) inside Capacitor Android apps, whose WebView has no Web MIDI: a small native plug-in over android.media.midi, presented as a Web MIDI MIDIAccess so @pianomg/midi-input works unchanged.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "android/src", "android/build.gradle", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "midi", "android", "capacitor", "capacitor-plugin", "usb-midi"],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/core": "8.6.2",
+    "@pianomg/midi-input": "workspace:^",
+    "@types/node": "^22.10.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

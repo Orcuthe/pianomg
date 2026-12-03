@@ -52,6 +52,9 @@ importers:
 
   packages/drill-lab:
     dependencies:
+      '@capacitor/core':
+        specifier: 8.6.2
+        version: 8.6.2
       '@pianomg/drill-engine':
         specifier: workspace:^
         version: link:../drill-engine
@@ -61,6 +64,9 @@ importers:
       '@pianomg/midi-input':
         specifier: workspace:^
         version: link:../midi-input
+      '@pianomg/native-midi':
+        specifier: workspace:^
+        version: link:../native-midi
       '@pianomg/piano-roll':
         specifier: workspace:^
         version: link:../piano-roll
@@ -68,6 +74,12 @@ importers:
         specifier: 5.0.0
         version: 5.0.0
     devDependencies:
+      '@capacitor/android':
+        specifier: 8.6.2
+        version: 8.6.2(@capacitor/core@8.6.2)
+      '@capacitor/cli':
+        specifier: 8.6.2
+        version: 8.6.2
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
@@ -98,6 +110,27 @@ importers:
 
   packages/midi-input:
     devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
+  packages/native-midi:
+    devDependencies:
+      '@capacitor/core':
+        specifier: 8.6.2
+        version: 8.6.2
+      '@pianomg/midi-input':
+        specifier: workspace:^
+        version: link:../midi-input
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
