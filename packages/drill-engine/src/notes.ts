@@ -115,10 +115,20 @@ export function distance(asked: Pitch, playedMidi: number): Distance {
   return { semitones, steps, wrongOctave: semitones !== 0 && semitones % 12 === 0 };
 }
 
-/** A sensible name for a played key, near the asked note's spelling ("E4", "F#3"). */
-export function nameOfPlayed(asked: Pitch, playedMidi: number): string {
+/**
+ * A sensible spelling for a played key, near the asked note's: a black key is a flat when the
+ * asked note is a flat, a sharp when it is a sharp, and otherwise as `preferFlats` says (pass
+ * true in flat keys, such as F major, so a played B-flat isn't called A-sharp).
+ */
+export function spellPlayed(asked: Pitch, playedMidi: number, preferFlats = false): Pitch {
   const sharp = pitchFromMidi(playedMidi, 1);
   const flat = pitchFromMidi(playedMidi, -1);
-  if (sharp.name === flat.name) return sharp.name;
-  return asked.alter < 0 ? flat.name : sharp.name;
+  if (sharp.name === flat.name) return sharp;
+  const flats = asked.alter < 0 || (asked.alter === 0 && preferFlats);
+  return flats ? flat : sharp;
+}
+
+/** A sensible name for a played key, near the asked note's spelling ("E4", "F#3"). */
+export function nameOfPlayed(asked: Pitch, playedMidi: number): string {
+  return spellPlayed(asked, playedMidi).name;
 }

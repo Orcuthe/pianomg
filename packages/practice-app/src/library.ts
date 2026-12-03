@@ -25,6 +25,9 @@ export type ViewMode = 'sheet' | 'both' | 'falling';
 /** The backing band: off, drums only, bass and drums, or the full band with chords too. */
 export type Backing = 'off' | 'drums' | 'bass' | 'band';
 
+/** Where to show which wrong note was played: in Wait for me only, in Play along too, or nowhere. */
+export type WrongNotes = 'wait' | 'both' | 'off';
+
 /** Remembered for each piece, so it opens as it was left. */
 export interface PieceSettings {
   speed: number;
@@ -77,6 +80,8 @@ export interface Prefs {
   /** Seconds to take off note times, measured with the timing check, per input. */
   latency: { piano: number; mic: number };
   look: { colorByHand: boolean; fingering: boolean; noteNames: boolean };
+  /** Show which wrong note was played, in pink on the keyboard and the music. */
+  wrongNotes: WrongNotes;
   /** What the microphone check found, or null before it has been run. */
   micCheck: MicCheck | null;
 }
@@ -97,6 +102,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'system',
   latency: { piano: 0, mic: 0 },
   look: { colorByHand: true, fingering: true, noteNames: false },
+  wrongNotes: 'wait',
   micCheck: null,
 };
 

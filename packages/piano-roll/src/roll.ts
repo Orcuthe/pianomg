@@ -34,6 +34,11 @@ export interface RollFrame {
   loop?: { start: number; end: number } | null;
   /** Keys being pressed right now, such as from a digital piano. */
   pressed?: Iterable<number>;
+  /**
+   * Wrong notes to show: the key fills with the `wrong` colour, with an optional short label
+   * such as "E" or "F♯" on it, so the learner sees which key they played.
+   */
+  wrong?: ReadonlyArray<{ midi: number; label?: string }>;
 }
 
 /** The part of a `PracticePlayer` the roll needs, so this package doesn't depend on it. */
@@ -267,6 +272,9 @@ export class PianoRoll {
     // Keyboard.
     const sounding = this.blink(soundingKeys(this.score.notes, pos));
     const pressed = new Set(f.pressed ?? []);
+    const wrong = new Map((f.wrong ?? []).map((w) => [w.midi, w.label ?? '']));
+    // A wrong key is shown as wrong, not as pressed.
+    for (const midi of wrong.keys()) pressed.delete(midi);
     const whiteH = kbH;
     const blackH = kbH * 0.62;
     for (const k of keys) {
@@ -274,6 +282,7 @@ export class PianoRoll {
       g.fillStyle = c.whiteKey;
       g.fillRect(k.x, kbTop, k.width, whiteH);
       this.lightKey(k, kbTop, whiteH, sounding.get(k.midi), pressed.has(k.midi), muted);
+      if (wrong.has(k.midi)) this.wrongKey(k, kbTop, whiteH, wrong.get(k.midi)!);
       g.fillStyle = c.keyEdge;
       g.fillRect(Math.round(k.x), kbTop, 1, whiteH);
     }
@@ -282,6 +291,7 @@ export class PianoRoll {
       g.fillStyle = c.blackKey;
       g.fillRect(k.x, kbTop, k.width, blackH);
       this.lightKey(k, kbTop, blackH, sounding.get(k.midi), pressed.has(k.midi), muted);
+      if (wrong.has(k.midi)) this.wrongKey(k, kbTop, blackH, wrong.get(k.midi)!);
     }
     // The line notes fall onto.
     g.fillStyle = c.keyEdge;
@@ -352,6 +362,21 @@ export class PianoRoll {
       roundRect(g, k.x + (k.width - d) / 2, top + h - d - (k.black ? 4 : 18), d, d, d / 2);
       g.fill();
     }
+  }
+
+  private wrongKey(k: KeyRect, top: number, h: number, label: string) {
+    const g = this.context;
+    const c = this.options.colors;
+    g.fillStyle = c.wrong;
+    g.fillRect(k.x + 1, top + 2, k.width - 2, h - 2);
+    if (!label) return;
+    // The label sits above the C labels on white keys, and near the bottom of black keys.
+    const size = clamp(Math.floor(k.width * (k.black ? 0.75 : 0.55)), 8, 14);
+    g.fillStyle = c.noteText;
+    g.font = `700 ${size}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'bottom';
+    g.fillText(label, k.x + k.width / 2, top + h - (k.black ? 4 : 18));
   }
 
   private measure(): { width: number; height: number; ratio: number } {

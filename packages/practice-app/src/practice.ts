@@ -9,6 +9,7 @@ import { audio } from './audio.js';
 import { barProgress, type Backing, type HandChoice, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
+import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
 
 interface ViewModeElement extends HTMLElement {
   value: string;
@@ -40,6 +41,8 @@ export class PracticeScreen {
   private loadId = 0;
   private lastReport: Report | null = null;
   private saveTimer = 0;
+  /** The wrong note on show, and until when (performance.now() ms). */
+  private wrongNote: { note: WrongNote; until: number } | null = null;
 
   constructor(
     private readonly library: Library,
@@ -79,6 +82,7 @@ export class PracticeScreen {
 
   setPrefs(prefs: Prefs): void {
     this.prefs = prefs;
+    if (!showsWrongNotes(prefs.wrongNotes, this.mode)) this.clearWrong();
     this.restyle();
   }
 
@@ -157,6 +161,7 @@ export class PracticeScreen {
     this.roll = null;
     this.wait = null;
     this.scorer = null;
+    this.wrongNote = null;
     window.clearTimeout(this.saveTimer);
   }
 
@@ -181,6 +186,7 @@ export class PracticeScreen {
     this.unhook = [];
     this.wait = null;
     this.scorer = null;
+    this.clearWrong();
     if (!this.listening.judging) next = 'listen';
     if (this.settings) this.settings.practice = next;
     if (save) this.save({ practice: next });
@@ -199,9 +205,18 @@ export class PracticeScreen {
       const wait = new WaitMode(score, { hands: learner, loopBars: loop ? this.loopBars(loop) : null });
       this.wait = wait;
       this.unhook.push(
-        wait.on('correct', (e) => e.remaining.length && this.say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good')),
-        wait.on('wrong', (e) => this.say(`That was ${noteName(e.midi)}. Try ${wait.waitingFor.map(noteName).join(' and ')}.`, 'bad')),
+        wait.on('correct', (e) => {
+          this.clearWrong();
+          if (e.remaining.length) this.say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good');
+        }),
+        wait.on('wrong', (e) => {
+          const due = e.step.notes.filter((n) => wait.waitingFor.includes(n.pitch.midi)).map((n) => n.pitch);
+          const wrong = describeWrong(e.midi, due, score.measures[e.step.measureIndex]?.keyFifths);
+          this.showWrong(wrong, 'wait');
+          this.say(`That was ${wrong.label}. Try ${wait.waitingFor.map(noteName).join(' and ')}.`, 'bad');
+        }),
         wait.on('step', (e) => {
+          this.clearWrong();
           this.updateExpected();
           if (e.next) this.say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good');
         }),
@@ -226,7 +241,10 @@ export class PracticeScreen {
       this.scorer = scorer;
       const words = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: 'Missed one', wrong: 'Wrong note' } as const;
       this.unhook.push(
-        scorer.onResult((r) => this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh')),
+        scorer.onResult((r) => {
+          this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh');
+          if (r.grade === 'wrong') this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), score.measures[r.measureIndex]?.keyFifths), 'along');
+        }),
         player.on('loop', (l) => {
           scorer.newPass(l.start, l.end);
           this.finishRun(flowReport(score, scorer.results), 'along', false);
@@ -264,6 +282,45 @@ export class PracticeScreen {
     if (note.type !== 'on') return;
     if (this.wait) this.wait.heard(note);
     else if (this.scorer && this.player?.isPlaying) this.scorer.heard(note);
+  }
+
+  /**
+   * Show which wrong note was played, if the setting allows it in this mode: the key turns pink
+   * with its name, and in Wait for me the note is drawn in pink on the music beside the one due.
+   */
+  private showWrong(note: WrongNote, mode: 'wait' | 'along') {
+    if (!showsWrongNotes(this.prefs.wrongNotes, mode)) return;
+    this.wrongNote = { note, until: performance.now() + WRONG_NOTE_SECONDS[mode] * 1000 };
+    // In Play along the music moves on, so the mark would land in the wrong place: the key is enough.
+    if (mode === 'wait') this.sheet?.markPlayed({ pitch: note.pitch, near: note.near });
+  }
+
+  private clearWrong() {
+    if (!this.wrongNote) return;
+    this.wrongNote = null;
+    this.sheet?.markPlayed(null);
+  }
+
+  /** The wrong key for the keyboard to show now, if any. */
+  private wrongKeys(): Array<{ midi: number; label: string }> {
+    const w = this.wrongNote;
+    if (!w) return [];
+    if (performance.now() > w.until) {
+      this.clearWrong();
+      return [];
+    }
+    return [{ midi: w.note.midi, label: w.note.label }];
+  }
+
+  /** The learner's notes due around a beat in Play along, to name a wrong note beside. */
+  private dueNear(beat: number) {
+    const score = this.score;
+    if (!score || !this.settings) return [];
+    const hands = handsFor(this.settings.youPlay);
+    const mine = score.notes.filter((n) => hands.includes(n.hand));
+    if (!mine.length) return [];
+    const nearest = mine.reduce((best, n) => (Math.abs(n.start - beat) < Math.abs(best.start - beat) ? n : best));
+    return mine.filter((n) => Math.abs(n.start - nearest.start) < 1e-6).map((n) => n.pitch);
   }
 
   /** Tell the microphone which notes are coming, so it hears them more readily. */
@@ -304,7 +361,7 @@ export class PracticeScreen {
     this.stopFollowing = [];
     const target = this.wait ?? this.player;
     if (!target) return;
-    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed })));
+    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target));
   }
 
@@ -402,6 +459,7 @@ export class PracticeScreen {
       noteName: cssColour('--muted'),
       cursor: cssColour('--cursor'),
       loop: cssColour('--loopBand'),
+      wrong: cssColour('--wrong'),
     };
   }
 

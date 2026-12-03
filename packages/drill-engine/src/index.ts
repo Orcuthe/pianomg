@@ -11,6 +11,7 @@ export {
   distance,
   drillNote,
   nameOfPlayed,
+  spellPlayed,
   naturalsBetween,
   notes,
   parseNote,

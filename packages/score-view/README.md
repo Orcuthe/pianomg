@@ -40,6 +40,7 @@ Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have n
 | `moveTo(beat)` | Put the cursor on the note sounding at `beat`. Cheap enough to call every frame |
 | `follow(player)` | Call `moveTo` and `setLoop` every frame from a player. Returns a stop function |
 | `setLoopBars([from, to] \| null)`, `setLoop({start, end} \| null)` | Shade looped bars |
+| `markPlayed({ pitch, near } \| null)` | Show a note the learner played, in the `wrong` colour (pink), just after the note under the cursor and on its staff (with ledger lines and a sharp or flat), so they can see where it is written. `pitch` is spelled (`{ step: 'F', alter: 1, octave: 4 }`); `near` is the MIDI number of the note that was due, to pick the staff. Clears when the cursor moves on |
 | `onBarClick(listener)` | Taps on a bar, as a 0-based bar index |
 | `setOptions(options)` | Change how the music looks; redraws |
 | `measureIndex` | The bar the cursor is in |
@@ -57,9 +58,11 @@ Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have n
 | `zoom` | `1` | Size of the music |
 | `followCursor` | `true` | Scroll to keep the cursor in view |
 | `scrollContainer` | the container | The element that scrolls |
-| `colors` | light theme | `rightHand`, `leftHand`, `ink`, `cursor`, `loop`, `noteName` |
+| `colors` | light theme | `rightHand`, `leftHand`, `ink`, `cursor`, `loop`, `noteName`, `wrong` |
 
 ## Notes
+
+- `placeOnStaff(pitch, clef)` is exported too: where a note sits on a five-line staff, and its ledger lines.
 
 - Repeats: the timeline plays each bar once (see score-model's `unsupported-repeat` warning), so the cursor does too.
 - OpenSheetMusicDisplay adds about 1.3 MB (minified) to an app. Load this package only on screens that show sheet music.

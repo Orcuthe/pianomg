@@ -151,6 +151,9 @@ importers:
       '@pianomg/accompaniment':
         specifier: workspace:^
         version: link:../accompaniment
+      '@pianomg/drill-engine':
+        specifier: workspace:^
+        version: link:../drill-engine
       '@pianomg/mic-input':
         specifier: workspace:^
         version: link:../mic-input

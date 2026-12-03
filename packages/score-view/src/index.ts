@@ -1,6 +1,6 @@
 /**
  * @pianomg/score-view: real sheet music with a cursor that follows playback,
- * colour by hand, finger numbers, note names and loop shading.
+ * colour by hand, finger numbers, note names, loop shading and wrong-note marks.
  */
 export {
   ScoreView,
@@ -10,5 +10,7 @@ export {
   type ScoreViewOptions,
   type ScoreViewColors,
   type PositionSource,
+  type PlayedMark,
 } from './view.js';
+export { placeOnStaff, type SpelledPitch, type ClefLike } from './played-mark.js';
 export { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';
