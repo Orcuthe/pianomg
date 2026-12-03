@@ -5,7 +5,6 @@ import {
   LibraryClient,
   LibraryError,
   childFolders,
-  fileFormat,
   folderTrail,
   makeInviteCode,
   normaliseTags,
@@ -302,7 +301,7 @@ export class SharedScreen {
 
   private async chooseFile(file: File) {
     this.error('');
-    if (!fileFormat(file.name)) return this.error('The library takes MusicXML (.musicxml, .xml, .mxl) and MIDI (.mid) files.');
+    // Any file can be chosen (Android greys out .musicxml and .mxl if we filter), so judge it by what's inside.
     try {
       const { fileName, data } = await readPieceFile(file);
       const score = loadScore(data);
@@ -425,7 +424,7 @@ export class SharedScreen {
     }
     return `<div class="card keeper"><h3>Keeper</h3>
       <form data-form="folder" class="inline"><input name="name" placeholder="New folder name" maxlength="80" required aria-label="New folder name"><button type="submit">Make folder ${here ? 'inside this one' : ''}</button></form>
-      <div class="row"><label class="button fileButton">Add a piece here<input id="sharedFile" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi"></label></div>
+      <div class="row"><label class="button fileButton">Add a piece here<input id="sharedFile" type="file"></label></div>
     </div>`;
   }
 
