@@ -16,6 +16,7 @@
     "@pianomg/accompaniment": "workspace:^",
     "@pianomg/drill-engine": "workspace:^",
     "@pianomg/fingering": "workspace:^",
+    "@pianomg/library-client": "workspace:^",
     "@pianomg/mic-input": "workspace:^",
     "@pianomg/midi-input": "workspace:^",
     "@pianomg/performance-matcher": "workspace:^",
