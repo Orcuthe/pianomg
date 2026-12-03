@@ -56,6 +56,30 @@ export function peakNear(spectrum: Float32Array, freq: number, sampleRate: numbe
   return best;
 }
 
+/**
+ * The exact frequency of the strongest peak within a third of a semitone of `freq`, from
+ * interpolating between bins, or null if there is no peak. Used to check that a note holds its pitch.
+ */
+export function peakFrequency(spectrum: Float32Array, freq: number, sampleRate: number, size: number): number | null {
+  const binHz = sampleRate / size;
+  const lo = Math.max(1, Math.floor((freq * 0.97) / binHz));
+  const hi = Math.min(spectrum.length - 2, Math.ceil((freq * 1.03) / binHz));
+  let best = 0;
+  let at: number | null = null;
+  for (let k = lo; k <= hi; k++) {
+    const m = spectrum[k]!;
+    if (m <= best || m < spectrum[k - 1]! || m < spectrum[k + 1]!) continue;
+    const a = Math.log(spectrum[k - 1]! + 1e-12);
+    const b = Math.log(m + 1e-12);
+    const c = Math.log(spectrum[k + 1]! + 1e-12);
+    const denom = a - 2 * b + c;
+    const shift = denom < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom)) : 0;
+    best = m;
+    at = (k + shift) * binHz;
+  }
+  return at;
+}
+
 /** The largest bin near `freq`, peak or not. Looser than `peakNear`, for checking a note that is expected. */
 function binNear(spectrum: Float32Array, freq: number, sampleRate: number, size: number): number {
   const binHz = sampleRate / size;

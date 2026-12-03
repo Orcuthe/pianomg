@@ -4,9 +4,9 @@ import { PitchListener, detectNotes, magnitudeSpectrum, renderNotes, type MicNot
 const SR = 48000;
 
 /** Feed rendered notes through a listener in small chunks, as the microphone would. */
-function listen(notes: TestNote[], options: { noise?: number; expect?: number[]; chunk?: number } = {}): MicNote[] {
+function listen(notes: TestNote[], options: { noise?: number; expect?: number[]; chunk?: number; confirm?: boolean } = {}): MicNote[] {
   const audio = renderNotes(notes, { sampleRate: SR, noise: options.noise });
-  const listener = new PitchListener({ sampleRate: SR });
+  const listener = new PitchListener({ sampleRate: SR, confirm: options.confirm });
   if (options.expect) listener.expect(options.expect);
   const heard: MicNote[] = [];
   const chunk = options.chunk ?? 128;
@@ -125,5 +125,92 @@ describe('PitchListener', () => {
 describe('detectNotes', () => {
   it('finds nothing in an empty spectrum', () => {
     expect(detectNotes(new Float32Array(2048), { sampleRate: SR, size: 4096 })).toEqual([]);
+  });
+});
+
+/** Room sounds that are not the piano, for the confirm check. */
+function hiss(seed: number): () => number {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 31 - 1;
+  };
+}
+function knock(seed: number): Float32Array {
+  const a = new Float32Array(SR);
+  const r = hiss(seed);
+  let y = 0;
+  for (let i = 14400; i < 20000; i++) {
+    const t = (i - 14400) / SR;
+    y = 0.9 * y + 0.1 * r();
+    a[i] = 0.8 * y * Math.exp(-t * 30) + 0.3 * Math.sin(2 * Math.PI * 90 * t) * Math.exp(-t * 25);
+  }
+  return a;
+}
+function clap(seed: number): Float32Array {
+  const a = new Float32Array(SR);
+  const r = hiss(seed);
+  for (let i = 14400; i < 18000; i++) a[i] = 0.9 * r() * Math.exp(-(i - 14400) / 900);
+  return a;
+}
+/** A voice: a harmonic sound whose pitch wavers (vibrato) or glides, as speech does. */
+function voice(f0: number, vibrato: number, glide: number): Float32Array {
+  const a = new Float32Array(SR);
+  for (let i = 9600; i < 33600; i++) {
+    const t = (i - 9600) / SR;
+    const f = f0 * (1 + vibrato * Math.sin(2 * Math.PI * 5 * t)) * (1 + glide * t);
+    let v = 0;
+    for (let h = 1; h <= 10; h++) v += Math.sin(2 * Math.PI * f * h * t) / h;
+    a[i] = 0.1 * v * Math.min(1, t * 15) * Math.min(1, (33600 - i) / 2400);
+  }
+  return a;
+}
+
+describe('confirm: only piano-like notes', () => {
+  const expected = [36, 48, 55, 60, 64, 67, 72, 84];
+
+  it('ignores knocks and claps, even when a note is expected', () => {
+    for (const seed of [3, 7, 11]) {
+      for (const midi of expected) {
+        for (const sound of [knock(seed), clap(seed)]) {
+          const listener = new PitchListener({ sampleRate: SR, confirm: true });
+          listener.expect([midi]);
+          expect(listener.push(sound, 0)).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('ignores speech and sung notes, whose pitch wavers or glides', () => {
+    for (const f0 of [110, 180, 260, 400]) {
+      for (const [vibrato, glide] of [[0.03, 0], [0.01, 0], [0, 0.4]] as const) {
+        const listener = new PitchListener({ sampleRate: SR, confirm: true });
+        listener.expect([60]);
+        expect(listener.push(voice(f0, vibrato, glide), 0)).toEqual([]);
+      }
+    }
+  });
+
+  it('never loses a piano note the listener hears without it, and keeps the time it was struck', () => {
+    let heardNotes = 0;
+    for (let midi = 36; midi <= 96; midi += 3) {
+      for (const velocity of [0.25, 0.7]) {
+        const plain = listen([{ midi, start: 0.3, velocity }], { noise: 0.01, expect: [midi] });
+        const checked = listen([{ midi, start: 0.3, velocity }], { noise: 0.01, expect: [midi], confirm: true });
+        expect(pitches(checked)).toEqual(pitches(plain));
+        const note = checked.find((n) => n.midi === midi);
+        if (note) {
+          heardNotes++;
+          expect(Math.abs(note.time - 0.3)).toBeLessThan(0.02);
+        }
+      }
+    }
+    expect(heardNotes).toBeGreaterThanOrEqual(40);
+  }, 30_000);
+
+  it('hears a quick melody and a chord the same as without it', () => {
+    const melody = [60, 62, 64, 65, 67, 65, 64, 62].map((midi, i) => ({ midi, start: 0.3 + i * 0.25, duration: 0.24 }));
+    expect(pitches(listen(melody, { confirm: true }))).toEqual(pitches(listen(melody)));
+    const chord = [48, 60, 64, 67].map((midi) => ({ midi, start: 0.3 }));
+    expect(pitches(listen(chord, { confirm: true })).sort()).toEqual(pitches(listen(chord)).sort());
   });
 });

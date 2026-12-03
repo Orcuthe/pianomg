@@ -11,7 +11,7 @@ import {
   type DrillStyleName,
   type NoteSetName,
 } from '@pianomg/drill-engine';
-import { MicInput } from '@pianomg/mic-input';
+import { MicInput, fitRoom } from '@pianomg/mic-input';
 import { ComputerKeyboard, MidiInput, ScreenKeyboard, type NoteEvent } from '@pianomg/midi-input';
 import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from '@pianomg/native-midi';
 import { KeyStrip } from './keys.js';
@@ -28,6 +28,9 @@ interface Saved {
   deck?: string;
   input?: InputChoice;
   landmarks?: boolean;
+  /** From the room check: how sudden a sound must be to count as a key, in this room. */
+  roomThreshold?: number;
+  micStrict?: boolean;
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -50,6 +53,8 @@ function save() {
     deck: deckText.value,
     input: inputSelect.value as InputChoice,
     landmarks: landmarksBox.checked,
+    roomThreshold,
+    micStrict: micStrictBox.checked,
   };
   try {
     localStorage.setItem(STORE, JSON.stringify(data));
@@ -64,6 +69,8 @@ const styleSelect = $<HTMLSelectElement>('style');
 const deckText = $<HTMLTextAreaElement>('deck');
 const inputSelect = $<HTMLSelectElement>('input');
 const landmarksBox = $<HTMLInputElement>('landmarks');
+const micStrictBox = $<HTMLInputElement>('micStrict');
+let roomThreshold = saved.roomThreshold;
 const readiness = $('readiness');
 const setupError = $('setupError');
 
@@ -75,6 +82,7 @@ styleSelect.value = saved.style && saved.style in DRILL_STYLES ? saved.style : '
 deckText.value = saved.deck ?? 'bass:G2 A2 B2 C3 D3';
 inputSelect.value = saved.input ?? 'screen';
 landmarksBox.checked = saved.landmarks ?? true;
+micStrictBox.checked = saved.micStrict ?? false;
 
 function chosenPool(): DrillNote[] {
   if (setSelect.value === 'deck') return parseDeck(deckText.value).notes;
@@ -83,7 +91,11 @@ function chosenPool(): DrillNote[] {
 
 function refreshSetup() {
   $('deckRow').hidden = setSelect.value !== 'deck';
-  $('styleAbout').textContent = STYLE_TEXT[styleSelect.value as DrillStyleName].about;
+  $('micRow').hidden = inputSelect.value !== 'mic';
+  const onMic = inputSelect.value === 'mic' && styleSelect.value === 'octaves';
+  $('styleAbout').textContent =
+    STYLE_TEXT[styleSelect.value as DrillStyleName].about +
+    (onMic ? ' Best on a digital piano: the microphone sometimes hears a note an octave out.' : '');
   setupError.textContent = '';
   try {
     const pool = chosenPool();
@@ -93,7 +105,7 @@ function refreshSetup() {
     if (error instanceof DeckError) setupError.textContent = error.message;
   }
 }
-for (const el of [setSelect, styleSelect, deckText, landmarksBox]) el.addEventListener('input', () => (refreshSetup(), save()));
+for (const el of [setSelect, styleSelect, deckText, landmarksBox, micStrictBox]) el.addEventListener('input', () => (refreshSetup(), save()));
 refreshSetup();
 
 $('clearRecord').addEventListener('click', () => {
@@ -174,7 +186,10 @@ async function connectInput(): Promise<void> {
       show();
     }
     if (choice === 'mic' && !mic) {
-      mic = await MicInput.request();
+      // `confirm`: a note must still be ringing at a steady pitch a moment later, as a piano string
+      // is, so knocks, claps and voices aren't taken for notes.
+      mic = await MicInput.request({ confirm: true });
+      if (roomThreshold) mic.calibrate({ onsetThreshold: roomThreshold, echo: null });
       mic.on('note', heard);
       inputStatus.textContent = `Listening with ${mic.label}. Play one note at a time.`;
     }
@@ -185,7 +200,34 @@ async function connectInput(): Promise<void> {
 }
 inputSelect.addEventListener('change', () => {
   save();
+  refreshSetup();
   void connectInput();
+});
+
+$('roomCheck').addEventListener('click', async () => {
+  const status = $('roomStatus');
+  const button = $<HTMLButtonElement>('roomCheck');
+  await connectInput();
+  if (!mic) return;
+  button.disabled = true;
+  status.textContent = 'Listening to the room. Please keep quiet for three seconds…';
+  try {
+    const recording = await mic.record(3);
+    const { onsetThreshold, noise } = fitRoom(recording.mic, recording.sampleRate, { confirm: true });
+    roomThreshold = onsetThreshold;
+    mic.calibrate({ onsetThreshold, echo: null });
+    save();
+    status.textContent =
+      onsetThreshold <= 1
+        ? 'Done: a quiet room. Play notes firmly and one at a time.'
+        : onsetThreshold < 3
+          ? 'Done: some background noise, so soft notes need a little more force.'
+          : `Done, but it's noisy here${noise > 0.2 ? ' (loud background sound)' : ''}. A quieter room, or a digital piano, will work better.`;
+  } catch (error) {
+    status.textContent = (error as Error).message;
+  } finally {
+    button.disabled = false;
+  }
 });
 if (inputSelect.value === 'screen') void connectInput();
 else inputStatus.textContent = 'Press Start to connect.';
@@ -222,7 +264,9 @@ function startDrill(pool: DrillNote[], style: DrillStyleName) {
   lastPool = pool;
   strip.fit(pool.map((n) => n.pitch.midi));
   const total = DRILL_STYLES[style].end.items;
-  drill = new DrillSession({ ...DRILL_STYLES[style], pool, stats });
+  const settings = DRILL_STYLES[style];
+  const judge = micStrictBox.checked ? { ...settings.judge, micOctave: 'strict' as const } : settings.judge;
+  drill = new DrillSession({ ...settings, judge, pool, stats });
   const d = drill;
   $('drillTitle').textContent = STYLE_TEXT[style].name;
 

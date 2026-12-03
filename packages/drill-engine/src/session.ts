@@ -40,7 +40,11 @@ export type Timing =
 
 export interface JudgeSettings {
   octave: OctaveRule;
-  /** A different octave rule when notes come from a microphone. Default `lenient-low`. */
+  /**
+   * A different octave rule when notes come from a microphone. Default `lenient`: microphones
+   * often hear a piano note an octave out, and learners rarely play the wrong octave, so a
+   * strict rule would mostly mark right notes wrong. Octave drills set it to `strict`.
+   */
   micOctave?: OctaveRule;
   /** Wrong keys allowed per note before it counts as missed and the answer is shown. `Infinity` to keep trying. */
   retries: number;
@@ -82,7 +86,7 @@ export interface DrillSettings {
 
 export const DEFAULT_JUDGE: JudgeSettings = {
   octave: 'strict',
-  micOctave: 'lenient-low',
+  micOctave: 'lenient',
   retries: Infinity,
   minConfidence: 0.5,
   fizzle: null,

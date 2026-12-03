@@ -61,15 +61,14 @@ export const DRILL_STYLES = {
     end: { items: 30, mistakes: 6 },
   },
   /**
-   * The same letter in different octaves, octave strict. Use a note set with several octaves.
-   * On a microphone, very low notes are still accepted in the wrong octave unless
-   * `judge.micOctave` is set to 'strict'.
+   * The same letter in different octaves, octave strict, even on a microphone. Use a note set with
+   * several octaves. Best on a digital piano: microphones sometimes hear a note an octave out.
    */
   octaves: {
     selection: 'shuffle',
     shapes: [{ shape: { kind: 'octaves', length: 3 } }],
     timing: { mode: 'untimed' },
-    judge: { octave: 'strict', retries: Infinity },
+    judge: { octave: 'strict', micOctave: 'strict', retries: Infinity },
     end: { items: 6 },
   },
 } as const satisfies Record<string, Omit<DrillSettings, 'pool' | 'stats'>>;

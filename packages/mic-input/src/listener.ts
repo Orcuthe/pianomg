@@ -1,5 +1,5 @@
 import { magnitudeSpectrum } from './fft.js';
-import { detectNotes } from './notes.js';
+import { detectNotes, midiToFrequency, peakFrequency, peakNear, salience } from './notes.js';
 import { gainsPerBin, type EchoProfile } from './echo.js';
 
 /** A note heard by the microphone. The same shape as `@pianomg/midi-input` note-ons, so matchers take either. */
@@ -29,7 +29,19 @@ export interface ListenerOptions {
   onsetThreshold?: number;
   /** How the app's own sound reaches the microphone, from `measureEcho`, so it can be taken out. Pass the app's sound to `push()` too. */
   echo?: EchoProfile | null;
+  /**
+   * Check each note again this many seconds later before reporting it (`true` is 0.1 s), and drop it
+   * unless it is still ringing at a steady pitch, as a piano string does. Knocks, claps and thuds
+   * die away too fast, and voices waver in pitch, so they aren't taken for notes. Notes keep the
+   * time they were struck; they are only reported a little later. Default off.
+   */
+  confirm?: boolean | number;
 }
+
+/** In a confirmed note, how much of its strength must remain at the second look. */
+const SUSTAIN = 0.3;
+/** In a confirmed note, how far its pitch may drift between the two looks, in cents. */
+const STEADY_CENTS = 25;
 
 const HOP = 256;
 const ONSET_SIZE = 1024;
@@ -260,7 +272,9 @@ export class PitchListener {
 
   private analyseReady(): MicNote[] {
     const out: MicNote[] = [];
-    while (this.pending.length && this.pending[0]!.readyAt <= this.total) {
+    const confirm = this.options.confirm === true ? 0.1 : this.options.confirm || 0;
+    const extra = Math.round(confirm * this.sampleRate);
+    while (this.pending.length && this.pending[0]!.readyAt + extra <= this.total) {
       const p = this.pending.shift()!;
       const after = magnitudeSpectrum(this.slice(p.readyAt, this.size));
       // Only what the strike added: notes still ringing from before are mostly gone from the difference.
@@ -284,9 +298,42 @@ export class PitchListener {
         suppressed: this.suppressed.keys(),
       });
       const velocity = Math.min(1, 0.2 + p.strength);
-      for (const n of notes) out.push({ type: 'on', midi: n.midi, velocity, time, source: 'mic', confidence: n.confidence });
+      const kept = extra > 0 ? this.confirmed(notes.map((n) => n.midi), after, p.before, p.readyAt + extra) : null;
+      for (const n of notes) if (!kept || kept.has(n.midi)) out.push({ type: 'on', midi: n.midi, velocity, time, source: 'mic', confidence: n.confidence });
     }
     return out;
+  }
+
+  /**
+   * Of the notes found in the window `first` (with `before`, what was ringing before the strike),
+   * those still there in the window ending at sample `end`: still ringing, with at least `SUSTAIN`
+   * of their strength, and at the same pitch, within `STEADY_CENTS`.
+   */
+  private confirmed(midis: readonly number[], first: Float32Array, before: Float32Array, end: number): Set<number> {
+    const later = magnitudeSpectrum(this.slice(end, this.size));
+    const kept = new Set<number>();
+    const { sampleRate, size } = this;
+    for (const midi of midis) {
+      const then = salience(first, midi, sampleRate, size).sum - salience(before, midi, sampleRate, size).sum;
+      const now = salience(later, midi, sampleRate, size).sum;
+      if (now < SUSTAIN * Math.max(0, then)) continue;
+      // Compare the pitch on the note's strongest harmonic, where it is measured most precisely.
+      const f0 = midiToFrequency(midi);
+      let harmonic = 1;
+      let strongest = 0;
+      for (let h = 1; h <= 8 && f0 * h <= sampleRate * 0.45; h++) {
+        const p = peakNear(first, f0 * h, sampleRate, size);
+        if (p > strongest) {
+          strongest = p;
+          harmonic = h;
+        }
+      }
+      const a = peakFrequency(first, f0 * harmonic, sampleRate, size);
+      const b = peakFrequency(later, f0 * harmonic, sampleRate, size);
+      if (a === null || b === null || Math.abs(1200 * Math.log2(b / a)) > STEADY_CENTS) continue;
+      kept.add(midi);
+    }
+    return kept;
   }
 }
 
