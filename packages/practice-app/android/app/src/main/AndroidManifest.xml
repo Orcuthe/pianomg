@@ -41,7 +41,7 @@
     <!-- Listening to an acoustic piano through the microphone (asked for only when the learner chooses it). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- MIDI keyboards over USB or Bluetooth, for a future native MIDI plug-in. Not required to install. -->
+    <!-- Digital pianos over USB, through the built-in NativeMidi plug-in. Not required to install. -->
     <uses-feature android:name="android.software.midi" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

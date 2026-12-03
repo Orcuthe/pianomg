@@ -2,6 +2,7 @@ import { ComputerKeyboard, MidiInput, ScreenKeyboard, type MidiDevice, type Note
 import { MicInput, type MicNote } from '@pianomg/mic-input';
 import { audio } from './audio.js';
 import type { Listening } from './library.js';
+import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from './native-midi.js';
 
 export type HeardNote = NoteEvent | MicNote;
 
@@ -27,6 +28,7 @@ export class ListeningSwitch {
   private keys: ComputerKeyboard | null = null;
   private screen: ScreenKeyboard | null = null;
   private midi: MidiInput | null = null;
+  private nativeMidi: NativeMidiAccess | null = null;
   private mic: MicInput | null = null;
   private offMidi: Array<() => void> = [];
   private offMic: Array<() => void> = [];
@@ -71,7 +73,7 @@ export class ListeningSwitch {
   }
 
   static get pianoSupported(): boolean {
-    return MidiInput.supported;
+    return MidiInput.supported || nativeMidiAvailable();
   }
 
   static get micSupported(): boolean {
@@ -105,6 +107,7 @@ export class ListeningSwitch {
     this.keys?.dispose();
     this.screen?.dispose();
     this.midi?.dispose();
+    void this.nativeMidi?.close();
   }
 
   // ---- inside -------------------------------------------------------------
@@ -125,12 +128,19 @@ export class ListeningSwitch {
   }
 
   private async startPiano(): Promise<ListeningStatus> {
-    if (!MidiInput.supported) {
+    const native = nativeMidiAvailable();
+    if (!native && !MidiInput.supported) {
       return this.report('This browser can’t connect a digital piano. Chrome or Edge on a computer or Android phone can. You can still use the microphone.', true);
     }
     try {
       if (!this.midi) {
-        this.midi = await MidiInput.request();
+        if (native) {
+          // Inside the Android app: the native plug-in stands in for Web MIDI.
+          this.nativeMidi = await nativeMidiAccess();
+          this.midi = MidiInput.fromAccess(this.nativeMidi);
+        } else {
+          this.midi = await MidiInput.request();
+        }
         this.offMidi.push(
           this.midi.on('note', (n) => {
             if (this.mode === 'piano') this.emit(n);
@@ -151,7 +161,12 @@ export class ListeningSwitch {
     const on = devices.filter((d) => d.connected);
     return on.length
       ? this.report(`Connected: ${on.map((d) => d.name).join(', ')}.`, false)
-      : this.report('No digital piano found. Plug one in by USB or pair it by Bluetooth.', true);
+      : this.report(
+          nativeMidiAvailable()
+            ? 'No digital piano found. Plug it into the phone with a USB cable (most phones need a USB-C to USB-B adapter cable).'
+            : 'No digital piano found. Plug one in by USB or pair it by Bluetooth.',
+          true,
+        );
   }
 
   private async startMic(): Promise<ListeningStatus> {
