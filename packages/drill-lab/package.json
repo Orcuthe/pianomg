@@ -13,6 +13,7 @@
   "dependencies": {
     "@capacitor/core": "8.6.2",
     "@pianomg/drill-engine": "workspace:^",
+    "@pianomg/keyquest-core": "workspace:^",
     "@pianomg/mic-input": "workspace:^",
     "@pianomg/midi-input": "workspace:^",
     "@pianomg/native-midi": "workspace:^",

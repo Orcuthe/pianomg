@@ -42,10 +42,13 @@ jobs:
         working-directory: packages/practice-app
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: packages/practice-app/android
+      # Android names every app's build app-debug.apk; give it the app's own name.
+      - run: cp app-debug.apk PianOMG-debug.apk
+        working-directory: packages/practice-app/android/app/build/outputs/apk/debug
       - uses: actions/upload-artifact@v4
         with:
           name: pianomg-android-debug
-          path: packages/practice-app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: packages/practice-app/android/app/build/outputs/apk/debug/PianOMG-debug.apk
           if-no-files-found: error
 
   android-drills:
@@ -69,8 +72,10 @@ jobs:
         working-directory: packages/drill-lab
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: packages/drill-lab/android
+      - run: cp app-debug.apk KeyQuest-debug.apk
+        working-directory: packages/drill-lab/android/app/build/outputs/apk/debug
       - uses: actions/upload-artifact@v4
         with:
           name: keyquest-android-debug
-          path: packages/drill-lab/android/app/build/outputs/apk/debug/app-debug.apk
+          path: packages/drill-lab/android/app/build/outputs/apk/debug/KeyQuest-debug.apk
           if-no-files-found: error

@@ -1,0 +1,161 @@
+import { DrillSession, parseNote, type DrillItem, type DrillNote, type DrillSettings, type DrillSummary, type ItemResult, type WrongKey } from '@pianomg/drill-engine';
+import type { Inputs, PlayedKey } from './inputs.js';
+import type { KeyStrip } from './keys.js';
+import type { GrandStave } from './stave.js';
+
+const now = () => performance.now() / 1000;
+
+/**
+ * How a drill speaks and what it shows besides the stave: plain for the practice room, smithing
+ * for the Forge. Each returns the line to show, or undefined for the plain one.
+ */
+export interface DrillTheme {
+  prompt?(item: DrillItem, index: number): string | undefined;
+  hit?(noteIndex: number, item: DrillItem): void;
+  wrong?(w: WrongKey & { retriesLeft: number }): string | undefined;
+  fizzle?(): string | undefined;
+  itemDone?(r: ItemResult): string | undefined;
+  /** Each frame while asking: how much of the time limit is left, 0 to 1, or null when untimed. */
+  tick?(share: number | null): void;
+}
+
+export interface DrillRun {
+  title: string;
+  settings: DrillSettings;
+  landmarks: boolean;
+  theme?: DrillTheme;
+  onFinished(summary: DrillSummary, results: readonly ItemResult[]): void;
+}
+
+interface Elements {
+  title: HTMLElement;
+  progress: HTMLElement;
+  feedback: HTMLElement;
+  heat: HTMLElement;
+  heatFill: HTMLElement;
+}
+
+/** Runs one drill on the drill screen: the stave, the keyboard strip, feedback and the clock. */
+export class DrillView {
+  private session: DrillSession | null = null;
+  private view: { item: DrillItem | null; noteIndex: number; wrong: DrillNote | null; reveal: boolean } = { item: null, noteIndex: 0, wrong: null, reveal: false };
+  private landmarks = true;
+  private pending: ReturnType<typeof setTimeout> | undefined;
+  private theme: DrillTheme = {};
+
+  constructor(
+    private readonly stave: GrandStave,
+    private readonly strip: KeyStrip,
+    private readonly inputs: Inputs,
+    private readonly el: Elements,
+  ) {
+    const frame = () => {
+      const s = this.session;
+      if (s?.state === 'asking') {
+        s.tick(now());
+        const left = s.timeLeft(now());
+        const limit = s.asking?.limit;
+        const share = left !== null && limit ? left / limit : null;
+        if (share !== null) {
+          this.el.heatFill.style.width = `${share * 100}%`;
+          this.el.heatFill.dataset.cool = share < 0.33 ? '1' : '';
+        }
+        this.theme.tick?.(share);
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  /** The notes being asked now (for automated tests), or null. */
+  get asking(): { midis: number[]; noteIndex: number } | null {
+    const a = this.session?.asking;
+    return a ? { midis: a.item.notes.map((n) => n.pitch.midi), noteIndex: a.noteIndex } : null;
+  }
+
+  heard(note: PlayedKey): void {
+    this.session?.heard(note);
+  }
+
+  draw(): void {
+    this.stave.render({ ...this.view, landmarks: this.landmarks });
+    this.strip.draw();
+  }
+
+  stop(): void {
+    clearTimeout(this.pending);
+    this.session?.finish(now());
+  }
+
+  /** Leave without finishing, for example to go home: nothing is recorded as finished. */
+  abandon(): void {
+    clearTimeout(this.pending);
+    this.session = null;
+  }
+
+  private say(text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
+    this.el.feedback.textContent = text;
+    this.el.feedback.dataset.tone = tone;
+  }
+
+  run(run: DrillRun): void {
+    clearTimeout(this.pending);
+    this.theme = run.theme ?? {};
+    this.landmarks = run.landmarks;
+    this.strip.fit(run.settings.pool.map((n) => n.pitch.midi));
+    const total = run.settings.end?.items;
+    const s = new DrillSession(run.settings);
+    this.session = s;
+    this.el.title.textContent = run.title;
+    const theme = this.theme;
+
+    s.on('prompt', ({ item, index, limit }) => {
+      this.view = { item, noteIndex: 0, wrong: null, reveal: false };
+      this.strip.clear();
+      this.draw();
+      this.inputs.expect(item.notes.map((n) => n.pitch.midi));
+      this.el.progress.textContent = total ? `${index + 1} of ${total}` : `${index + 1}`;
+      this.el.heat.hidden = limit === null;
+      this.say(theme.prompt?.(item, index) ?? (item.notes.length > 1 ? (item.shape === 'chord' ? 'Play these together.' : 'Play these left to right.') : ''));
+    });
+    s.on('hit', ({ item, noteIndex, note }) => {
+      this.strip.mark(note.pitch.midi, 'right');
+      this.view.wrong = null;
+      this.view.noteIndex = item.shape === 'chord' ? item.notes.length : noteIndex + 1;
+      this.draw();
+      theme.hit?.(noteIndex, item);
+      if (this.view.noteIndex < item.notes.length) this.inputs.expect([item.notes[this.view.noteIndex]!.pitch.midi]);
+    });
+    s.on('wrong', (w) => {
+      this.strip.mark(w.midi, 'wrong');
+      this.view.wrong = parseNote(w.played);
+      this.draw();
+      this.say(theme.wrong?.(w) ?? (w.retriesLeft > 0 ? `That was ${w.played}. Try again.` : `That was ${w.played}.`), 'bad');
+    });
+    s.on('fizzle', () => this.say(theme.fizzle?.() ?? 'Too quick! Read the note first, then play.', 'bad'));
+    s.on('itemDone', (r) => {
+      if (r.outcome === 'missed' || r.outcome === 'timeout') {
+        this.view.reveal = true;
+        this.view.wrong = null;
+        for (const n of r.notes) if (!n.correct) this.strip.mark(n.note.pitch.midi, 'answer');
+        this.draw();
+      }
+      const reaction = r.notes[r.notes.length - 1]?.reaction;
+      const plain: Record<typeof r.outcome, string> = {
+        clean: reaction !== null && reaction !== undefined && r.notes.length === 1 ? `Yes! ${reaction.toFixed(1)} s` : 'Yes!',
+        recovered: 'Found it.',
+        missed: 'Here it is, in green.',
+        timeout: 'Out of time. Here it is, in green.',
+      };
+      this.say(theme.itemDone?.(r) ?? plain[r.outcome], r.outcome === 'clean' || r.outcome === 'recovered' ? 'good' : 'bad');
+      this.el.heat.hidden = true;
+      this.pending = setTimeout(() => s.next(now()), r.outcome === 'clean' ? 700 : 1600);
+    });
+    s.on('finished', (summary) => {
+      if (this.session !== s) return;
+      run.onFinished(summary, s.results);
+    });
+
+    s.start(now());
+  }
+}

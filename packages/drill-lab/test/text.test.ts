@@ -33,3 +33,21 @@ describe('debrief wording', () => {
     expect(readinessText(stats.readiness(pool), pool.length)).toMatch(/Not ready for the clock yet: \d+% right first time \(aim for 90%\)/);
   });
 });
+
+describe('forged item wording', () => {
+  it('explains the grade, cracks and cooling, and what to do next', async () => {
+    const { forgedLines } = await import('../src/text.js');
+    const summary = { notes: 8, firstTryRate: 0.75, confusions: [], wrongDistances: {}, missedNotes: [], slowNotes: [], reviewQueue: [] } as never;
+    const lines = forgedLines(
+      { quality: 'tempered', edge: null, hot: true, darkQuench: true, metal: 'iron' },
+      { notes: 8, cracks: 1, cooled: 2, typicalReaction: 1.6, accuracy: 5 / 6 },
+      { ...(summary as object), typicalReaction: 1.6, fastest: null, timeouts: 2, fizzles: 0, octaveSlips: 0, longestStreak: 3, instantNotes: 0, items: 8, correctRate: 1, duration: 20 } as never,
+      { open: true, reason: '' },
+    );
+    expect(lines[0]).toBe('5 of 6 notes struck true first time (83%).');
+    expect(lines).toContain('The steel cracked once: a wrong key costs quality.');
+    expect(lines.some((l) => l.startsWith('The metal cooled twice. It only needed reheating'))).toBe(true);
+    expect(lines).toContain('No edge this time: an edge needs at least 85% struck true.');
+    expect(lines.some((l) => l.startsWith('Dark-quenched'))).toBe(true);
+  });
+});
