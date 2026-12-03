@@ -1,8 +1,8 @@
-# PianOMG Drills (drill lab)
+# KeyQuest (drill lab)
 
 A plain test screen for [`@pianomg/drill-engine`](../drill-engine): a grand stave, one prompt at a time, feedback, and a debrief at the end. It is for trying drills on a real piano before they get a game around them, so it is deliberately bare.
 
-It runs as one offline web page, and as its own Android app, **PianOMG Drills**, through [Capacitor](https://capacitorjs.com/). Part of [PianOMG](../../README.md). MIT licensed. Not published to npm.
+It runs as one offline web page, and as its own Android app, **KeyQuest**, through [Capacitor](https://capacitorjs.com/). Part of [PianOMG](../../README.md). MIT licensed. Not published to npm.
 
 ## What it does
 
@@ -29,7 +29,9 @@ A digital piano needs Chrome or Edge (Web MIDI). The microphone needs the page t
 
 ## Android app
 
-CI builds a debug APK of PianOMG Drills for every pull request (the `pianomg-drills-android-debug` download on the run's Summary page). It installs alongside the PianOMG practice app.
+The app's icon, a steel shield with a gold-inlaid quaver, is built from `design/icons` (see `design/icons/make-icons.py`).
+
+CI builds a debug APK of KeyQuest for every pull request (the `keyquest-android-debug` download on the run's Summary page). It installs alongside the PianOMG practice app.
 
 In the app, a digital piano connects by USB cable (an OTG adapter on most tablets) through [`@pianomg/native-midi`](../native-midi), because Android's WebView has no Web MIDI. The microphone asks for permission the first time it is chosen.
 

@@ -2,7 +2,7 @@
   "name": "@pianomg/drill-lab",
   "version": "0.1.0",
   "private": true,
-  "description": "PianOMG Drills: note-reading drills on a grand stave, as an offline web page and an Android app. Played on a digital piano (USB MIDI), an acoustic piano through the microphone, or the screen. Runs on @pianomg/drill-engine.",
+  "description": "KeyQuest: note-reading drills on a grand stave, as an offline web page and an Android app. Played on a digital piano (USB MIDI), an acoustic piano through the microphone, or the screen. Runs on @pianomg/drill-engine.",
   "license": "MIT",
   "type": "module",
   "scripts": {

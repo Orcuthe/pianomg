@@ -1,6 +1,6 @@
 {
   "appId": "app.pianomg.drills",
-  "appName": "PianOMG Drills",
+  "appName": "KeyQuest",
   "webDir": "www",
   "android": {
     "allowMixedContent": false

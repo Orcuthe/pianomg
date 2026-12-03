@@ -1,6 +1,6 @@
 # Debug signing key
 
-`pianomg-debug.keystore` signs the debug APKs that CI builds for both PianOMG apps (the practice app and PianOMG Drills).
+`pianomg-debug.keystore` signs the debug APKs that CI builds for both PianOMG apps (the practice app and KeyQuest).
 
 Android only installs a new version of an app over an old one if both are signed with the same key. Without a fixed key, every CI run would sign with a new throwaway key, so each update would mean uninstalling first and losing the learner's progress.
 
