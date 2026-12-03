@@ -135,6 +135,36 @@ describe('MusicXML', () => {
     expect(parseMusicXml(xml).issues[0]).toMatchObject({ severity: 'error', code: 'measure-too-long', actual: 3, expected: 2 });
   });
 
+  it('counts bars the way score editors write them: hidden gaps, cross-staff notes, short extra voices', () => {
+    const n = (step: string, d: number, voice: string, staff: number) =>
+      `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${d}</duration><voice>${voice}</voice><staff>${staff}</staff></note>`;
+    const xml = `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">
+  <measure number="1"><attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+    ${n('C', 3, '1', 1)}
+    <backup><duration>3</duration></backup>
+    <forward><duration>1</duration></forward>
+    ${n('E', 2, '2', 1)}
+    <backup><duration>3</duration></backup>
+    ${n('C', 1, '5', 2)}${n('D', 1, '5', 1)}${n('E', 1, '5', 2)}
+    <backup><duration>3</duration></backup>
+    ${n('G', 2, '6', 2)}
+  </measure>
+  <measure number="2">
+    ${n('C', 3, '1', 1)}
+    <backup><duration>3</duration></backup>
+    ${n('G', 2, '6', 2)}
+    <forward><duration>1</duration></forward>
+  </measure>
+  <measure number="3">
+    ${n('C', 3, '1', 1)}
+    <backup><duration>3</duration></backup>
+    ${n('G', 2, '5', 2)}
+  </measure></part></score-partwise>`;
+    const s = parseMusicXml(xml);
+    expect(s.issues).toHaveLength(1);
+    expect(s.issues[0]).toMatchObject({ code: 'measure-too-short', measureNumber: '3', staff: 2, actual: 2 });
+  });
+
   it('gives clear errors for files it cannot read', () => {
     expect(() => parseMusicXml('<html></html>')).toThrow(ScoreParseError);
     expect(() => parseMusicXml('<score-timewise/>')).toThrow(/Timewise/);

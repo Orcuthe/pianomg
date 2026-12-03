@@ -18,7 +18,7 @@ import {
   type Status,
 } from '@pianomg/library-client';
 import { loadScore } from '@pianomg/score-model';
-import type { Library, PieceRecord } from './library.js';
+import { readPieceFile, type Library, type PieceRecord } from './library.js';
 import { LIBRARY_KEY, LIBRARY_URL, PRIVACY_URL } from './library-config.js';
 import type { Store } from './store.js';
 import { $, esc } from './ui.js';
@@ -304,12 +304,12 @@ export class SharedScreen {
     this.error('');
     if (!fileFormat(file.name)) return this.error('The library takes MusicXML (.musicxml, .xml, .mxl) and MIDI (.mid) files.');
     try {
-      const data = /\.(musicxml|xml)$/i.test(file.name) ? await file.text() : new Uint8Array(await file.arrayBuffer());
+      const { fileName, data } = await readPieceFile(file);
       const score = loadScore(data);
       this.pending = {
-        fileName: file.name,
+        fileName,
         data,
-        title: score.title?.trim() || file.name.replace(/\.[^.]+$/, ''),
+        title: score.title?.trim() || fileName.replace(/\.[^.]+$/, ''),
         composer: score.composer?.trim() ?? '',
         bars: score.measures.length,
       };

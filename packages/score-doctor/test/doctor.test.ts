@@ -82,6 +82,14 @@ describe('diagnose', () => {
     expect(d.findings[0]!.severity).toBe('problem'); // most serious first
   });
 
+  it('flags a note written twice in one voice, but not a note two voices share', () => {
+    const base = piano(clean);
+    const first = base.notes[0]!;
+    const twice = (voice: string) => diagnose({ ...base, notes: [first, { ...first, id: 'copy', voice }, ...base.notes.slice(1)] });
+    expect(twice(first.voice).findings.map((f) => f.code)).toContain('doubled-notes');
+    expect(twice('2').findings.map((f) => f.code)).not.toContain('doubled-notes');
+  });
+
   it('notices one-hand pieces and pieces with no notes', () => {
     expect(diagnose(piano([['C5:4', ''].map((s) => s || 'C5:4') as [string, string]])).verdict).not.toBe('problems');
     const empty = parseMusicXml('<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><rest/><duration>4</duration></note></measure></part></score-partwise>');

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { loadScore } from '@pianomg/score-model';
 import { diagnose } from '@pianomg/score-doctor';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, barProgress, keyMakesSound, nextSection, sectionProgress, starLimit, type Session } from '../src/library.js';
+import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, readPieceBytes, barProgress, keyMakesSound, nextSection, sectionProgress, starLimit, type Session } from '../src/library.js';
 import { MemoryStore } from '../src/store.js';
 
 const piece = (name: string) => readFileSync(join(process.cwd(), 'src/pieces', name), 'utf8');
@@ -154,5 +154,24 @@ describe('section stars', () => {
     const twinkle = (await library.list()).find((p) => p.piece.id === 'builtin-twinkle')!;
     // Section 1 three stars; section 2 one star (bars 6 to 8 have nothing for this hand in this made-up report).
     expect(twinkle.stars).toEqual({ earned: 4, total: 9 });
+  });
+});
+
+describe('readPieceBytes', () => {
+  const xml = piece('twinkle.musicxml');
+  it('keeps MusicXML as text', () => {
+    expect(readPieceBytes('twinkle.musicxml', new TextEncoder().encode(xml))).toEqual({ fileName: 'twinkle.musicxml', data: xml });
+  });
+  it('spots compressed MusicXML (a zip) named .musicxml and renames it .mxl', () => {
+    const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]);
+    expect(readPieceBytes('canon.musicxml', zip)).toEqual({ fileName: 'canon.mxl', data: zip });
+    expect(readPieceBytes('canon.mxl', zip).fileName).toBe('canon.mxl');
+  });
+  it('spots MIDI by its header', () => {
+    const midi = new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6]);
+    expect(readPieceBytes('song.xml', midi)).toEqual({ fileName: 'song.mid', data: midi });
+  });
+  it('reads plain MusicXML named .mxl as text', () => {
+    expect(readPieceBytes('twinkle.mxl', new TextEncoder().encode(xml)).fileName).toBe('twinkle.musicxml');
   });
 });

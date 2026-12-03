@@ -116,11 +116,17 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
     let maxPos = 0;
     let lastNoteStart = 0;
     const voiceTotals = new Map<string, { staff: number; voice: string; total: number }>();
-    const addToVoice = (staff: number, voice: string, amount: number) => {
-      const key = `${staff}|${voice}`;
-      const entry = voiceTotals.get(key) ?? { staff, voice, total: 0 };
-      entry.total += amount;
+    // A voice's length is where it ends in the bar, so gaps written as <forward> (MuseScore writes
+    // these for hidden rests, often without a voice) count towards it.
+    let lastVoice: string | undefined;
+    // Voices are numbered across the part, so a voice that crosses to the other staff stays one voice
+    // (it is filed under the staff it starts on). Notes with no voice number are grouped by staff.
+    const voiceReaches = (staff: number, voice: string | undefined, end: number) => {
+      const key = voice ?? `staff ${staff}`;
+      const entry = voiceTotals.get(key) ?? { staff, voice: voice ?? '1', total: 0 };
+      entry.total = Math.max(entry.total, end);
       voiceTotals.set(key, entry);
+      lastVoice = key;
     };
     const beatOf = (divs: number) => divs / divisions;
     let mark: string | undefined;
@@ -154,8 +160,12 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
         case 'forward': {
           const d = num(el, 'duration') ?? 0;
           const voice = text(el, 'voice');
-          if (voice) addToVoice(num(el, 'staff') ?? 1, voice, d);
           pos += d;
+          if (voice) voiceReaches(num(el, 'staff') ?? 1, voice, pos);
+          else if (lastVoice) {
+            const entry = voiceTotals.get(lastVoice)!;
+            entry.total = Math.max(entry.total, pos);
+          }
           maxPos = Math.max(maxPos, pos);
           break;
         }
@@ -220,7 +230,7 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
             lastNoteStart = pos;
             pos += duration;
             maxPos = Math.max(maxPos, pos);
-            addToVoice(staff, voice, duration);
+            voiceReaches(staff, text(el, 'voice'), pos);
           }
           if (child(el, 'rest') || child(el, 'cue')) break;
           const pitchEl = child(el, 'pitch');

@@ -119,6 +119,14 @@ describe('Flow mode', () => {
     expect(f.heard({ midi: C5, time: at(0) + 0.05 })?.grade).toBe('wrong');
   });
 
+  it('expects a note two voices share only once', () => {
+    const first = score.notes.find((x) => x.pitch.midi === C5)!;
+    const shared = { ...score, notes: [first, { ...first, id: 'shared', voice: '2' }, ...score.notes.filter((x) => x !== first)] };
+    const f = new FlowScorer(shared, timeline, { hands: ['right'] });
+    expect(f.heard({ midi: C5, time: at(0) })?.grade).toBe('perfect');
+    expect(f.update(1).filter((r) => r.midi === C5)).toEqual([]);
+  });
+
   it('gives a microphone more time', () => {
     const strict = new FlowScorer(score, timeline, { hands: ['right'] });
     const mic = new FlowScorer(score, timeline, { hands: ['right'] });
