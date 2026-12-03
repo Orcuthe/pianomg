@@ -3,7 +3,8 @@ import type { DrillNote, DrillStyleName, DrillSummary, NoteSetName, Readiness } 
 /** How a note is named on screen: "G4", or "middle C (bass)" where the stave matters. */
 export function noteLabel(note: DrillNote): string {
   if (note.pitch.midi === 60) return `middle C (${note.clef})`;
-  return note.pitch.name.replace('#', '♯').replace(/(?<=[A-G])b/, '♭');
+  // Only the accidental after the letter, never the letter B itself. (No lookbehind: older phones lack it.)
+  return note.pitch.name.replace(/^([A-G])#/, '$1♯').replace(/^([A-G])b/, '$1♭');
 }
 
 export const SET_NAMES: Record<NoteSetName, string> = {

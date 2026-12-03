@@ -16,9 +16,25 @@ export class KeyStrip {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly low = 36,
-    private readonly high = 84,
+    private low = 36,
+    private high = 84,
   ) {}
+
+  /**
+   * Show just the keys a set of notes needs, with a little either side: at least two octaves,
+   * starting and ending on a C, so each key stays big enough to tap on a phone.
+   */
+  fit(midis: readonly number[]): void {
+    if (midis.length === 0) return;
+    let low = Math.min(...midis) - 2;
+    let high = Math.max(...midis) + 2;
+    low -= ((low % 12) + 12) % 12;
+    high += (12 - (((high % 12) + 12) % 12)) % 12;
+    while (high - low < 24) high += 12;
+    this.low = Math.max(21, low);
+    this.high = Math.min(108, high);
+    this.draw();
+  }
 
   mark(midi: number, mark: KeyMark | null): void {
     if (mark) this.marks.set(midi, mark);
