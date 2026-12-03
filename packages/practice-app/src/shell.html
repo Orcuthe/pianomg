@@ -93,6 +93,7 @@ body:not([data-listening=off]) .offNote{display:none}
 .looks{display:flex;flex-wrap:wrap;gap:4px 18px}
 .check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
 .check input{width:20px;height:20px;margin:0;accent-color:var(--lh)}
+.check:has(input:disabled){opacity:.5;cursor:default}
 pianomg-view-mode{max-width:100%}
 #sheetScroll{max-height:clamp(220px,36vh,380px);overflow:auto;border-radius:10px;cursor:pointer;-webkit-overflow-scrolling:touch}
 .rollBox{position:relative;height:clamp(240px,42vh,440px)}
@@ -251,7 +252,7 @@ button.section.next{border-color:var(--lh);box-shadow:inset 0 0 0 1px var(--lh)}
           <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
           <div class="rollBox"><canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard. Tap a key to play it."></canvas></div>
         </div>
-        <div class="legend"><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers. Tap a bar to jump there. Space bar plays and pauses.</span></div>
+        <div class="legend"><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers; slanted grey ones are suggestions. Tap a bar to jump there. Space bar plays and pauses.</span></div>
       </div>
 
       <div class="controlsGrid">
@@ -305,6 +306,7 @@ button.section.next{border-color:var(--lh);box-shadow:inset 0 0 0 1px var(--lh)}
             <div class="looks">
               <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
               <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>
+              <label class="check"><input type="checkbox" id="suggestFingers">Suggest missing fingers</label>
               <label class="check"><input type="checkbox" id="noteNames">Note names</label>
             </div>
           </div>
@@ -361,6 +363,7 @@ button.section.next{border-color:var(--lh);box-shadow:inset 0 0 0 1px var(--lh)}
           <div class="row">
             <label class="check"><input type="checkbox" id="set-colorByHand">Colour by hand</label>
             <label class="check"><input type="checkbox" id="set-fingering">Finger numbers</label>
+            <label class="check"><input type="checkbox" id="set-suggestFingers">Suggest missing fingers</label>
             <label class="check"><input type="checkbox" id="set-noteNames">Note names</label>
           </div>
           <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="wait">In Wait for me</option><option value="both">In Wait for me and Play along</option><option value="off">Off</option></select></div>

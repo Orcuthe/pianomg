@@ -87,7 +87,8 @@ export interface Prefs {
   theme: 'system' | 'light' | 'dark';
   /** Seconds to take off note times, measured with the timing check, per input. */
   latency: { piano: number; mic: number };
-  look: { colorByHand: boolean; fingering: boolean; noteNames: boolean };
+  /** `suggestFingers` fills in finger numbers the score leaves out (shown slanted), when `fingering` is on. */
+  look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
   /** What the microphone check found, or null before it has been run. */
@@ -111,7 +112,7 @@ export const DEFAULT_PREFS: Prefs = {
   listening: 'keys',
   theme: 'system',
   latency: { piano: 0, mic: 0 },
-  look: { colorByHand: true, fingering: true, noteNames: false },
+  look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false },
   wrongNotes: 'wait',
   micCheck: null,
   keySound: 'auto',

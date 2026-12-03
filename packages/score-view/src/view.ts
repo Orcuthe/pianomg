@@ -16,6 +16,8 @@ export interface ScoreViewColors {
   noteName: string;
   /** A note the learner played that wasn't due, drawn beside the one that was. */
   wrong: string;
+  /** Suggested finger numbers, written slanted so they read differently from the score's own. */
+  suggested: string;
 }
 
 export interface ScoreViewOptions {
@@ -23,6 +25,12 @@ export interface ScoreViewOptions {
   colorByHand?: boolean;
   /** Show finger numbers written in the score. Default true. */
   fingering?: boolean;
+  /**
+   * Finger numbers to add to notes the score has none for, by note id (the ids of `view.score.notes`), such as the
+   * `marked` suggestions from `@pianomg/fingering`. Placed where the score's own numbers go (above the upper staff,
+   * below the lower one), drawn slanted in the `suggested` colour. Shown only with `fingering`. Default null.
+   */
+  suggestedFingering?: ReadonlyMap<string, number> | null;
   /** Write each note's letter name under it, for early readers. Default false. */
   noteNames?: boolean;
   /** Draw the title and composer above the music. Default false, since apps usually show them elsewhere. */
@@ -44,6 +52,7 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   loop: 'rgba(255, 214, 10, 0.22)',
   noteName: '#5d5d6b',
   wrong: '#c2187a',
+  suggested: '#6b6b7b',
 };
 
 /** A played note to show beside the cursor. */
@@ -91,6 +100,8 @@ export class ScoreView {
   private overlay: SVGGElement | undefined;
   private loopLayer: SVGGElement | undefined;
   private markLayer: SVGGElement | undefined;
+  /** Finger numbers this view added to the sheet, to take away before the next drawing. */
+  private added: Array<{ list: TechnicalInstructionLike[]; item: TechnicalInstructionLike }> = [];
   private played: PlayedMark | null = null;
   private readonly listeners = new Set<Listener>();
   private readonly onClick = (event: MouseEvent) => this.handleClick(event);
@@ -104,6 +115,7 @@ export class ScoreView {
     this.options = {
       colorByHand: options.colorByHand ?? true,
       fingering: options.fingering ?? true,
+      suggestedFingering: options.suggestedFingering ?? null,
       noteNames: options.noteNames ?? false,
       title: options.title ?? false,
       zoom: options.zoom ?? 1,
@@ -264,6 +276,7 @@ export class ScoreView {
     rules.RenderComposer = o.title;
     this.osmd.setOptions({ defaultColorMusic: o.colors.ink, defaultColorLabel: o.colors.ink, defaultColorTitle: o.colors.ink });
     this.colourNotes();
+    this.addSuggestedFingers();
     this.osmd.Zoom = o.zoom;
     this.osmd.render();
     this.buildCursor();
@@ -271,8 +284,59 @@ export class ScoreView {
     this.loopLayer = undefined;
     this.markLayer = undefined;
     this.drawLoop();
+    this.styleSuggestedFingers();
     this.drawNoteNames();
     this.drawPlayed();
+  }
+
+  /**
+   * Put suggested finger numbers into the sheet as ordinary fingerings, so OpenSheetMusicDisplay places them
+   * where the score's own go and makes room for them. A marker font lets `styleSuggestedFingers` find them after drawing.
+   */
+  private addSuggestedFingers(): void {
+    for (const { list, item } of this.added) {
+      const at = list.indexOf(item);
+      if (at >= 0) list.splice(at, 1);
+    }
+    this.added = [];
+    const suggested = this.options.fingering ? this.options.suggestedFingering : null;
+    if (!suggested || suggested.size === 0) return;
+    // Drawn staves count every staff of every part from the top.
+    const firstStaff = new Map<string, number>();
+    let staves = 0;
+    for (const part of this.score.parts) {
+      firstStaff.set(part.id, staves);
+      staves += Math.max(1, part.staves);
+    }
+    const wanted = new Map<string, number>();
+    for (const n of this.score.notes) {
+      const finger = suggested.get(n.id);
+      if (finger === undefined || n.fingering.length) continue;
+      wanted.set(`${(firstStaff.get(n.partId) ?? 0) + n.staff - 1}|${n.start.toFixed(3)}|${n.pitch.midi}`, finger);
+    }
+    if (wanted.size === 0) return;
+    const measures = this.score.measures;
+    forEachSourceNote(this.osmd, (note, staffIndex, measureIndex, entry) => {
+      const measure = measures[measureIndex];
+      if (!measure || note.isRest() || !entry.Timestamp || entry.IsGrace || !entry.TechnicalInstructions) return;
+      const beat = measure.start + entry.Timestamp.RealValue * 4;
+      const finger = wanted.get(`${staffIndex}|${beat.toFixed(3)}|${(note.halfTone ?? 0) + 12}`);
+      if (finger === undefined) return;
+      const item: TechnicalInstructionLike = { type: 0, value: String(finger), placement: 4, sourceNote: note, fontFamily: SUGGESTED_FONT };
+      entry.TechnicalInstructions.push(item);
+      this.added.push({ list: entry.TechnicalInstructions, item });
+    });
+  }
+
+  /** Suggested finger numbers are drawn slanted, in their own colour. */
+  private styleSuggestedFingers(): void {
+    if (this.added.length === 0) return;
+    for (const text of this.container.querySelectorAll<SVGTextElement>('text')) {
+      if (!(text.getAttribute('font-family') ?? '').includes(SUGGESTED_MARK)) continue;
+      text.setAttribute('fill', this.options.colors.suggested);
+      text.setAttribute('font-style', 'italic');
+      text.classList.add('pianomg-suggested-finger');
+    }
   }
 
   private colourNotes(): void {
@@ -592,20 +656,43 @@ function fundamentalIndex(fundamental: number): number {
   return [0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6][fundamental] ?? 0;
 }
 
-function forEachSourceNote(osmd: OpenSheetMusicDisplay, visit: (note: SourceNoteLike, staffIndex: number) => void) {
+interface TechnicalInstructionLike {
+  /** 0 is a fingering. */
+  type: number;
+  value: string;
+  /** 4 lets OpenSheetMusicDisplay choose: above the upper staff, below the lower one. */
+  placement: number;
+  sourceNote: unknown;
+  fontFamily: string;
+}
+interface SourceVoiceEntryLike {
+  Notes: SourceNoteLike[];
+  Timestamp?: { RealValue: number };
+  IsGrace?: boolean;
+  TechnicalInstructions?: TechnicalInstructionLike[];
+}
+
+/** Marks suggested finger numbers in the drawn SVG; the browser skips the unknown font and uses the next. */
+const SUGGESTED_MARK = 'pianomg-suggested';
+const SUGGESTED_FONT = `${SUGGESTED_MARK}, Times New Roman, serif`;
+
+function forEachSourceNote(
+  osmd: OpenSheetMusicDisplay,
+  visit: (note: SourceNoteLike, staffIndex: number, measureIndex: number, entry: SourceVoiceEntryLike) => void,
+) {
   const sheet = osmd.Sheet as unknown as {
     SourceMeasures: Array<{
       VerticalSourceStaffEntryContainers: Array<{
-        StaffEntries: Array<{ ParentStaff: { idInMusicSheet: number }; VoiceEntries: Array<{ Notes: SourceNoteLike[] }> } | undefined>;
+        StaffEntries: Array<{ ParentStaff: { idInMusicSheet: number }; VoiceEntries: SourceVoiceEntryLike[] } | undefined>;
       }>;
     }>;
   };
-  for (const measure of sheet?.SourceMeasures ?? []) {
+  for (const [measureIndex, measure] of (sheet?.SourceMeasures ?? []).entries()) {
     for (const container of measure.VerticalSourceStaffEntryContainers) {
       for (const entry of container.StaffEntries) {
         if (!entry) continue;
         const staffIndex = entry.ParentStaff.idInMusicSheet;
-        for (const voice of entry.VoiceEntries) for (const note of voice.Notes) visit(note, staffIndex);
+        for (const voice of entry.VoiceEntries) for (const note of voice.Notes) visit(note, staffIndex, measureIndex, voice);
       }
     }
   }

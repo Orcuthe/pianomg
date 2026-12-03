@@ -15,6 +15,12 @@ export interface PianoRollOptions {
   keyboardHeight?: number;
   /** Write finger numbers on notes that have them. Default true. */
   showFingering?: boolean;
+  /**
+   * Finger numbers to add to notes that have none, by note id, such as the `suggested` fingers from
+   * `@pianomg/fingering`. They are written slanted and a little fainter, so they read as suggestions.
+   * Shown only with `showFingering`. Default null.
+   */
+  suggestedFingering?: ReadonlyMap<string, number> | null;
   /** Write note names such as "C4" on notes. Default false. */
   showNoteNames?: boolean;
   /** Label every C key on the keyboard, with middle C as "C4". Default true. */
@@ -257,10 +263,12 @@ export class PianoRoll {
         g.fillStyle = n.hand === 'right' ? c.rightHand : c.leftHand;
         roundRect(g, x, bottom - h, w, h, Math.min(4, w / 3, h / 2));
         g.fill();
-        const label = noteLabel(n, o.showFingering, o.showNoteNames);
+        const suggested = o.showFingering && n.fingering[0] === undefined ? o.suggestedFingering?.get(n.id) : undefined;
+        const label = noteLabel(n, o.showFingering, o.showNoteNames, suggested);
         if (label && w >= 10 && h >= 14) {
           g.fillStyle = c.noteText;
-          g.font = `700 ${clamp(Math.floor(w * 0.6), 9, 13)}px system-ui, sans-serif`;
+          if (suggested !== undefined) g.globalAlpha *= 0.8;
+          g.font = `${suggested !== undefined ? 'italic ' : ''}700 ${clamp(Math.floor(w * 0.6), 9, 13)}px system-ui, sans-serif`;
           g.textAlign = 'center';
           g.textBaseline = 'bottom';
           g.fillText(label, x + w / 2, bottom - 3);
@@ -399,10 +407,11 @@ function clock(): number {
   return (globalThis.performance?.now() ?? Date.now()) / 1000;
 }
 
-function noteLabel(n: NoteEvent, fingering: boolean, names: boolean): string {
+function noteLabel(n: NoteEvent, fingering: boolean, names: boolean, suggested?: number): string {
   const parts: string[] = [];
   if (names) parts.push(`${NOTE_NAMES[n.pitch.midi % 12]!.replace('#', '♯')}`);
-  if (fingering && n.fingering[0] !== undefined) parts.push(String(n.fingering[0]));
+  const finger = n.fingering[0] ?? suggested;
+  if (fingering && finger !== undefined) parts.push(String(finger));
   return parts.join(' ');
 }
 
@@ -437,6 +446,7 @@ function resolveOptions(options: PianoRollOptions) {
     keyboardHeight: options.keyboardHeight ?? 0,
     showFingering: options.showFingering ?? true,
     showNoteNames: options.showNoteNames ?? false,
+    suggestedFingering: options.suggestedFingering ?? null,
     labelCs: options.labelCs ?? true,
     showBars: options.showBars ?? true,
     colors: { ...DEFAULT_COLORS, ...options.colors },

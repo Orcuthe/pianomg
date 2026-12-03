@@ -23,6 +23,9 @@ const BUILT_INS = [
   { id: 'builtin-lightly-row', fileName: 'Lightly Row', data: lightlyRow },
 ];
 
+/** The on/off choices for how the music looks, in Options and in Settings. */
+const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames'] as const;
+
 // Sound is only allowed after a tap, so make the audio context on the first one.
 document.addEventListener('pointerdown', () => audio.ensure(), { capture: true });
 document.addEventListener('keydown', () => audio.ensure(), { capture: true });
@@ -176,7 +179,8 @@ async function start() {
   function renderSettings() {
     $<HTMLSelectElement>('theme').value = prefs.theme;
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
-    for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
+    for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
+    showSuggestChoice();
     $('latencyNow').textContent = `Digital piano: ${ms(prefs.latency.piano)}. Microphone: ${ms(prefs.latency.mic)}.`;
     const check = prefs.micCheck;
     $('micCheckLast').textContent = check ? `Last checked ${timeAgo(check.at)} with ${check.micLabel}.` : 'Not checked yet.';
@@ -193,13 +197,18 @@ async function start() {
     prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'] });
     practice.setPrefs(prefs);
   });
-  for (const key of ['colorByHand', 'fingering', 'noteNames'] as const) {
+  /** Suggesting missing fingers only means something while finger numbers are shown. */
+  function showSuggestChoice() {
+    for (const id of ['set-suggestFingers', 'suggestFingers']) $<HTMLInputElement>(id).disabled = !prefs.look.fingering;
+  }
+  for (const key of LOOK_KEYS) {
     for (const id of [`set-${key}`, key]) {
       $<HTMLInputElement>(id).checked = prefs.look[key];
       $<HTMLInputElement>(id).addEventListener('change', async (e) => {
         const look = { ...prefs.look, [key]: (e.target as HTMLInputElement).checked };
         prefs = await library.savePrefs({ look });
         for (const other of [`set-${key}`, key]) $<HTMLInputElement>(other).checked = look[key];
+        showSuggestChoice();
         practice.setPrefs(prefs);
       });
     }
