@@ -1,0 +1,30 @@
+{
+  "name": "@pianomg/keyquest-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KeyQuest's game rules: the Forge's metals and blueprints, item grades, names and power, and players' saved progress. No drawing or sound; runs on @pianomg/drill-engine.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pianomg/drill-engine": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

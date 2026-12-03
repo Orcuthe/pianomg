@@ -39,6 +39,9 @@ function staveNote(notes: DrillNote[], colour: string): StaveNote {
  * a few notes.
  */
 export class GrandStave {
+  /** The most height the stave may take, in pixels, so everything else on the drill screen still fits. Null: a guess from the window. */
+  maxHeight: number | null = null;
+
   constructor(private readonly host: HTMLElement) {}
 
   render(frame: StaveFrame): void {
@@ -46,8 +49,8 @@ export class GrandStave {
     const width = Math.max(320, this.host.clientWidth || 600);
     // Big enough to read from the music stand, small enough to leave room for the keyboard.
     const short = (globalThis.innerHeight || 800) < 520;
-    const roomHeight = Math.max(160, (globalThis.innerHeight || 800) - (short ? 190 : 330));
-    const scale = Math.max(0.7, Math.min(2.2, width / 260, roomHeight / 250));
+    const roomHeight = Math.max(120, this.maxHeight ?? (globalThis.innerHeight || 800) - (short ? 190 : 330));
+    const scale = Math.max(0.48, Math.min(2.2, width / 260, roomHeight / 250));
     const height = 250 * scale;
     const renderer = new Renderer(this.host as HTMLDivElement, Renderer.Backends.SVG);
     renderer.resize(width, height);

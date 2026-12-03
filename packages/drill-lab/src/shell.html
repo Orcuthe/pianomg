@@ -6,24 +6,28 @@
 <title>KeyQuest</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDgiIGhlaWdodD0iMTA4IiB2aWV3Qm94PSIwIDAgMTA4IDEwOCI+PHJlY3Qgd2lkdGg9IjEwOCIgaGVpZ2h0PSIxMDgiIHJ4PSIyMS42IiBmaWxsPSIjMTYxNjFkIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTQuMCA1NC4wKSBzY2FsZSgwLjcwMTA1MjYzMTU3ODk0NzQpIHRyYW5zbGF0ZSgtNTUwIC0xMTEpIj48cGF0aCBkPSJNNTUwIDU0IEw1OTQgNjYgVjEwNCBRNTk0IDE0NiA1NTAgMTY4IFE1MDYgMTQ2IDUwNiAxMDQgVjY2IFoiIGZpbGw9IiMzZDQzNGQiLz4KPHBhdGggZD0iTTU1MCA2MSBMNTg3IDcxIFYxMDQgUTU4NyAxMzkgNTUwIDE1OSBRNTEzIDEzOSA1MTMgMTA0IFY3MSBaIiBmaWxsPSIjN2E4MjhlIi8+CjxwYXRoIGQ9Ik01NTAgNjEgTDU4NyA3MSBWMTA0IFE1ODcgMTM5IDU1MCAxNTkgWiIgZmlsbD0iIzZhNzE3YyIvPgo8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1NTEuOCwxLjgpIiBmaWxsPSIjMjIyNjJkIj48ZWxsaXBzZSBjeD0iLTgiIGN5PSIxMjgiIHJ4PSIxMS41IiByeT0iOCIgdHJhbnNmb3JtPSJyb3RhdGUoLTI0IC04IDEyOCkiLz48cmVjdCB4PSIxIiB5PSI4MCIgd2lkdGg9IjQuMiIgaGVpZ2h0PSI0OCIvPjxwYXRoIGQ9Ik01IDgwIEM5IDkyIDI1IDk1IDIxIDExOCBDMTkgMTA0IDEyIDk5IDUgOTcgWiIvPjwvZz4KPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTUwLDApIiBmaWxsPSIjZDJhMTJhIj48ZWxsaXBzZSBjeD0iLTgiIGN5PSIxMjgiIHJ4PSIxMS41IiByeT0iOCIgdHJhbnNmb3JtPSJyb3RhdGUoLTI0IC04IDEyOCkiLz48cmVjdCB4PSIxIiB5PSI4MCIgd2lkdGg9IjQuMiIgaGVpZ2h0PSI0OCIvPjxwYXRoIGQ9Ik01IDgwIEM5IDkyIDI1IDk1IDIxIDExOCBDMTkgMTA0IDEyIDk5IDUgOTcgWiIvPjwvZz4KPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTUwLDApIiBmaWxsPSIjZmZlMDhhIj48ZWxsaXBzZSBjeD0iLTExIiBjeT0iMTI1IiByeD0iNCIgcnk9IjIiIHRyYW5zZm9ybT0icm90YXRlKC0yNCAtMTEgMTI1KSIvPjxyZWN0IHg9IjEiIHk9IjgyIiB3aWR0aD0iMS40IiBoZWlnaHQ9IjQwIi8+PC9nPgo8L2c+PC9zdmc+">
 <style>
-/* KeyQuest. VOICE plain test bench for note-reading drills: calm, legible at arm's length on a music stand
-   COLOUR paper white / ink, green for right, red for wrong, amber landmark lines and clock
+/* KeyQuest. VOICE a fantasy village that is also a calm practice tool, legible at arm's length on a music stand
+   IDEA the village board: each building is a card; the Forge is warm iron and firelight
+   COLOUR paper white / ink, steel and gold from the shield icon, green right, red wrong, amber landmarks and heat
    TYPE system UI, large */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121218);--ink:light-dark(#16161d,#f1f1f5);--muted:light-dark(#5d5d6b,#a4a4b4);--panel:light-dark(#f4f4f7,#1c1c25);--edge:light-dark(#dedee6,#2e2e3b);--ok:light-dark(#1d7a46,#5fd393);--bad:light-dark(#b42318,#ff8a80);--accent:light-dark(#3b48d1,#7d88ff);--heat:#f08a24;--cool:#9a6b5b}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121218);--ink:light-dark(#16161d,#f1f1f5);--muted:light-dark(#5d5d6b,#a4a4b4);--panel:light-dark(#f4f4f7,#1c1c25);--edge:light-dark(#dedee6,#2e2e3b);--ok:light-dark(#1d7a46,#5fd393);--bad:light-dark(#b42318,#ff8a80);--accent:light-dark(#3b48d1,#7d88ff);--gold:#d2a12a;--steel:#3d434d;--heat:#f08a24;--cool:#9a6b5b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 main{max-width:1100px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-h1{font-size:26px;margin:4px 0 12px;letter-spacing:-.01em}
-h1 b{color:var(--accent)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:48px}
+h1{font-size:26px;margin:4px 0 8px;letter-spacing:-.01em}
+h1 b{color:var(--gold)}
+h2{font-size:24px;margin:8px 0 12px}
+h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=setup] #setupScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen{display:block}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px 20px}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
-select,textarea{font:inherit;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);min-height:48px}
+select,textarea,input[type=text]{font:inherit;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);min-height:48px}
 textarea{min-height:72px;resize:vertical}
 input[type=checkbox]{width:24px;height:24px;flex:none}
 .about{font-weight:400;color:var(--muted);font-size:16px;margin:0}
@@ -33,10 +37,36 @@ input[type=checkbox]{width:24px;height:24px;flex:none}
 .err{color:var(--bad);margin:8px 0 0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
 button{font:inherit;font-weight:700;min-height:52px;padding:10px 22px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 button.go{background:var(--accent);border-color:var(--accent);color:#fff}
-#stave{width:100%;min-height:200px;margin-top:4px}
+button.small{min-height:44px;padding:6px 14px;font-size:16px}
+button:disabled{opacity:.45;cursor:default}
+/* Players */
+.players{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 18px}
+.players button{min-width:150px;min-height:64px;font-size:22px}
+.addrow{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}
+.addrow input{flex:1 1 220px}
+/* Village */
+.village{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:8px 0 8px}
+.place{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:18px;min-height:150px;border-radius:16px;font-weight:400}
+.place strong{font-size:24px}
+.place span{color:var(--muted);font-size:16px}
+.place.forge{background:#2a1a12;border-color:#2a1a12;color:#fbe7cf}
+.place.forge span{color:#e6c49a}
+.place.forge strong{color:#ffb347}
+.panel{background:var(--panel);border-radius:16px;padding:14px 16px;margin-top:18px}
+/* Forge choices */
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.choice{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;min-height:84px;font-weight:400;border-width:2px}
+.choice strong{font-size:19px}
+.choice span{font-size:15px;color:var(--muted)}
+.choice[aria-pressed=true]{border-color:var(--gold);background:light-dark(#fff6df,#2a2418)}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0003}
+/* Drill */
+#stave{width:100%;margin-top:4px}
 #stave svg{display:block;margin:0 auto}
 @media (prefers-color-scheme:dark){#stave{background:#f6f4ee;border-radius:14px}}
+:root[data-theme=dark] #stave{background:#f6f4ee;border-radius:14px}
 .status{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:40px}
 #feedback{font-size:26px;font-weight:700;min-height:40px;margin:6px 0}
 #feedback[data-tone=good]{color:var(--ok)}
@@ -44,35 +74,83 @@ button.go{background:var(--accent);border-color:var(--accent);color:#fff}
 #heat{height:14px;border-radius:7px;background:var(--panel);overflow:hidden;border:1px solid var(--edge)}
 #heatFill{height:100%;width:100%;background:var(--heat);transition:background .3s}
 #heatFill[data-cool="1"]{background:var(--cool)}
+#forgeScene{height:clamp(90px,16vh,160px);margin:6px 0 0}
+#forgeScene svg{display:block;width:100%;height:100%}
+.hammer{transform-box:view-box;transform-origin:272px 66px}
+.hammer.swing{animation:swing .22s ease-in}
+@keyframes swing{0%{transform:rotate(0)}55%{transform:rotate(-38deg)}100%{transform:rotate(0)}}
+.spark{animation:fly .55s ease-out forwards}
+@keyframes fly{to{transform:translate(var(--dx),var(--dy));opacity:0}}
+@media (prefers-reduced-motion:reduce){.hammer.swing,.spark{animation:none}}
 #keys{display:block;width:100%;height:clamp(90px,16vh,150px);touch-action:none;margin-top:10px;border-radius:8px}
-@media (max-height:520px){header{display:none}main{padding-top:6px}#feedback{font-size:20px;min-height:30px;margin:2px 0}#keys{height:84px;margin-top:4px}.status{min-height:0}.status button{min-height:40px;padding:4px 14px}}
-#debrief{font-size:22px;line-height:1.5;padding-left:1.2em}
-#debrief li{margin:6px 0}
+#debrief,#forgedLines{font-size:21px;line-height:1.5;padding-left:1.2em}
+#debrief li,#forgedLines li{margin:6px 0}
+/* Items */
+.itemcard{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:#1f1714;color:#fbe7cf;border-radius:16px;padding:16px}
+.itemcard svg{width:min(260px,70vw);height:auto;flex:none}
+.itemcard strong{font-size:24px;color:#ffd27a;display:block}
+.itemcard span{color:#e6c49a}
+.gear{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:10px}
+.gear article{background:var(--panel);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.gear article svg{width:100%;height:auto;background:#1f1714;border-radius:10px}
+.gear article strong{font-size:17px}
+.gear article span{font-size:15px;color:var(--muted)}
+.gear article.best{outline:3px solid var(--gold)}
+@media (max-width:600px){#feedback{font-size:21px;line-height:1.3;min-height:2.6em}}
+@media (max-height:520px){header{display:none}main{padding-top:6px;padding-bottom:4px}#feedback{font-size:20px;min-height:30px;margin:2px 0}#keys{height:84px;margin-top:4px}#forgeScene{height:62px}.status{min-height:0}.status button{min-height:40px;padding:4px 14px}}
 </style>
 </head>
-<body data-screen="setup">
+<body data-screen="players">
 <main>
   <header>
     <h1>Key<b>Quest</b></h1>
     <span id="heard" class="muted" aria-live="polite"></span>
   </header>
 
-  <section id="setupScreen" aria-label="Set up a drill">
-    <div class="grid">
+  <section id="playersScreen" aria-label="Choose a player">
+    <h2>Who's playing?</h2>
+    <div id="playerList" class="players"></div>
+    <div class="addrow">
+      <input type="text" id="newPlayer" maxlength="20" placeholder="New player's name" autocomplete="off" aria-label="New player's name">
+      <button id="addPlayer" class="go">Add player</button>
+    </div>
+    <p id="playerError" class="err" role="alert"></p>
+  </section>
+
+  <section id="homeScreen" aria-label="The village">
+    <div class="row" style="margin-top:0;justify-content:space-between">
+      <h2 id="hello" style="margin:0"></h2>
+      <button id="switchPlayer" class="small">Switch player</button>
+    </div>
+    <div class="village">
+      <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
+      <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
+      <button class="place" id="toPractice"><strong>Practice room</strong><span>Plain note drills, any notes you like.</span></button>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">Your piano</h3>
+      <div class="grid">
+        <label>Play on<select id="input">
+          <option value="screen">The screen or computer keys</option>
+          <option value="midi">A digital piano (USB or Bluetooth MIDI)</option>
+          <option value="mic">A piano, through the microphone</option>
+        </select><span id="inputStatus" class="about"></span></label>
+        <div id="micRow" class="micbox">
+          <button id="roomCheck" type="button" class="small">Check the room</button>
+          <span id="roomStatus" class="about">Three seconds of quiet, so everyday noise isn't taken for notes.</span>
+          <label class="check"><input type="checkbox" id="micStrict"> The octave must be exact (the microphone sometimes hears a note an octave out)</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="practiceScreen" aria-label="Practice room">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Practice room</h2><button class="small back">Back to the village</button></div>
+    <div class="grid" style="margin-top:12px">
       <label>Notes<select id="set"></select></label>
       <label>Drill<select id="style"></select><p id="styleAbout" class="about"></p></label>
       <label id="deckRow">My notes<textarea id="deck" spellcheck="false" placeholder="G2 A2 B2, or bass:C4"></textarea>
         <span class="about">Note names with octave numbers (middle C is C4). Put bass: or treble: in front to choose the stave.</span></label>
-      <label>Play on<select id="input">
-        <option value="screen">The screen or computer keys</option>
-        <option value="midi">A digital piano (USB or Bluetooth MIDI)</option>
-        <option value="mic">A piano, through the microphone</option>
-      </select><span id="inputStatus" class="about"></span></label>
-      <div id="micRow" class="micbox">
-        <button id="roomCheck" type="button">Check the room</button>
-        <span id="roomStatus" class="about">Three seconds of quiet, so everyday noise isn't taken for notes.</span>
-        <label class="check"><input type="checkbox" id="micStrict"> The octave must be exact (the microphone sometimes hears a note an octave out)</label>
-      </div>
       <label class="check"><input type="checkbox" id="landmarks"> Light the landmark lines (treble G, bass F)</label>
     </div>
     <p id="readiness" class="note"></p>
@@ -83,8 +161,25 @@ button.go{background:var(--accent);border-color:var(--accent);color:#fff}
     </div>
   </section>
 
+  <section id="forgeScreen" aria-label="The Forge">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Forge</h2><button class="small back">Back to the village</button></div>
+    <h3>Metal: which notes</h3>
+    <div id="metals" class="choices"></div>
+    <h3>Blueprint: what you'll read</h3>
+    <div id="blueprints" class="choices"></div>
+    <h3>Heat</h3>
+    <div class="choices" id="heats">
+      <button class="choice" id="cold"><strong>Cold forging</strong><span>No clock. Take your time.</span></button>
+      <button class="choice" id="hot"><strong>Hot forging</strong><span id="hotWhy">Strike while the iron's hot.</span></button>
+    </div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="darkQuench"> Dark quench: no landmark lines, for a stronger item</label>
+    <p id="forgeReady" class="note"></p>
+    <div class="row"><button id="startForge" class="go">Start forging</button></div>
+  </section>
+
   <section id="drillScreen" aria-label="Drill">
-    <div class="status"><strong id="drillTitle"></strong><span id="progress" class="muted"></span><button id="stop">Stop</button></div>
+    <div class="status"><strong id="drillTitle"></strong><span id="progress" class="muted"></span><button id="stop" class="small">Stop</button></div>
+    <div id="forgeScene" hidden></div>
     <div id="heat" hidden><div id="heatFill"></div></div>
     <div id="stave"></div>
     <p id="feedback" aria-live="assertive"></p>
@@ -97,8 +192,25 @@ button.go{background:var(--accent);border-color:var(--accent);color:#fff}
     <div class="row">
       <button id="review" class="go">Practise the notes that need work</button>
       <button id="again">Again</button>
-      <button id="change">Change drill</button>
+      <button class="back">Back to the village</button>
     </div>
+  </section>
+
+  <section id="forgedScreen" aria-label="Forged">
+    <h2 id="forgedTitle">Forged!</h2>
+    <div class="itemcard"><div id="forgedPicture"></div><div><strong id="forgedName"></strong><span id="forgedPower"></span></div></div>
+    <ul id="forgedLines"></ul>
+    <div class="row">
+      <button id="forgeAgain" class="go">Forge another</button>
+      <button id="forgedGear">See your gear</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
+  <section id="gearScreen" aria-label="Your gear">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Your gear</h2><button class="small back">Back to the village</button></div>
+    <p id="gearEmpty" class="note">Nothing yet. Every forging at the Forge adds an item here.</p>
+    <div id="gearList" class="gear"></div>
   </section>
 </main>
 <script>/*BUNDLE*/</script>

@@ -83,3 +83,28 @@ export function mistakePattern(distances: Record<number, number>): string | null
   if (share(0) >= 0.4) return 'Several mistakes were a sharp or flat out: check for accidentals.';
   return null;
 }
+
+/** The lines under a freshly forged item: how it went, what made the grade, and what's next. */
+export function forgedLines(
+  item: { quality: string; edge: string | null; hot: boolean; darkQuench: boolean; metal: string },
+  score: { notes: number; cracks: number; cooled: number; typicalReaction: number | null; accuracy: number },
+  summary: DrillSummary,
+  heat: { open: boolean; reason: string },
+): string[] {
+  const lines: string[] = [];
+  const judged = score.notes - score.cooled;
+  const right = judged - score.cracks;
+  if (judged > 0) lines.push(`${right} of ${judged} notes struck true first time (${percent(score.accuracy)}).`);
+  if (score.cracks) lines.push(`The steel cracked ${times(score.cracks)}: a wrong key costs quality.`);
+  if (score.cooled) lines.push(`The metal cooled ${times(score.cooled)}. It only needed reheating, so the quality is untouched.`);
+  if (score.typicalReaction !== null) lines.push(`Typical strike ${seconds(score.typicalReaction)}.`);
+  if (item.hot && !item.edge) {
+    if (score.accuracy < 0.85) lines.push('No edge this time: an edge needs at least 85% struck true.');
+    else if (score.cooled > score.notes * 0.2) lines.push('No edge this time: too many notes cooled.');
+    else lines.push('No edge this time: edges come with strikes quicker than 2 seconds.');
+  }
+  if (item.darkQuench) lines.push('Dark-quenched: forged without the landmark lines, for extra power.');
+  for (const line of debrief(summary)) if (line.startsWith('Needs work') || line.startsWith('Mix-ups') || line.startsWith('Most mistakes') || line.startsWith('Several')) lines.push(line);
+  if (!item.hot) lines.push(heat.open ? 'These notes are ready for hot forging.' : heat.reason);
+  return lines;
+}

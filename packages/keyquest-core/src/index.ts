@@ -1,0 +1,6 @@
+/**
+ * @pianomg/keyquest-core: KeyQuest's game rules. The Forge's metals and blueprints, item grades,
+ * names and power, and players' saved progress. Runs on @pianomg/drill-engine; no drawing or sound.
+ */
+export * from './forge.js';
+export * from './players.js';
