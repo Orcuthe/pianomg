@@ -8,7 +8,8 @@ Part of [PianOMG](../../README.md). MIT licensed. This is an app, not a library,
 
 - **Your pieces.** A library kept on the device. It comes with three public-domain pieces (Ode to Joy, Twinkle Twinkle Little Star and Lightly Row), and you add your own as MusicXML (.musicxml, .mxl) or MIDI (.mid).
 - **Import check.** Every new piece goes through [`@pianomg/score-doctor`](../score-doctor), which points out bars a scan probably got wrong, with **Listen** and **Show** buttons for each.
-- **Practice.** Sheet music and falling notes that follow the music, with speed, hands, loop, metronome and count-in. Each piece remembers its speed, loop, hands and view.
+- **Practice.** Sheet music and falling notes that follow the music. The practice screen keeps Play, the hands, speed and loop; everything usually set once a session (listening, how to practise, what you see, sounds, click and band) sits behind an **Options** button in groups that fold. New pieces start at 100% speed, and each piece remembers its speed, loop, hands and view.
+- **Keyboard sound.** Tapping the keyboard on screen (or the letter keys) makes a sound with Screen keys and stays quiet with a digital piano, the microphone or listening off. Options > Sounds can set it always on or off.
 - **Backing band.** Off, drums, bass and drums, or a full band with chords, from [`@pianomg/accompaniment`](../accompaniment). It follows the speed and loop and shows the chord as it goes. With the microphone on it leaves out its chords, which sit where a beginner's right hand plays, and its bass notes are passed to the microphone to ignore.
 - **Hear my part.** Listen plays every note (like the ABRSM app). Play along leaves out the learner's part (like Yousician), or with Hear my part plays it softly as a guide. Hear my part is off while the microphone listens, because the microphone would have to ignore the very notes it is listening for.
 - **The listening switch.** It has four settings:

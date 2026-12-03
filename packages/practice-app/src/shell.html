@@ -68,19 +68,27 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .strip{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--edge)}
 .pgroup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .plabel{font-size:14px;font-weight:600;color:var(--muted)}
-#listenStatus{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
+#listenStatus{margin:0;font-size:14px;color:var(--muted)}
 #listenStatus[data-problem=true]{color:var(--err)}
+#listenAlert{margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--err);color:var(--err);font-size:15px}
+.topBar{justify-content:space-between;gap:10px;padding:10px 12px}
+.transport{display:flex;gap:8px}
+#playButton{font-size:19px;min-width:120px}
+#playButton[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.topBar svg{width:20px;height:20px;flex:none}
+#restart{padding:0 14px}
+.handsStrip .pgroup{flex:1 1 auto}
+.handsStrip pianomg-view-mode{flex:1 1 auto;max-width:360px}
 .meter{display:none;width:120px;height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--edge);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s linear}
 body[data-listening=mic] .meter{display:block}
 body[data-listening=off] .judged{display:none}
-body:not([data-practice=wait]):not([data-practice=along]) .youPlay{display:none}
+body:not([data-listening=off]) .offNote{display:none}
 #feedback{flex-basis:100%;margin:0;font-size:20px;font-weight:700;min-height:1.4em}
 #feedback:empty{display:none}
 #feedback[data-tone=good]{color:var(--ok)}
 #feedback[data-tone=bad]{color:var(--err)}
 #feedback[data-tone=meh]{color:var(--warn)}
-.stageTop{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:0 4px 10px}
 .looks{display:flex;flex-wrap:wrap;gap:4px 18px}
 .check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
 .check input{width:20px;height:20px;margin:0;accent-color:var(--lh)}
@@ -95,12 +103,40 @@ pianomg-view-mode{max-width:100%}
 #sheetNote{color:var(--muted);font-size:15px;margin:0 4px 8px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);padding:8px 4px 0}
 .legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
-pianomg-practice-controls{margin-top:16px}
-.backingStrip{margin:12px 0 0}
-.volume input{width:140px;accent-color:var(--lh);min-height:44px}
+.controlsGrid{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:stretch}
+.bandLine{margin:12px 0 0}
+.bandLine b{font-size:17px}
+.chord{margin-left:auto}
 .chord b{font-size:20px;font-weight:800;min-width:2.5em;display:inline-block}
-body[data-backing=off] .backingStrip .volume,body[data-backing=off] .backingStrip .chord{display:none}
-.hearMyPart{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;font-size:14px}
+body[data-backing=off] .bandLine{display:none}
+body[data-backing=off] #options .volume{display:none}
+.volume{flex-wrap:nowrap}
+.volume input{flex:1;accent-color:var(--lh);min-height:44px}
+.hearMyPart{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;font-size:14px}
+.offNote{margin:10px 0 0;font-size:14px}
+/* Practice options sheet */
+dialog.sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:640px;max-height:92vh;max-height:92dvh;overflow:auto;border:0;border-radius:20px 20px 0 0;background:var(--bg);color:var(--ink);padding:8px max(16px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+dialog.sheet::backdrop{background:rgba(10,10,20,.45)}
+.grab{width:44px;height:5px;border-radius:3px;background:var(--edge);margin:4px auto 10px}
+.sheetTop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.sheetTop h2{font-size:21px}
+details.group{border:1px solid var(--edge);border-radius:14px;background:var(--panel);margin-bottom:10px}
+details.group summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;min-height:52px;font-weight:700;cursor:pointer;border-radius:14px}
+details.group summary::-webkit-details-marker{display:none}
+details.group summary .val{font-weight:500;color:var(--muted);font-size:14px;text-align:right;margin-left:auto}
+details.group summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-4px 2px 0 0;flex:none}
+details.group[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+.groupBody{padding:0 14px 14px;display:grid;gap:10px}
+.groupBody p{margin:0;font-size:14px}
+.groupBody .row{margin:0}
+.groupBody .judged{display:grid;gap:10px}
+body[data-listening=off] .groupBody .judged{display:none}
+.sub{font-size:13px;font-weight:600;color:var(--muted);margin:6px 0 -2px;text-transform:uppercase;letter-spacing:.04em}
+.more{font-weight:600;text-decoration:none}
+#click::part(panel){border:0;padding:0;background:none}
+#click::part(heading){display:none}
+pianomg-view-mode::part(choice){box-shadow:inset 0 0 0 1px var(--edge)}
+#practiceHint:empty{display:none}
 .hearMyPart .check{font-size:15px;font-weight:600}
 body:not([data-practice=along]) .hearMyPart{display:none}
 #backingNote{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
@@ -166,23 +202,18 @@ body:not([data-practice=along]) .hearMyPart{display:none}
       <a class="back" href="#/">← Your pieces</a>
       <div class="stage">
         <div class="titleRow"><h2 id="pieceTitle">Loading…</h2><small id="composer"></small></div>
-        <div class="strip" aria-label="Listening">
-          <div class="pgroup"><span class="plabel">Listening</span><pianomg-view-mode id="listening" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode></div>
-          <span class="meter" aria-hidden="true"><i></i></span>
-          <p id="listenStatus" aria-live="polite"></p>
-        </div>
-        <div class="strip judged" aria-label="How to practise">
-          <div class="pgroup"><span class="plabel">Practise</span><pianomg-view-mode id="practiceMode" value="listen" label="How to practise" options="listen:Listen,wait:Wait for me,along:Play along"></pianomg-view-mode></div>
-          <div class="pgroup youPlay"><span class="plabel">You play</span><pianomg-view-mode id="youPlay" value="right" label="Which hands you play" options="left:Left,both:Both,right:Right"></pianomg-view-mode></div>
-          <p id="feedback" aria-live="polite" data-tone=""></p>
-        </div>
-        <div class="stageTop">
-          <pianomg-view-mode id="viewMode" value="both" label="Show"></pianomg-view-mode>
-          <div class="looks">
-            <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
-            <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>
-            <label class="check"><input type="checkbox" id="noteNames">Note names</label>
+        <div class="strip topBar">
+          <div class="transport">
+            <button id="playButton" class="primary" type="button" aria-pressed="false">Play</button>
+            <button id="restart" type="button" aria-label="Back to start" title="Back to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
           </div>
+          <button id="openOptions" type="button" aria-haspopup="dialog" aria-controls="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Options</button>
+        </div>
+        <p id="listenAlert" role="status" hidden></p>
+        <div class="strip handsStrip" aria-label="Hands">
+          <div class="pgroup"><span class="plabel" id="handsLabel">Hear</span><pianomg-view-mode id="youPlay" value="both" label="Hands" options="left:Left,both:Both,right:Right"></pianomg-view-mode></div>
+          <span class="meter" aria-hidden="true"><i></i></span>
+          <p id="feedback" aria-live="polite" data-tone=""></p>
         </div>
         <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
         <div id="views" data-mode="both">
@@ -192,13 +223,13 @@ body:not([data-practice=along]) .hearMyPart{display:none}
         <div class="legend"><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers. Tap a bar to jump there. Space bar plays and pauses.</span></div>
       </div>
 
-      <pianomg-practice-controls id="controls"></pianomg-practice-controls>
-      <div class="strip backingStrip" aria-label="Backing band and your part">
-        <div class="pgroup"><span class="plabel">Backing</span><pianomg-view-mode id="backing" value="off" label="Backing band" options="off:Off,drums:Drums,bass:Bass and drums,band:Full band"></pianomg-view-mode></div>
-        <label class="pgroup volume"><span class="plabel">Volume</span><input id="backingVolume" type="range" min="0" max="100" step="5" value="60"></label>
+      <div class="controlsGrid">
+        <pianomg-tempo id="tempo"></pianomg-tempo>
+        <pianomg-loop id="loop" compact></pianomg-loop>
+      </div>
+      <div class="strip bandLine" aria-label="Backing band">
+        <span class="plabel">Band</span> <b id="bandNow"></b>
         <span class="chord" aria-live="off"><span class="plabel">Chord</span> <b id="chordNow">–</b></span>
-        <p id="backingNote"></p>
-        <div class="hearMyPart"><label class="check"><input type="checkbox" id="hearMyPart">Hear my part</label> <span id="hearMyPartNote" class="muted"></span></div>
       </div>
 
       <section id="report" class="report" aria-label="How it went" hidden>
@@ -208,10 +239,60 @@ body:not([data-practice=along]) .hearMyPart{display:none}
         <button id="tryLoop" type="button">Loop those bars</button>
       </section>
 
-      <section class="historyBox judged" aria-labelledby="historyTitle">
+      <section class="historyBox" aria-labelledby="historyTitle">
         <h3 id="historyTitle">Your progress on this piece</h3>
         <div id="history"></div>
+        <p class="muted offNote">Listening is off, so new runs aren’t marked. Turn it on in Options to add them.</p>
       </section>
+
+      <!-- Practice options: the choices usually set once a session, in groups that fold. -->
+      <dialog id="options" class="sheet" aria-labelledby="optionsTitle">
+        <div class="grab" aria-hidden="true"></div>
+        <div class="sheetTop"><h2 id="optionsTitle">Practice options</h2><button id="closeOptions" type="button">Done</button></div>
+        <details class="group" open>
+          <summary>Listening<span class="val" id="sumListening"></span></summary>
+          <div class="groupBody">
+            <div class="row"><pianomg-view-mode id="listening" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
+            <p id="listenStatus" aria-live="polite"></p>
+            <div class="judged">
+              <h4 class="sub">How to practise</h4>
+              <pianomg-view-mode id="practiceMode" value="listen" label="How to practise" options="listen:Hear it,wait:Wait for me,along:Play along"></pianomg-view-mode>
+              <p id="practiceHint" class="muted"></p>
+              <div class="hearMyPart"><label class="check"><input type="checkbox" id="hearMyPart">Hear my part</label> <span id="hearMyPartNote" class="muted"></span></div>
+            </div>
+            <a class="more" href="#/settings">Microphone and timing checks ›</a>
+          </div>
+        </details>
+        <details class="group">
+          <summary>What you see<span class="val" id="sumLook"></span></summary>
+          <div class="groupBody">
+            <pianomg-view-mode id="viewMode" value="both" label="Show"></pianomg-view-mode>
+            <div class="looks">
+              <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
+              <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>
+              <label class="check"><input type="checkbox" id="noteNames">Note names</label>
+            </div>
+          </div>
+        </details>
+        <details class="group">
+          <summary>Sounds<span class="val" id="sumSounds"></span></summary>
+          <div class="groupBody">
+            <h4 class="sub">Keyboard sound</h4>
+            <pianomg-view-mode id="keySound" value="auto" label="Keyboard sound" options="auto:Automatic,on:On,off:Off"></pianomg-view-mode>
+            <p class="muted">Automatic: tapping the keyboard on screen (or the letter keys) makes a sound with Screen keys, and stays quiet otherwise.</p>
+            <h4 class="sub">Click</h4>
+            <pianomg-click id="click"></pianomg-click>
+          </div>
+        </details>
+        <details class="group">
+          <summary>Band<span class="val" id="sumBand"></span></summary>
+          <div class="groupBody">
+            <pianomg-view-mode id="backing" value="off" label="Backing band" options="off:Off,drums:Drums,bass:Bass and drums,band:Full band"></pianomg-view-mode>
+            <label class="pgroup volume"><span class="plabel">Volume</span><input id="backingVolume" type="range" min="0" max="100" step="5" value="60"></label>
+            <p id="backingNote" class="muted"></p>
+          </div>
+        </details>
+      </dialog>
     </section>
 
     <!-- Settings -->

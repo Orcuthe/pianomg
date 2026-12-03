@@ -4,9 +4,8 @@ import { ScoreView } from '@pianomg/score-view';
 import { PianoRoll, colorsFromCss } from '@pianomg/piano-roll';
 import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
-import type { PracticeControlsElement } from '@pianomg/practice-controls';
 import { audio } from './audio.js';
-import { barProgress, type Backing, type HandChoice, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
+import { barProgress, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
@@ -16,6 +15,25 @@ interface ViewModeElement extends HTMLElement {
 }
 
 const handsFor = (choice: HandChoice): Hand[] => (choice === 'both' ? ['right', 'left'] : [choice]);
+
+/** In Hear it, the hands row picks which hands are heard: the other hand is muted. */
+const mutedFor = (choice: HandChoice): Hand[] => (choice === 'both' ? [] : choice === 'right' ? ['left'] : ['right']);
+const heardFrom = (muted: Hand[]): HandChoice => (muted.includes('left') && !muted.includes('right') ? 'right' : muted.includes('right') && !muted.includes('left') ? 'left' : 'both');
+
+/** An element of package 5 that drives the player. */
+interface PlayerControl extends HTMLElement {
+  player: PracticePlayer | undefined;
+}
+
+const LISTENING_NAMES: Record<Listening, string> = { off: 'Off', keys: 'Screen keys', piano: 'Digital piano', mic: 'Microphone' };
+const PRACTICE_NAMES: Record<PracticeMode, string> = { listen: 'Hear it', wait: 'Wait for me', along: 'Play along' };
+const PRACTICE_HINTS: Record<PracticeMode, string> = {
+  listen: 'PianOMG plays the music. The hands row picks which hands you hear.',
+  wait: 'The music waits on each note until you play it.',
+  along: 'The music keeps going and PianOMG plays the other hand. Press Play to start.',
+};
+const VIEW_NAMES: Record<ViewMode, string> = { sheet: 'Sheet music', both: 'Both', falling: 'Falling notes' };
+const BACKING_NAMES: Record<Backing, string> = { off: 'Off', drums: 'Drums', bass: 'Bass and drums', band: 'Full band' };
 
 /** Which parts of the band play for each backing choice. */
 const BACKING_PARTS: Record<Backing, BackingParts> = {
@@ -53,6 +71,8 @@ export class PracticeScreen {
     listening.onStatus((status) => {
       $('listenStatus').textContent = status.text;
       $('listenStatus').dataset.problem = String(status.problem);
+      // A problem (no microphone, piano unplugged) shows on the practice screen too, not only in Options.
+      this.alert(status.problem ? status.text : '');
       document.body.dataset.listening = status.mode;
       // The microphone could take the band's chords for the learner's notes, so they drop out.
       if (this.settings) this.setBacking(this.settings.backing, false);
@@ -64,11 +84,13 @@ export class PracticeScreen {
         this.applyHands();
         this.updateExpected();
       }
+      this.summarise();
     });
     listening.onLevel((level) => {
       for (const bar of document.querySelectorAll<HTMLElement>('.meter > i')) bar.style.width = `${Math.round(level * 100)}%`;
     });
     this.wire();
+    this.setPrefs(prefs);
   }
 
   get mode(): PracticeMode {
@@ -82,6 +104,9 @@ export class PracticeScreen {
 
   setPrefs(prefs: Prefs): void {
     this.prefs = prefs;
+    this.listening.keySound = prefs.keySound;
+    $<ViewModeElement>('keySound').value = prefs.keySound;
+    this.summarise();
     if (!showsWrongNotes(prefs.wrongNotes, this.mode)) this.clearWrong();
     this.restyle();
   }
@@ -108,9 +133,16 @@ export class PracticeScreen {
     this.setBacking(s.backing, false);
     this.setBackingVolume(s.backingVolume, false);
     this.showChord();
-    $<PracticeControlsElement>('controls').player = this.player;
+    for (const id of ['tempo', 'loop', 'click']) $<PlayerControl>(id).player = this.player;
     // Remember speed, loop, hands and metronome as they change.
-    this.player.on('change', () => this.rememberPlayer());
+    this.player.on('change', () => {
+      this.rememberPlayer();
+      this.showHands();
+      this.showTransport();
+      this.summarise();
+    });
+    this.player.on('statechange', () => this.showTransport());
+    this.showTransport();
 
     const look = this.prefs.look;
     this.roll = new PianoRoll($<HTMLCanvasElement>('roll'), score, {
@@ -122,7 +154,6 @@ export class PracticeScreen {
 
     $('pieceTitle').textContent = piece.title;
     $('composer').textContent = piece.composer ? `by ${piece.composer}` : '';
-    $<ViewModeElement>('youPlay').value = s.youPlay;
     const isMidi = score.source === 'midi';
     $('sheetNote').hidden = !isMidi;
     $('viewMode').toggleAttribute('hidden', isMidi);
@@ -193,6 +224,9 @@ export class PracticeScreen {
     document.body.dataset.practice = next;
     const control = $<ViewModeElement>('practiceMode');
     if (control.value !== next) control.value = next;
+    $('practiceHint').textContent = PRACTICE_HINTS[next];
+    this.showHands();
+    this.summarise();
     const player = this.player;
     const score = this.score;
     if (!player || !score || !this.settings) return;
@@ -270,7 +304,7 @@ export class PracticeScreen {
       const who = this.settings.youPlay === 'both' ? 'both hands' : `your ${this.settings.youPlay} hand`;
       this.say(`Press Play and play ${who} along with the music.`, '');
     } else {
-      this.say(this.listening.judging ? '' : 'Practice partner: the app plays, you play along. Turn listening on for Wait for me and Play along.', '');
+      this.say('', '');
     }
     this.hideReport();
     this.follow();
@@ -437,6 +471,7 @@ export class PracticeScreen {
       this.settings.view = view;
       this.save({ view });
     }
+    this.summarise();
   }
 
   restyle(): void {
@@ -461,6 +496,50 @@ export class PracticeScreen {
       loop: cssColour('--loopBand'),
       wrong: cssColour('--wrong'),
     };
+  }
+
+  /** The hands row: which hands you hear in Hear it, which you play in Wait for me and Play along. */
+  private showHands() {
+    const s = this.settings;
+    if (!s) return;
+    const listen = this.mode === 'listen';
+    $('handsLabel').textContent = listen ? 'Hear' : 'You play';
+    const value = listen ? heardFrom(this.player ? (['right', 'left'] as const).filter((h) => this.player!.isHandMuted(h)) : s.mutedHands) : s.youPlay;
+    const row = $<ViewModeElement>('youPlay');
+    if (row.value !== value) row.value = value;
+  }
+
+  /** The Play button reads Pause while the music plays. */
+  private showTransport() {
+    const play = $<HTMLButtonElement>('playButton');
+    const playing = !!this.player?.isPlaying;
+    const text = playing ? 'Pause' : 'Play';
+    if (play.textContent !== text) play.textContent = text;
+    play.setAttribute('aria-pressed', String(playing));
+    play.disabled = $<HTMLButtonElement>('restart').disabled = !this.player;
+  }
+
+  /** A message on the practice screen itself, such as a listening problem. Empty hides it. */
+  alert(text: string): void {
+    const el = $('listenAlert');
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  /** What each folded group in Options is set to, so it can be read without opening it. */
+  private summarise() {
+    const s = this.settings;
+    const p = this.player;
+    const judging = this.listening.mode !== 'off';
+    $('sumListening').textContent = judging ? `${LISTENING_NAMES[this.listening.mode]} · ${PRACTICE_NAMES[this.mode]}` : LISTENING_NAMES.off;
+    const look = this.prefs.look;
+    const extras = [look.fingering && 'fingers', look.colorByHand && 'colours', look.noteNames && 'names'].filter(Boolean).join(', ');
+    const view = $('views').dataset.mode as ViewMode | undefined;
+    $('sumLook').textContent = [view ? VIEW_NAMES[view] : '', extras].filter(Boolean).join(' · ');
+    const keys = this.prefs.keySound === 'auto' ? 'Key sound automatic' : `Key sound ${this.prefs.keySound}`;
+    const click = p ? [p.metronomeOn && 'metronome', p.countInBars > 0 && 'count-in'].filter(Boolean).join(', ') : '';
+    $('sumSounds').textContent = click ? `${keys} · ${click}` : keys;
+    $('sumBand').textContent = s ? BACKING_NAMES[s.backing] : '';
   }
 
   private rememberPlayer() {
@@ -523,8 +602,10 @@ export class PracticeScreen {
     const control = $<ViewModeElement>('backing');
     if (control.value !== choice) control.value = choice;
     document.body.dataset.backing = choice;
+    $('bandNow').textContent = BACKING_NAMES[choice];
     if (!this.settings) return;
     this.settings.backing = choice;
+    this.summarise();
     if (save) this.save({ backing: choice });
     const parts = { ...BACKING_PARTS[choice] };
     const mic = this.listening.micHearsApp;
@@ -566,12 +647,39 @@ export class PracticeScreen {
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
     $('viewMode').addEventListener('change', (e) => this.setView((e as CustomEvent).detail.value));
     $('practiceMode').addEventListener('change', (e) => this.setPractice((e as CustomEvent).detail.value));
+    // One hands row: in Hear it it picks the hands you hear; in Wait for me and Play along, the hands you play.
     $('youPlay').addEventListener('change', (e) => {
       if (!this.settings) return;
-      this.settings.youPlay = (e as CustomEvent).detail.value;
-      this.save({ youPlay: this.settings.youPlay });
+      const choice = (e as CustomEvent).detail.value as HandChoice;
+      if (this.mode === 'listen') {
+        // The player's change event remembers this as the piece's muted hands.
+        for (const hand of ['right', 'left'] as const) this.player?.setHandMuted(hand, mutedFor(choice).includes(hand));
+        return;
+      }
+      this.settings.youPlay = choice;
+      this.save({ youPlay: choice });
       this.setPractice(this.mode);
     });
+    $('playButton').addEventListener('click', () => {
+      audio.ensure();
+      this.player?.toggle();
+    });
+    $('restart').addEventListener('click', () => this.player?.stop());
+    const options = $<HTMLDialogElement>('options');
+    $('openOptions').addEventListener('click', () => {
+      this.summarise();
+      options.showModal();
+    });
+    $('closeOptions').addEventListener('click', () => options.close());
+    // A tap on the dimmed page around the panel closes it.
+    options.addEventListener('click', (e) => {
+      if (e.target === options) options.close();
+    });
+    $('keySound').addEventListener('change', async (e) => {
+      const keySound = (e as CustomEvent).detail.value as KeySound;
+      this.setPrefs(await this.library.savePrefs({ keySound }));
+    });
+    for (const id of ['colorByHand', 'fingering', 'noteNames']) $(id).addEventListener('change', () => queueMicrotask(() => this.summarise()));
     $('tryLoop').addEventListener('click', () => {
       const r = this.lastReport;
       if (!r?.suggestedLoop || !this.player) return;

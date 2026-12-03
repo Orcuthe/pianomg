@@ -152,6 +152,21 @@ describe('<pianomg-loop>', () => {
   });
 });
 
+describe('<pianomg-loop compact>', () => {
+  it('shows the bar choices only while the loop is on', () => {
+    const el = document.createElement('pianomg-loop') as HTMLElement & { player?: PlayerLike };
+    el.setAttribute('compact', '');
+    document.body.append(el);
+    el.player = player;
+    const range = q(el, '#range');
+    expect(range.style.display).toBe('none');
+    player.setLoopBars(0, 1);
+    expect(range.style.display).toBe('');
+    player.clearLoop();
+    expect(range.style.display).toBe('none');
+  });
+});
+
 describe('<pianomg-click>', () => {
   it('turns on the metronome and count-in', () => {
     const el = mount('pianomg-click');

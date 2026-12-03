@@ -45,12 +45,13 @@ async function start() {
   await listening.set(prefs.listening === 'mic' || prefs.listening === 'piano' ? 'keys' : prefs.listening);
   if (prefs.listening === 'mic' || prefs.listening === 'piano') {
     const wanted = prefs.listening;
-    $('listenStatus').textContent = `Tap anywhere to start listening with the ${wanted === 'mic' ? 'microphone' : 'digital piano'}.`;
+    practice.alert(`Tap anywhere to start listening with the ${wanted === 'mic' ? 'microphone' : 'digital piano'}.`);
     document.addEventListener('pointerdown', () => void chooseListening(wanted), { once: true, capture: true });
   }
 
   async function chooseListening(mode: Listening) {
     audio.ensure();
+    practice.alert('');
     await listening.set(mode);
     prefs = await library.savePrefs({ listening: mode });
     for (const id of ['listening', 'listeningSetting']) ($(id) as HTMLElement & { value: string }).value = mode;
