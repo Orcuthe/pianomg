@@ -1,0 +1,150 @@
+import { NOTE_SETS, type DrillNote, type ItemResult, type Random, type StatsBook, type TargetSettings } from '@pianomg/drill-engine';
+import { BLUEPRINTS, type BlueprintId } from './forge.js';
+import type { Item } from './forge.js';
+
+/**
+ * Defend the Village. Ogres walk in from both ends of the stave, each carrying a boulder that is
+ * a note, along that note's own line or space. Play the note to stop the ogre before it smashes
+ * the wall. Tough ogres need more than one hit: each hit staggers them, and they hoist the
+ * boulder onto a different line, so every hit is a fresh read. A better weapon means fewer hits.
+ */
+
+export type RoadsId = 'landmarks' | 'middle' | 'grand';
+
+export interface Roads {
+  id: RoadsId;
+  name: string;
+  about: string;
+  notes: () => DrillNote[];
+}
+
+export const ROADS: readonly Roads[] = [
+  { id: 'landmarks', name: 'The near fields', about: 'Landmarks and their neighbours', notes: NOTE_SETS.landmarksAndNeighbours },
+  { id: 'middle', name: 'The valley roads', about: 'Both staves around middle C (C3 to G4)', notes: NOTE_SETS.middle },
+  { id: 'grand', name: 'The far hills', about: 'Both staves, with ledger lines (C2 to C6)', notes: NOTE_SETS.grandStaff },
+];
+
+export const roads = (id: RoadsId): Roads => ROADS.find((r) => r.id === id)!;
+
+export type OgreKind = 'grunt' | 'brute' | 'chieftain';
+
+export interface Ogre {
+  kind: OgreKind;
+  name: string;
+  /** How much it takes to stop: weapon power is taken off per hit. */
+  health: number;
+  gold: number;
+}
+
+export const OGRES: Record<OgreKind, Ogre> = {
+  grunt: { kind: 'grunt', name: 'Ogre', health: 4, gold: 2 },
+  brute: { kind: 'brute', name: 'Ogre brute', health: 9, gold: 5 },
+  chieftain: { kind: 'chieftain', name: 'Ogre chieftain', health: 14, gold: 10 },
+};
+
+/** With no weapon forged yet, the village defends with a stout stick. */
+export const STICK_POWER = 2;
+
+/** Hits an ogre needs from a weapon of `power`: at least one, at most three. */
+export function hitsFor(kind: OgreKind, power: number): number {
+  return Math.max(1, Math.min(3, Math.ceil(OGRES[kind].health / Math.max(1, power))));
+}
+
+export interface Wave {
+  number: number;
+  /** Ogres in the wave. */
+  count: number;
+  /** The most on the roads at once. */
+  concurrent: number;
+  /** Each ogre's kind, in order. */
+  kinds: OgreKind[];
+  /** Stretches of wall: this many ogres getting through and the village falls. */
+  walls: number;
+}
+
+/**
+ * Wave `n`, from 1: longer, busier and tougher as it goes. Wave 1 is one ogre at a time; from
+ * wave 4 there can be three on the roads; brutes join from wave 2 and a chieftain ends every
+ * wave from 3.
+ */
+export function wave(n: number): Wave {
+  const number = Math.max(1, Math.floor(n));
+  const count = Math.min(20, 6 + 2 * number);
+  const concurrent = number === 1 ? 1 : number <= 3 ? 2 : 3;
+  const kinds: OgreKind[] = Array.from({ length: count }, (_, i) => {
+    if (number >= 3 && i === count - 1) return 'chieftain';
+    // Every fifth ogre is a brute from wave 2, every third from wave 5.
+    const every = number >= 5 ? 3 : 5;
+    return number >= 2 && i % every === every - 1 ? 'brute' : 'grunt';
+  });
+  return { number, count, concurrent, kinds, walls: 3 };
+}
+
+export interface SiegeChoice {
+  roads: RoadsId;
+  wave: number;
+}
+
+/** The engine settings for a defence, given the player's weapon. */
+export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: StatsBook): TargetSettings {
+  const w = wave(choice.wave);
+  const power = weapon?.power ?? STICK_POWER;
+  return {
+    pool: roads(choice.roads).notes(),
+    count: w.count,
+    concurrent: w.concurrent,
+    lives: w.walls,
+    toughness: (i) => hitsFor(w.kinds[i] ?? 'grunt', power),
+    tag: (i) => w.kinds[i] ?? 'grunt',
+    judge: { fizzle: { wrong: 2, within: 1, cooldown: 1 } },
+    stats,
+  };
+}
+
+export interface SiegeRewards {
+  held: boolean;
+  defeated: number;
+  gold: number;
+  /** Blueprint scraps found, by the blueprint they belong to. */
+  scraps: Partial<Record<BlueprintId, number>>;
+}
+
+/** Blueprints whose scraps raiders carry: the ones not yet in the player's hands at the start. */
+export const SCRAP_BLUEPRINTS: readonly BlueprintId[] = ['plate', 'greatsword'];
+/** Scraps that make a whole blueprint. */
+export const SCRAPS_NEEDED = 5;
+
+/**
+ * What a defence earned: gold for every ogre stopped (half, if the village fell), a bonus for
+ * holding without a breach, and now and then a blueprint scrap (one in four ogres; always one
+ * from a chieftain).
+ */
+export function siegeRewards(kindsDefeated: readonly OgreKind[], breaches: number, held: boolean, random: Random): SiegeRewards {
+  let gold = kindsDefeated.reduce((sum, k) => sum + OGRES[k].gold, 0);
+  if (!held) gold = Math.floor(gold / 2);
+  else if (breaches === 0) gold += 5;
+  const scraps: Partial<Record<BlueprintId, number>> = {};
+  for (const kind of kindsDefeated) {
+    if (kind === 'chieftain' || random() < 0.25) {
+      const b = SCRAP_BLUEPRINTS[Math.floor(random() * SCRAP_BLUEPRINTS.length)]!;
+      scraps[b] = (scraps[b] ?? 0) + 1;
+    }
+  }
+  return { held, defeated: kindsDefeated.length, gold, scraps };
+}
+
+/** How a defence went, from the engine's results: notes read right first time, and how quickly. */
+export function siegeAccuracy(results: readonly ItemResult[]): { asked: number; firstTry: number; reached: number } {
+  return {
+    asked: results.length,
+    firstTry: results.filter((r) => r.outcome === 'clean').length,
+    reached: results.filter((r) => r.outcome === 'timeout').length,
+  };
+}
+
+/** Whether a blueprint has been pieced together from scraps. */
+export function blueprintComplete(scraps: Partial<Record<BlueprintId, number>>, id: BlueprintId): boolean {
+  return (scraps[id] ?? 0) >= SCRAPS_NEEDED;
+}
+
+export const blueprintName = (id: BlueprintId): string => BLUEPRINTS.find((b) => b.id === id)!.name;

@@ -11,8 +11,23 @@ import {
   inventoryNewestFirst,
   metal as metalOf,
   scoreForging,
+  ROADS,
+  SCRAPS_NEEDED,
+  blueprintName,
+  hitsFor,
+  nextWave,
+  recordDefence,
+  roads as roadsOf,
+  siegeRewards,
+  siegeTargets,
+  wave as waveOf,
+  type BlueprintId,
   type ForgeChoice,
+  type OgreKind,
+  type RoadsId,
 } from '@pianomg/keyquest-core';
+import { Battlefield } from './siegeart.js';
+import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture } from './forgeart.js';
 import { Inputs } from './inputs.js';
@@ -23,7 +38,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -37,10 +52,13 @@ const view = new DrillView(stave, strip, inputs, {
   heatFill: $('heatFill'),
 });
 const scene = new ForgeScene($('forgeScene'));
+const field = new Battlefield($('battlefield'));
+const siege = new SiegeRun(field, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
 
 inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
-  view.heard(note);
+  if (siege.active) siege.heard(note);
+  else view.heard(note);
 };
 inputs.onStatus = (text) => ($('inputStatus').textContent = text);
 
@@ -51,6 +69,7 @@ function show(screen: Screen) {
   if (screen === 'practice') refreshPractice(true);
   if (screen === 'forge') renderForge();
   if (screen === 'gear') renderGear();
+  if (screen === 'siege') renderSiege();
   window.scrollTo(0, 0);
 }
 
@@ -99,6 +118,9 @@ function renderHome() {
   const player = store.player;
   if (!player) return show('players');
   $('hello').textContent = `Hello, ${player.name}`;
+  $('purse').textContent = player.gold ? `${player.gold} gold` : '';
+  const held = ROADS.map((r) => player.waves[r.id] ?? 0).reduce((a, b) => Math.max(a, b), 0);
+  $('defendSummary').textContent = held ? `Best so far: wave ${held} held. Ogres are gathering for the next.` : 'Ogres are coming. Read their boulders to stop them.';
   const { weapon, armour } = bestGear(player);
   const count = player.inventory.length;
   $('gearSummary').textContent =
@@ -132,6 +154,7 @@ $('roomCheck').addEventListener('click', async () => {
 });
 $('toForge').addEventListener('click', () => show('forge'));
 $('toGear').addEventListener('click', () => show('gear'));
+$('toDefend').addEventListener('click', () => show('siege'));
 $('toPractice').addEventListener('click', () => show('practice'));
 
 /** The microphone's octave rule, applied to any drill. */
@@ -164,9 +187,33 @@ function settleStave() {
   }
 }
 
-function drillScreen(forge: boolean) {
+/** The battlefield takes whatever height the rest of the screen leaves. */
+function fitBattlefield() {
+  const others = ['header', '#drillScreen .status', '#feedback', '#keys']
+    .map((sel) => document.querySelector<HTMLElement>(sel))
+    .filter((el): el is HTMLElement => !!el && el.offsetParent !== null)
+    .reduce((sum, el) => {
+      const m = getComputedStyle(el);
+      return sum + el.getBoundingClientRect().height + parseFloat(m.marginTop) + parseFloat(m.marginBottom);
+    }, 0);
+  const main = getComputedStyle(document.querySelector('main')!);
+  const room = innerHeight - others - parseFloat(main.paddingTop) - parseFloat(main.paddingBottom) - 12;
+  // No taller than the narrowest field (290 high by 560 wide) needs at this width.
+  $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * 290) / 560))}px`;
+}
+
+function drillScreen(mode: boolean | 'siege') {
+  const forge = mode === true;
+  const battle = mode === 'siege';
   $('forgeScene').hidden = !forge;
+  $('battlefield').hidden = !battle;
+  $('stave').hidden = battle;
+  if (battle) $('heat').hidden = true;
   show('drill');
+  if (battle) {
+    fitBattlefield();
+    return;
+  }
   fitStave();
 }
 
@@ -421,6 +468,108 @@ $('startForge').addEventListener('click', async () => {
 $('forgeAgain').addEventListener('click', () => show('forge'));
 $('forgedGear').addEventListener('click', () => show('gear'));
 
+// ---- Defend the Village ----
+let siegeChoice: { roads: RoadsId; wave: number } = { roads: 'landmarks', wave: 1 };
+
+function renderSiege() {
+  const player = store.player;
+  if (!player) return show('players');
+  const saved = player.choices.siegeRoads;
+  if (typeof saved === 'string' && ROADS.some((r) => r.id === saved)) siegeChoice.roads = saved as RoadsId;
+  siegeChoice.wave = nextWave(player, siegeChoice.roads);
+  drawSiegeChoices();
+}
+function drawSiegeChoices() {
+  const player = store.player!;
+  $('roads').replaceChildren(
+    ...ROADS.map((r) =>
+      choiceButton(`${r.name}`, `${r.about}. Next: wave ${nextWave(player, r.id)}`, r.id === siegeChoice.roads, true, () => {
+        siegeChoice = { roads: r.id, wave: nextWave(player, r.id) };
+        player.choices.siegeRoads = r.id;
+        store.persist();
+        drawSiegeChoices();
+      }),
+    ),
+  );
+  const top = nextWave(player, siegeChoice.roads);
+  siegeChoice.wave = Math.max(1, Math.min(top, siegeChoice.wave));
+  const w = waveOf(siegeChoice.wave);
+  $('waveNumber').textContent = `${siegeChoice.wave}`;
+  $<HTMLButtonElement>('waveDown').disabled = siegeChoice.wave <= 1;
+  $<HTMLButtonElement>('waveUp').disabled = siegeChoice.wave >= top;
+  const kinds = [...new Set(w.kinds)];
+  $('waveAbout').textContent =
+    `${w.count} ogres, ${w.concurrent === 1 ? 'one at a time' : `up to ${w.concurrent} at once`}` +
+    (kinds.includes('chieftain') ? ', and a chieftain' : kinds.includes('brute') ? ', with brutes' : '') +
+    '.';
+  const { weapon } = bestGear(player);
+  const power = weapon?.power ?? 2;
+  const hits = kinds.map((k) => `${k === 'grunt' ? 'ogres' : k === 'brute' ? 'brutes' : 'the chieftain'} ${hitsFor(k, power) === 1 ? 'in one hit' : `in ${hitsFor(k, power)} hits`}`);
+  $('weaponLine').textContent = weapon
+    ? `You fight with your ${weapon.name} (attack ${weapon.power}): ${hits.join(', ')}. Better weapons from the Forge mean fewer hits.`
+    : `With nothing forged yet, you fight with a stout stick: ${hits.join(', ')}. A weapon from the Forge would help.`;
+}
+$('waveDown').addEventListener('click', () => {
+  siegeChoice.wave--;
+  drawSiegeChoices();
+});
+$('waveUp').addEventListener('click', () => {
+  siegeChoice.wave++;
+  drawSiegeChoices();
+});
+
+let lastSiege: { roads: RoadsId; wave: number; held: boolean } | null = null;
+async function startSiege() {
+  const player = store.player;
+  if (!player) return show('players');
+  await inputs.connect();
+  const choice = { ...siegeChoice };
+  const w = waveOf(choice.wave);
+  const settings = withMicRule(siegeTargets(choice, bestGear(player).weapon, store.stats));
+  drillScreen('siege');
+  siege.run({
+    title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${roadsOf(choice.roads).name}`,
+    waveNumber: choice.wave,
+    walls: w.walls,
+    settings,
+    landmarks: true,
+    onFinished: ({ finished, defeatedKinds, session, completed }) => {
+      store.persist();
+      if (!completed) return show('siege');
+      const rewards = siegeRewards(defeatedKinds as OgreKind[], finished.breaches, finished.held, Math.random);
+      recordDefence(player, choice, rewards);
+      store.persist();
+      lastSiege = { ...choice, held: finished.held };
+      $('siegeTitle').textContent = finished.held ? `The village held! Wave ${choice.wave} beaten.` : `The wall fell. Wave ${choice.wave} was too much this time.`;
+      const asked = session.results.length;
+      const firstTry = session.results.filter((r) => r.outcome === 'clean').length;
+      const lines = [
+        `You stopped ${finished.defeated} of ${w.count} ogres${finished.breaches ? `; ${finished.breaches} reached the wall` : ', and none reached the wall'}.`,
+        asked ? `${firstTry} of ${asked} boulders read right first time (${Math.round((firstTry / asked) * 100)}%).` : '',
+        rewards.gold ? `+${rewards.gold} gold. You now have ${player.gold}.` : `No gold this time. You have ${player.gold}.`,
+        ...(Object.entries(rewards.scraps) as [BlueprintId, number][]).map(([id, n]) => {
+          const have = player.scraps[id] ?? 0;
+          return have >= SCRAPS_NEEDED
+            ? `Found ${n === 1 ? 'a' : n} ${blueprintName(id).toLowerCase()} blueprint ${n === 1 ? 'scrap' : 'scraps'}: the whole blueprint is pieced together! It can be forged when that part of the Forge opens.`
+            : `Found ${n === 1 ? 'a' : n} ${blueprintName(id).toLowerCase()} blueprint ${n === 1 ? 'scrap' : 'scraps'} (${have} of ${SCRAPS_NEEDED}).`;
+        }),
+        ...debrief(finished).filter((l) => l.startsWith('Needs work') || l.startsWith('Mix-ups') || l.startsWith('Most mistakes') || l.startsWith('Several') || l.startsWith('Slowed down')),
+        finished.held ? `Wave ${choice.wave + 1} is ready when you are.` : 'Try the wave again, or forge a stronger weapon first.',
+      ].filter(Boolean);
+      $('siegeLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      $('siegeAgain').textContent = finished.held ? 'Next wave' : 'Try again';
+      show('siegedone');
+    },
+  });
+}
+$('startSiege').addEventListener('click', () => void startSiege());
+$('siegeAgain').addEventListener('click', () => {
+  if (!lastSiege) return show('siege');
+  siegeChoice = { roads: lastSiege.roads, wave: lastSiege.held ? lastSiege.wave + 1 : lastSiege.wave };
+  void startSiege();
+});
+$('siegeChange').addEventListener('click', () => show('siege'));
+
 // ---- Gear ----
 function renderGear() {
   const player = store.player;
@@ -428,6 +577,10 @@ function renderGear() {
   const items = inventoryNewestFirst(player);
   const { weapon, armour } = bestGear(player);
   $('gearEmpty').hidden = items.length > 0;
+  const scraps = (Object.entries(player.scraps) as [BlueprintId, number][]).filter(([, n]) => n > 0);
+  $('gearPurse').textContent =
+    `Gold: ${player.gold}.` +
+    (scraps.length ? ` Blueprint scraps: ${scraps.map(([id, n]) => `${blueprintName(id)} ${Math.min(n, SCRAPS_NEEDED)} of ${SCRAPS_NEEDED}`).join(', ')}.` : ' No blueprint scraps yet: ogres sometimes carry them.');
   $('gearList').replaceChildren(
     ...items.map((item) => {
       const card = document.createElement('article');
@@ -446,9 +599,10 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => view.stop());
+$('stop').addEventListener('click', () => (siege.active ? siege.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
+  if (!$('battlefield').hidden) return fitBattlefield();
   fitStave();
   view.draw();
   settleStave();
@@ -457,7 +611,7 @@ addEventListener('resize', () => {
 void document.fonts?.load('30px Bravura').then(() => document.body.dataset.screen === 'drill' && view.draw());
 
 // Read-only, for automated play-through tests: which notes the drill is asking.
-(globalThis as { keyquestTest?: object }).keyquestTest = { asking: () => view.asking };
+(globalThis as { keyquestTest?: object }).keyquestTest = { asking: () => view.asking, ogres: () => siege.liveNotes };
 
 if (store.device.input === 'screen') void inputs.connect();
 else $('inputStatus').textContent = 'Connects when you start.';

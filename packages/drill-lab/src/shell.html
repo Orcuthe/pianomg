@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -52,6 +52,10 @@ button:disabled{opacity:.45;cursor:default}
 .place strong{font-size:24px}
 .place span{color:var(--muted);font-size:16px}
 .place.forge{background:#2a1a12;border-color:#2a1a12;color:#fbe7cf}
+.place.defend{background:#23331a;border-color:#23331a;color:#e8f1d8}
+.place.defend span{color:#c5d6a8}
+.place.defend strong{color:#cfe89a}
+.purse{font-weight:700;color:var(--gold)}
 .place.forge span{color:#e6c49a}
 .place.forge strong{color:#ffb347}
 .panel{background:var(--panel);border-radius:16px;padding:14px 16px;margin-top:18px}
@@ -82,9 +86,23 @@ button:disabled{opacity:.45;cursor:default}
 .spark{animation:fly .55s ease-out forwards}
 @keyframes fly{to{transform:translate(var(--dx),var(--dy));opacity:0}}
 @media (prefers-reduced-motion:reduce){.hammer.swing,.spark{animation:none}}
+#battlefield{margin-top:4px}
+#battlefield svg{display:block;width:100%;height:100%}
+.ogre.hurt{animation:hurt .3s ease-out}
+@keyframes hurt{0%,100%{transform-box:fill-box}30%{opacity:.5}}
+.ogre.down{animation:down .65s ease-in forwards}
+@keyframes down{to{opacity:0;transform-box:fill-box;transform:translateY(16px)}}
+.ogre .coin{animation:coin .65s ease-out forwards}
+@keyframes coin{to{transform:translateY(-28px);opacity:0}}
+svg.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+.miss{animation:missfade .9s forwards}
+@keyframes missfade{70%{opacity:1}to{opacity:0}}
+.walls{letter-spacing:2px;color:#9a8f7d;font-weight:700}
+@media (prefers-reduced-motion:reduce){.ogre.hurt,.ogre.down,.ogre .coin,svg.shake,.miss{animation:none}}
 #keys{display:block;width:100%;height:clamp(90px,16vh,150px);touch-action:none;margin-top:10px;border-radius:8px}
-#debrief,#forgedLines{font-size:21px;line-height:1.5;padding-left:1.2em}
-#debrief li,#forgedLines li{margin:6px 0}
+#debrief,#forgedLines,#siegeLines{font-size:21px;line-height:1.5;padding-left:1.2em}
+#debrief li,#forgedLines li,#siegeLines li{margin:6px 0}
 /* Items */
 .itemcard{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:#1f1714;color:#fbe7cf;border-radius:16px;padding:16px}
 .itemcard svg{width:min(260px,70vw);height:auto;flex:none}
@@ -119,11 +137,12 @@ button:disabled{opacity:.45;cursor:default}
 
   <section id="homeScreen" aria-label="The village">
     <div class="row" style="margin-top:0;justify-content:space-between">
-      <h2 id="hello" style="margin:0"></h2>
+      <h2 id="hello" style="margin:0"></h2><span class="purse" id="purse"></span>
       <button id="switchPlayer" class="small">Switch player</button>
     </div>
     <div class="village">
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
+      <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
       <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
       <button class="place" id="toPractice"><strong>Practice room</strong><span>Plain note drills, any notes you like.</span></button>
     </div>
@@ -180,6 +199,7 @@ button:disabled{opacity:.45;cursor:default}
   <section id="drillScreen" aria-label="Drill">
     <div class="status"><strong id="drillTitle"></strong><span id="progress" class="muted"></span><button id="stop" class="small">Stop</button></div>
     <div id="forgeScene" hidden></div>
+    <div id="battlefield" hidden></div>
     <div id="heat" hidden><div id="heatFill"></div></div>
     <div id="stave"></div>
     <p id="feedback" aria-live="assertive"></p>
@@ -207,8 +227,35 @@ button:disabled{opacity:.45;cursor:default}
     </div>
   </section>
 
+  <section id="siegeScreen" aria-label="Defend the Village">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Defend the Village</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-top:8px">Ogres walk in from both sides, each carrying a boulder along a line or space of the stave. Play the boulder's note to stop the ogre before it smashes the wall.</p>
+    <h3>Which roads</h3>
+    <div id="roads" class="choices"></div>
+    <h3>Wave</h3>
+    <div class="row" style="margin-top:0">
+      <button id="waveDown" class="small" aria-label="Easier wave">−</button>
+      <strong id="waveNumber" style="font-size:22px;min-width:5ch;text-align:center"></strong>
+      <button id="waveUp" class="small" aria-label="Harder wave">+</button>
+      <span id="waveAbout" class="about"></span>
+    </div>
+    <p id="weaponLine" class="note"></p>
+    <div class="row"><button id="startSiege" class="go">Defend!</button></div>
+  </section>
+
+  <section id="siegeDoneScreen" aria-label="How the defence went">
+    <h2 id="siegeTitle"></h2>
+    <ul id="siegeLines"></ul>
+    <div class="row">
+      <button id="siegeAgain" class="go">Next wave</button>
+      <button id="siegeChange">Change roads</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
   <section id="gearScreen" aria-label="Your gear">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Your gear</h2><button class="small back">Back to the village</button></div>
+    <p id="gearPurse" class="note"></p>
     <p id="gearEmpty" class="note">Nothing yet. Every forging at the Forge adds an item here.</p>
     <div id="gearList" class="gear"></div>
   </section>

@@ -70,6 +70,12 @@ Every item gives an `ItemResult`: each note's reaction time, whether it was righ
 
 The `finished` event's `DrillSummary` has the first-try rate, typical and fastest reaction, slow and missed notes, a `reviewQueue` for a follow-up drill, confusions, the spread of wrong-key distances, octave slips, timeouts, fizzles and the longest clean streak.
 
+### Several notes at once
+
+`TargetSession` runs games where several notes are live together and approach a deadline, such as raiders walking towards a wall. Targets appear one by one (up to `concurrent` at once, never two with the same note) and are played in any order; the key stops the live target with that note that is nearest its deadline. A target with `toughness` above one moves to a different note after each hit and is pushed back a little, so every hit is a fresh read. A wrong key counts against the live target nearest in pitch. A target that arrives is a breach; `lives` breaches end the run.
+
+Travel time follows the learner, like the adaptive clock: about 1.5 times their usual reading time, allowing for how many targets are live, between 3 and 12 seconds. Reading time is counted from when the learner was free to read a note, not from when it appeared, so a target that waited while they dealt with another doesn't make them look slow. `simulateTargets` plays a whole run with a pretend learner.
+
 ### Notes, staves and decks
 
 A `DrillNote` is a spelled pitch on a stave, keyed like `treble:G4` or `bass:F#3`. Middle C on the treble stave and on the bass stave are different notes to read, so they are recorded separately.
