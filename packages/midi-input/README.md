@@ -48,7 +48,7 @@ const screen = new ScreenKeyboard(canvas, (x, y) => roll.keyAt(x, y));
 
 ## Android
 
-Web MIDI works in Chrome on Android, but not inside an Android WebView, which is what Capacitor apps use. There, a small native plug-in (android.media.midi) should pass its messages to `press()` and `release()` on a `NoteSource`; everything else stays the same. Safari has no Web MIDI.
+Web MIDI works in Chrome on Android, but not inside an Android WebView, which is what Capacitor apps use. There, a small native plug-in (android.media.midi) can either pass its messages to `press()` and `release()` on a `NoteSource`, or be dressed as a `MIDIAccess` and handed to `MidiInput.fromAccess()`, as the PianOMG practice app does; everything else stays the same. Safari has no Web MIDI.
 
 ## License
 

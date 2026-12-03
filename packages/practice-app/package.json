@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "8.6.2",
     "@pianomg/mic-input": "workspace:^",
     "@pianomg/midi-input": "workspace:^",
     "@pianomg/performance-matcher": "workspace:^",
@@ -25,7 +26,6 @@
   "devDependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/cli": "8.6.2",
-    "@capacitor/core": "8.6.2",
     "@types/node": "^22.10.0",
     "esbuild": "0.25.10",
     "happy-dom": "^21.0.4",

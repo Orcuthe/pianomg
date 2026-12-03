@@ -12,7 +12,7 @@ Part of [PianOMG](../../README.md). MIT licensed. This is an app, not a library,
 - **The listening switch.** It has four settings:
   - **Off.** The app is a plain practice partner: it plays and the learner plays along on their own piano, with nothing judged.
   - **Screen keys.** The letter keys and taps on the drawn keyboard.
-  - **Digital piano.** Web MIDI, by USB or Bluetooth.
+  - **Digital piano.** In a browser, Web MIDI by USB or Bluetooth. In the Android app, a built-in native plug-in, by USB cable.
   - **Microphone.** An acoustic piano, heard through [`@pianomg/mic-input`](../mic-input).
 - **Wait for me and Play along.** These need listening on. The music waits for each note, or keeps time and grades each one. A report at the end suggests bars to loop and a speed.
 - **Progress.** Every run is kept. The piece shows its recent runs and each bar's average score, with an arrow for which way it is going.
@@ -43,7 +43,7 @@ cd android && ./gradlew assembleDebug
 
 Building needs Java 21 and the Android SDK, as installed by Android Studio. CI builds the debug APK on every pull request and attaches it to the run as `pianomg-android-debug`. To try it, download that and install it on a phone with installs from unknown sources allowed.
 
-The app asks for the microphone only when Microphone is chosen. A digital piano works in Chrome on Android, but not yet inside the app, because Android's WebView has no Web MIDI. A small native MIDI plug-in feeding `@pianomg/midi-input` is the next step for that.
+The app asks for the microphone only when Microphone is chosen. Android's WebView has no Web MIDI, so the app carries a small native plug-in (`android/app/src/main/java/app/pianomg/practice/NativeMidiPlugin.java`, over android.media.midi) for pianos plugged in by USB. `src/native-midi.ts` presents it to `@pianomg/midi-input` as a Web MIDI `MIDIAccess`, so everything after that is shared with the browser. Bluetooth pianos inside the app need a pairing step that isn't built yet; they work in Chrome on Android.
 
 ## Code
 
@@ -52,6 +52,7 @@ The app asks for the microphone only when Microphone is chosen. A digital piano 
 | `src/main.ts` | Starts the app, the screens and the routes (`#/`, `#/check/<id>`, `#/piece/<id>`, `#/settings`) |
 | `src/practice.ts` | The practice screen, Wait mode, Play along, the report and history |
 | `src/listening.ts` | The listening switch: keys, digital piano or microphone |
+| `src/native-midi.ts` | Digital pianos inside the Android app, through the native plug-in |
 | `src/library.ts` | Pieces, per-piece settings, runs and preferences |
 | `src/store.ts` | IndexedDB storage, with an in-memory fallback |
 | `src/audio.ts` | The audio context and a synthesised piano |

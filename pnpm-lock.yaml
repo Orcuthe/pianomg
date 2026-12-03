@@ -76,6 +76,9 @@ importers:
 
   packages/practice-app:
     dependencies:
+      '@capacitor/core':
+        specifier: 8.6.2
+        version: 8.6.2
       '@pianomg/mic-input':
         specifier: workspace:^
         version: link:../mic-input
@@ -108,9 +111,6 @@ importers:
         specifier: 8.6.2
         version: 8.6.2(@capacitor/core@8.6.2)
       '@capacitor/cli':
-        specifier: 8.6.2
-        version: 8.6.2
-      '@capacitor/core':
         specifier: 8.6.2
         version: 8.6.2
       '@types/node':
