@@ -100,6 +100,9 @@ pianomg-practice-controls{margin-top:16px}
 .volume input{width:140px;accent-color:var(--lh);min-height:44px}
 .chord b{font-size:20px;font-weight:800;min-width:2.5em;display:inline-block}
 body[data-backing=off] .backingStrip .volume,body[data-backing=off] .backingStrip .chord{display:none}
+.hearMyPart{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;font-size:14px}
+.hearMyPart .check{font-size:15px;font-weight:600}
+body:not([data-practice=along]) .hearMyPart{display:none}
 #backingNote{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
 .report{margin-top:16px;border:2px solid var(--lh);border-radius:16px;padding:16px 18px}
 .reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -188,11 +191,12 @@ body[data-backing=off] .backingStrip .volume,body[data-backing=off] .backingStri
       </div>
 
       <pianomg-practice-controls id="controls"></pianomg-practice-controls>
-      <div class="strip backingStrip" aria-label="Backing band">
+      <div class="strip backingStrip" aria-label="Backing band and your part">
         <div class="pgroup"><span class="plabel">Backing</span><pianomg-view-mode id="backing" value="off" label="Backing band" options="off:Off,drums:Drums,bass:Bass and drums,band:Full band"></pianomg-view-mode></div>
         <label class="pgroup volume"><span class="plabel">Volume</span><input id="backingVolume" type="range" min="0" max="100" step="5" value="60"></label>
         <span class="chord" aria-live="off"><span class="plabel">Chord</span> <b id="chordNow">–</b></span>
         <p id="backingNote"></p>
+        <div class="hearMyPart"><label class="check"><input type="checkbox" id="hearMyPart">Hear my part</label> <span id="hearMyPartNote" class="muted"></span></div>
       </div>
 
       <section id="report" class="report" aria-label="How it went" hidden>

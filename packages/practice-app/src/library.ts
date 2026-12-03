@@ -34,6 +34,8 @@ export interface PieceSettings {
   view: ViewMode;
   metronome: boolean;
   backing: Backing;
+  /** In Play along, also play the learner's own part, quietly, as a guide. */
+  hearMyPart: boolean;
   /** Backing band volume, 0 to 1. */
   backingVolume: number;
   /** When the piece was last opened. */
@@ -49,6 +51,7 @@ export const DEFAULT_SETTINGS: PieceSettings = {
   view: 'both',
   metronome: false,
   backing: 'off',
+  hearMyPart: false,
   backingVolume: 0.6,
 };
 

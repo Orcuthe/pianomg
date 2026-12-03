@@ -57,7 +57,10 @@ export class PracticeScreen {
       if (mode.value !== status.mode) mode.value = status.mode;
       // With listening off there is nothing to judge, so it is plain practice with the music.
       if (status.mode === 'off' && this.mode !== 'listen') this.setPractice('listen');
-      else this.updateExpected();
+      else {
+        this.applyHands();
+        this.updateExpected();
+      }
     });
     listening.onLevel((level) => {
       for (const bar of document.querySelectorAll<HTMLElement>('.meter > i')) bar.style.width = `${Math.round(level * 100)}%`;
@@ -189,9 +192,7 @@ export class PracticeScreen {
     if (!player || !score || !this.settings) return;
     player.pause();
     const learner = handsFor(this.settings.youPlay);
-    // In Play along the app plays the other hand. Otherwise the learner's own choice of muted hands applies.
-    const muted = next === 'along' ? learner : this.settings.mutedHands;
-    for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
+    this.applyHands();
 
     if (next === 'wait') {
       const loop = player.loop;
@@ -426,6 +427,37 @@ export class PracticeScreen {
     this.saveTimer = window.setTimeout(() => void this.library.saveSettings(id, all), 300);
   }
 
+  /**
+   * Which hands the app plays, and how loud. Listen plays everything (the learner's muted hands aside).
+   * Play along leaves out the learner's part, or with "Hear my part" plays it quietly as a guide.
+   * Never with the microphone, which would have to ignore the very notes it is listening for.
+   */
+  private applyHands() {
+    const player = this.player;
+    const s = this.settings;
+    if (!player || !s) return;
+    const along = this.mode === 'along';
+    const learner = handsFor(s.youPlay);
+    const mic = this.listening.mode === 'mic';
+    const guide = along && s.hearMyPart && !mic;
+    const muted = along ? (guide ? [] : learner) : s.mutedHands;
+    for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
+    audio.quietHands = guide ? learner : [];
+    const box = $<HTMLInputElement>('hearMyPart');
+    box.checked = s.hearMyPart;
+    box.disabled = mic;
+    $('hearMyPartNote').textContent = mic
+      ? 'Not with the microphone: it would mistake the app’s notes for yours. Use a digital piano or screen keys to hear your part.'
+      : 'Plays your part softly, as a guide, while you play it.';
+  }
+
+  setHearMyPart(on: boolean): void {
+    if (!this.settings) return;
+    this.settings.hearMyPart = on;
+    this.save({ hearMyPart: on });
+    this.applyHands();
+  }
+
   // ---- backing band ----------------------------------------------------------------
 
   setBacking(choice: Backing, save = true): void {
@@ -470,6 +502,7 @@ export class PracticeScreen {
       requestAnimationFrame(chordLoop);
     };
     requestAnimationFrame(chordLoop);
+    $('hearMyPart').addEventListener('change', (e) => this.setHearMyPart((e.target as HTMLInputElement).checked));
     $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
     $('viewMode').addEventListener('change', (e) => this.setView((e as CustomEvent).detail.value));
