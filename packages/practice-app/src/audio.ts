@@ -14,11 +14,14 @@ export class SynthPiano {
   private readonly out: GainNode;
   private readonly voices = new Set<{ oscs: OscillatorNode[]; env: GainNode }>();
 
-  constructor(private readonly ctx: AudioContext) {
+  constructor(
+    private readonly ctx: AudioContext,
+    destination: AudioNode = ctx.destination,
+  ) {
     this.out = ctx.createGain();
     this.out.gain.value = 0.32;
     const comp = ctx.createDynamicsCompressor();
-    this.out.connect(comp).connect(ctx.destination);
+    this.out.connect(comp).connect(destination);
   }
 
   playNote(note: SynthNote): void {
@@ -80,6 +83,8 @@ export class SynthPiano {
  */
 export class Audio {
   ctx: AudioContext | null = null;
+  /** Everything the app plays passes through here on its way to the speakers, so the microphone can tell it from the piano. */
+  master: GainNode | null = null;
   piano: SynthPiano | null = null;
   metronome: MetronomeClick | null = null;
   backing: BackingSynth | null = null;
@@ -120,9 +125,11 @@ export class Audio {
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new Ctor({ latencyHint: 'interactive' });
-      this.piano = new SynthPiano(this.ctx);
-      this.metronome = new MetronomeClick(this.ctx, { volume: 0.35 });
-      this.backing = new BackingSynth(this.ctx, { volume: this.backingLevel });
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      this.piano = new SynthPiano(this.ctx, this.master);
+      this.metronome = new MetronomeClick(this.ctx, { volume: 0.35, destination: this.master });
+      this.backing = new BackingSynth(this.ctx, { volume: this.backingLevel, destination: this.master });
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;

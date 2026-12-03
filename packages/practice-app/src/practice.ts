@@ -438,7 +438,8 @@ export class PracticeScreen {
     if (!player || !s) return;
     const along = this.mode === 'along';
     const learner = handsFor(s.youPlay);
-    const mic = this.listening.mode === 'mic';
+    // Unless the microphone check found the microphone can't hear the app (headphones).
+    const mic = this.listening.micHearsApp;
     const guide = along && s.hearMyPart && !mic;
     const muted = along ? (guide ? [] : learner) : s.mutedHands;
     for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
@@ -447,7 +448,7 @@ export class PracticeScreen {
     box.checked = s.hearMyPart;
     box.disabled = mic;
     $('hearMyPartNote').textContent = mic
-      ? 'Not with the microphone: it would mistake the app’s notes for yours. Use a digital piano or screen keys to hear your part.'
+      ? 'Not with the microphone: it would mistake the app’s notes for yours. Use headphones (and run the microphone check), a digital piano or screen keys to hear your part.'
       : 'Plays your part softly, as a guide, while you play it.';
   }
 
@@ -468,7 +469,7 @@ export class PracticeScreen {
     this.settings.backing = choice;
     if (save) this.save({ backing: choice });
     const parts = { ...BACKING_PARTS[choice] };
-    const mic = this.listening.mode === 'mic';
+    const mic = this.listening.micHearsApp;
     if (mic) parts.chords = false;
     this.backing?.setParts(parts);
     $('backingNote').textContent =

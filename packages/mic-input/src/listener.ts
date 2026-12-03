@@ -1,5 +1,6 @@
 import { magnitudeSpectrum } from './fft.js';
 import { detectNotes } from './notes.js';
+import { gainsPerBin, type EchoProfile } from './echo.js';
 
 /** A note heard by the microphone. The same shape as `@pianomg/midi-input` note-ons, so matchers take either. */
 export interface MicNote {
@@ -26,12 +27,16 @@ export interface ListenerOptions {
   sensitivity?: number;
   /** How sudden a new sound must be to count as a key being struck. Default 1. Raise it in a noisy room. */
   onsetThreshold?: number;
+  /** How the app's own sound reaches the microphone, from `measureEcho`, so it can be taken out. Pass the app's sound to `push()` too. */
+  echo?: EchoProfile | null;
 }
 
 const HOP = 256;
 const ONSET_SIZE = 1024;
 /** Onsets closer than this, in seconds, are one onset. */
 const MIN_GAP = 0.05;
+/** The longest speaker delay the listener can allow for, in seconds. */
+const MAX_ECHO_DELAY = 0.7;
 
 /**
  * Turns a stream of audio samples into notes. It waits for something to be struck (a sudden rise
@@ -51,20 +56,58 @@ export class PitchListener {
   /** Clock time of sample 0. */
   private origin: number | undefined;
   private lastOnsetSpectrum: Float32Array | undefined;
+  private lastEcho: Float32Array | undefined;
   private nextHop = ONSET_SIZE;
   private flux: number[] = [];
   private rising = false;
   private lastOnset = -Infinity;
-  private pending: Array<{ at: number; readyAt: number; before: Float32Array; strength: number }> = [];
+  private pending: Array<{ at: number; readyAt: number; before: Float32Array; echoBefore: Float32Array | null; strength: number }> = [];
   private expected: number[] = [];
   private suppressed = new Map<number, number>();
   private _level = 0;
+  /** What the app played, sample for sample with the microphone, when it is passed to `push()`. */
+  private reference: Float32Array | null = null;
+  private echo: { delay: number; strength: number; short: Float32Array; long: Float32Array } | null = null;
 
   constructor(options: ListenerOptions) {
-    this.options = options;
+    this.options = { ...options };
     this.sampleRate = options.sampleRate;
     this.size = options.windowSize ?? 4096;
     this.buffer = new Float32Array(this.size * 4);
+    this.setEcho(options.echo ?? null);
+  }
+
+  /** How sudden a new sound must be to count as a key being struck. 1 is normal; raise it in a noisy room. */
+  get onsetThreshold(): number {
+    return this.options.onsetThreshold ?? 1;
+  }
+
+  set onsetThreshold(value: number) {
+    this.options.onsetThreshold = value;
+  }
+
+  /**
+   * Take the app's own sound out of what is heard, using a profile from `measureEcho`. Then pass what
+   * the app plays to `push()` as `reference`. `null` stops.
+   */
+  setEcho(profile: EchoProfile | null): void {
+    this.lastEcho = undefined;
+    if (!profile) {
+      this.echo = null;
+      return;
+    }
+    const delay = Math.max(0, Math.min(MAX_ECHO_DELAY, profile.delay));
+    this.echo = {
+      delay: Math.round(delay * this.sampleRate),
+      strength: profile.strength ?? 2,
+      short: gainsPerBin(profile, this.sampleRate, ONSET_SIZE),
+      long: gainsPerBin(profile, this.sampleRate, this.size),
+    };
+  }
+
+  /** Whether the app's own sound is being taken out. */
+  get removingEcho(): boolean {
+    return this.echo !== null;
   }
 
   /** The loudness of the last moment, 0 to 1, for a level meter. */
@@ -85,8 +128,16 @@ export class PitchListener {
   /**
    * Add samples. `time` is the clock time of the first one, in seconds. Returns the notes found,
    * each timed to when it was struck. Calls may be any length.
+   *
+   * `reference` is what the app played out loud over the same moments, sample for sample, so that
+   * with `setEcho()` its sound can be taken out.
    */
-  push(samples: Float32Array, time?: number): MicNote[] {
+  push(samples: Float32Array, time?: number, reference?: Float32Array): MicNote[] {
+    if (reference && !this.reference) {
+      let n = 1;
+      while (n < this.size * 4 + MAX_ECHO_DELAY * this.sampleRate) n *= 2;
+      this.reference = new Float32Array(n);
+    }
     if (this.origin === undefined) this.origin = (time ?? 0) - this.total / this.sampleRate;
     else if (time !== undefined) {
       // Follow the clock if it drifts from the sample count (or samples were dropped).
@@ -98,6 +149,10 @@ export class PitchListener {
     while (offset < samples.length) {
       const take = Math.min(samples.length - offset, this.nextHop - this.total);
       for (let i = 0; i < take; i++) this.buffer[(this.total + i) % this.buffer.length] = samples[offset + i]!;
+      if (this.reference) {
+        const ref = this.reference;
+        for (let i = 0; i < take; i++) ref[(this.total + i) % ref.length] = reference ? reference[offset + i] ?? 0 : 0;
+      }
       this.total += take;
       offset += take;
       while (this.total >= this.nextHop) {
@@ -114,34 +169,68 @@ export class PitchListener {
   }
 
   /** The `length` samples ending at absolute index `end`. */
-  private slice(end: number, length: number): Float32Array {
+  private slice(end: number, length: number, from: Float32Array = this.buffer): Float32Array {
     const out = new Float32Array(length);
     const start = end - length;
     for (let i = 0; i < length; i++) {
       const at = start + i;
-      out[i] = at < 0 ? 0 : this.buffer[at % this.buffer.length]!;
+      out[i] = at < 0 ? 0 : from[at % from.length]!;
     }
+    return out;
+  }
+
+  /**
+   * The app's own sound as the microphone should hear it over the `length` samples ending at `end`:
+   * what the app played, delayed and at the measured loudness, smeared over neighbouring bins as a
+   * room does. Null when the app's sound isn't being taken out.
+   */
+  private echoSpectrum(end: number, length: number): Float32Array | null {
+    const echo = this.echo;
+    if (!echo || !this.reference) return null;
+    const gains = length === ONSET_SIZE ? echo.short : echo.long;
+    const at = end - echo.delay;
+    const app = magnitudeSpectrum(this.slice(at, length, this.reference));
+    if (length !== ONSET_SIZE) {
+      // A long window: allow for the sound from just before it still ringing in the room.
+      const earlier = magnitudeSpectrum(this.slice(at - length / 2, length, this.reference));
+      for (let k = 0; k < app.length; k++) app[k] = Math.max(app[k]!, 0.5 * earlier[k]!);
+    }
+    const out = new Float32Array(app.length);
+    for (let k = 0; k < app.length; k++) out[k] = gains[k]! * Math.max(app[k]!, app[k - 1] ?? 0, app[k + 1] ?? 0);
     return out;
   }
 
   /** Every hop: watch for a sudden rise in sound (spectral flux on log magnitudes). */
   private hop(end: number) {
-    const frame = this.slice(end, ONSET_SIZE);
     let sq = 0;
-    for (let i = ONSET_SIZE - HOP; i < ONSET_SIZE; i++) sq += frame[i]! * frame[i]!;
+    for (let i = end - HOP; i < end; i++) {
+      const v = this.buffer[(i + this.buffer.length) % this.buffer.length]!;
+      sq += v * v;
+    }
     this._level = Math.min(1, Math.sqrt(sq / HOP) * 4);
-    const spectrum = magnitudeSpectrum(frame);
+    const spectrum = magnitudeSpectrum(this.slice(end, ONSET_SIZE));
+    // The app's own sound, to tell its rises from the piano's.
+    const echo = this.echoSpectrum(end, ONSET_SIZE);
+    const strength = this.echo?.strength ?? 1;
     const binHz = this.sampleRate / ONSET_SIZE;
     const lo = Math.max(1, Math.floor(40 / binHz));
     const hi = Math.min(spectrum.length - 1, Math.ceil(6000 / binHz));
     let flux = 0;
     const prev = this.lastOnsetSpectrum;
+    const prevEcho = this.lastEcho;
     for (let k = lo; k <= hi; k++) {
       const now = Math.log1p(1000 * spectrum[k]!);
       const then = prev ? Math.log1p(1000 * prev[k]!) : now;
-      if (now > then) flux += now - then;
+      let rise = now - then;
+      if (echo && prevEcho && rise > 0) {
+        // How much the app's sound rose here, counted as far as it is what the microphone hears.
+        const appRise = Math.log1p(1000 * echo[k]!) - Math.log1p(1000 * prevEcho[k]!);
+        if (appRise > 0) rise -= strength * appRise * Math.min(1, echo[k]! / (spectrum[k]! + 1e-9));
+      }
+      if (rise > 0) flux += rise;
     }
     flux /= hi - lo + 1;
+    this.lastEcho = echo ?? undefined;
     this.lastOnsetSpectrum = spectrum;
 
     // A peak above the recent typical level, and above an absolute floor so silence stays silent.
@@ -162,7 +251,7 @@ export class PitchListener {
         this.lastOnset = time;
         // What was ringing just before, to subtract, and when enough after the strike has arrived.
         const start = Math.max(0, at - HOP);
-        this.pending.push({ at, readyAt: start + this.size, before: magnitudeSpectrum(this.slice(start, this.size)), strength: before });
+        this.pending.push({ at, readyAt: start + this.size, before: magnitudeSpectrum(this.slice(start, this.size)), echoBefore: this.echoSpectrum(start, this.size), strength: before });
       }
     } else if (flux <= threshold) {
       this.rising = false;
@@ -175,8 +264,14 @@ export class PitchListener {
       const p = this.pending.shift()!;
       const after = magnitudeSpectrum(this.slice(p.readyAt, this.size));
       // Only what the strike added: notes still ringing from before are mostly gone from the difference.
+      // And less whatever the app's own sound added over the same moments.
+      const echoAfter = this.echoSpectrum(p.readyAt, this.size);
+      const strength = this.echo?.strength ?? 1;
       const added = new Float32Array(after.length);
-      for (let k = 0; k < after.length; k++) added[k] = Math.max(0, after[k]! - p.before[k]! * 1.1);
+      for (let k = 0; k < after.length; k++) {
+        const app = echoAfter && p.echoBefore ? strength * Math.max(0, echoAfter[k]! - p.echoBefore[k]!) : 0;
+        added[k] = Math.max(0, after[k]! - p.before[k]! * 1.1 - app);
+      }
       const time = this.timeOf(p.at);
       for (const [m, until] of this.suppressed) if (until < time) this.suppressed.delete(m);
       const notes = detectNotes(added, {

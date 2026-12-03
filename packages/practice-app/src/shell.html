@@ -128,6 +128,8 @@ body:not([data-practice=along]) .hearMyPart{display:none}
 .card p{margin:6px 0 0}
 .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px}
 #heard{font-weight:700;font-size:20px;min-height:1.5em;letter-spacing:.02em}
+#micCheckResult{margin:8px 0;padding-left:20px;display:grid;gap:6px}
+#micCheckStep:empty{display:none}
 .foot{color:var(--muted);font-size:14px;margin-top:24px}
 @media(max-width:560px){.runs .muted{margin-left:0}}
 </style>
@@ -222,6 +224,14 @@ body:not([data-practice=along]) .hearMyPart{display:none}
           <div class="row"><pianomg-view-mode id="listeningSetting" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
           <p>Heard: <span id="heard" aria-live="polite"></span></p>
           <p class="muted">With the microphone, put the phone or tablet on the music stand. Headphones stop the app’s own sound being heard. A digital piano connects by USB or Bluetooth in Chrome or Edge.</p>
+        </div>
+        <div class="card" id="micCheck">
+          <h3>Microphone check</h3>
+          <p class="muted">About 20 seconds that fit the microphone to your room, your phone and its speaker. Put the phone where you practise, with the volume where you like it. The app listens to the quiet, plays a few of its own sounds (so it can tell them from your piano, drums and all), then asks you to play middle C on eight clicks.</p>
+          <div class="row"><button id="micCheckStart" type="button">Start</button><span class="meter" aria-hidden="true"><i></i></span><button id="micCheckReset" type="button" hidden>Forget the check</button></div>
+          <p id="micCheckStep" aria-live="polite"></p>
+          <ul id="micCheckResult" aria-live="polite"></ul>
+          <p class="muted" id="micCheckLast"></p>
         </div>
         <div class="card">
           <h3>Timing check</h3>

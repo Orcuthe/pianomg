@@ -1,5 +1,6 @@
 import { loadScore, type Hand, type Score } from '@pianomg/score-model';
 import type { Report } from '@pianomg/performance-matcher';
+import type { MicCalibration } from '@pianomg/mic-input';
 import type { Store } from './store.js';
 
 /** A piece in the learner's library. The file itself is kept, so nothing is lost if the app changes how it reads files. */
@@ -76,6 +77,19 @@ export interface Prefs {
   /** Seconds to take off note times, measured with the timing check, per input. */
   latency: { piano: number; mic: number };
   look: { colorByHand: boolean; fingering: boolean; noteNames: boolean };
+  /** What the microphone check found, or null before it has been run. */
+  micCheck: MicCheck | null;
+}
+
+/** The microphone check's findings, used whenever the microphone listens. */
+export interface MicCheck extends MicCalibration {
+  /** When it was run (ms since 1970). */
+  at: number;
+  /** Which microphone it was run with, so the app can say when it has changed. */
+  micLabel: string;
+  /** Middle Cs heard, of those asked for, in the last step. */
+  heard: number;
+  asked: number;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -83,6 +97,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'system',
   latency: { piano: 0, mic: 0 },
   look: { colorByHand: true, fingering: true, noteNames: false },
+  micCheck: null,
 };
 
 /** A piece with what the library knows about practising it. */
