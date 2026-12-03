@@ -1,8 +1,8 @@
 # @pianomg/accompaniment
 
-Backing tracks for piano practice. It finds a simple chord for each bar of a score, turns the chords into a gentle bass, chords and drums groove that suits the time signature, and plays it in time with [`@pianomg/practice-player`](../practice-player). Slow the piece down, loop two bars or jump around, and the band follows.
+Backing tracks for piano practice. It finds a simple chord for each bar of a score, turns the chords into a gentle bass, chords and drums groove that suits the time signature, and plays it in time with [`@pianomg/practice-player`](https://github.com/Orcuthe/pianomg/tree/main/packages/practice-player). Slow the piece down, loop two bars or jump around, and the band follows.
 
-Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). The sound is synthesised, so there is nothing to download. MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Works in browsers and Android WebViews (Capacitor). The sound is synthesised, so there is nothing to download. MIT licensed.
 
 ## Install
 

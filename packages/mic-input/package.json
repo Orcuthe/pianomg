@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Listens to an acoustic piano through the microphone and turns what it hears into note events with a confidence score. Handles chords, repeated notes and notes still ringing. No dependencies.",
   "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/mic-input#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/mic-input"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -37,5 +47,8 @@
     "@types/node": "^22.10.0",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

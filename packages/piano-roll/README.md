@@ -2,7 +2,7 @@
 
 Falling notes onto a piano keyboard, drawn on a canvas from a MusicXML or MIDI score. Notes are coloured by hand, carry their finger numbers, and light up their keys as they sound. It can also draw just the keyboard strip, to sit under sheet music.
 
-Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). MIT licensed, no dependencies besides [`@pianomg/score-model`](../score-model).
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Works in browsers and Android WebViews (Capacitor). MIT licensed, no dependencies besides [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model).
 
 ## Install
 

@@ -4,7 +4,7 @@ Checks an imported piece before practice. It finds bars a scan probably got wron
 
 Scanned sheet music (optical music recognition) often has small mistakes, such as a missed dot, a misread clef or a stray beam. Practising a wrong note for a week is worse than not practising it, so this screen shows them before the first play.
 
-Part of [PianOMG](../../README.md). Depends on [`@pianomg/score-model`](../score-model). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Depends on [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model). MIT licensed.
 
 ## Install
 
@@ -54,7 +54,7 @@ Severities: **problem** means practice will be wrong there until it is fixed. **
 
 ## The element
 
-`<pianomg-score-doctor>` shows a summary card (the verdict, piece facts, a strip of bars coloured by what was found, and a Start practising button), a card per bar with **Listen** and **Show** buttons, and a "How to get a good scan" guide with tips and links to scanning apps. It follows the `--pianomg-*` colours of [`@pianomg/practice-controls`](../practice-controls), and works in light and dark mode.
+`<pianomg-score-doctor>` shows a summary card (the verdict, piece facts, a strip of bars coloured by what was found, and a Start practising button), a card per bar with **Listen** and **Show** buttons, and a "How to get a good scan" guide with tips and links to scanning apps. It follows the `--pianomg-*` colours of [`@pianomg/practice-controls`](https://github.com/Orcuthe/pianomg/tree/main/packages/practice-controls), and works in light and dark mode.
 
 | Member | What it does |
 | --- | --- |

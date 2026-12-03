@@ -2,9 +2,9 @@
 
 Big, child-friendly controls for piano practice, as standard Web Components: play and pause, practice speed, which hands to hear, A–B loop, metronome and count-in, and a switch between ways of showing the music. They work in any page or framework, with no dependencies.
 
-Give them a [`@pianomg/practice-player`](../practice-player) `PracticePlayer` and they drive it and stay in step with it, even when something else changes the player.
+Give them a [`@pianomg/practice-player`](https://github.com/Orcuthe/pianomg/tree/main/packages/practice-player) `PracticePlayer` and they drive it and stay in step with it, even when something else changes the player.
 
-Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Works in browsers and Android WebViews (Capacitor). MIT licensed.
 
 ## Install
 

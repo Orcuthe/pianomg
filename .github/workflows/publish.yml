@@ -1,0 +1,51 @@
+name: Publish to npm
+
+# Started by hand: GitHub > Actions > "Publish to npm" > Run workflow.
+# Leave "Practice run" ticked to check everything without publishing.
+# Untick it to stage every package whose version is not on npm yet; each then waits
+# on npmjs.com until a maintainer approves it with two-factor authentication.
+# See RELEASING.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      practice_run:
+        description: 'Practice run (check everything, publish nothing)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write # lets npm record where each package was built (provenance)
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: 'https://registry.npmjs.org'
+      # npm stage publish needs npm 11.15 or later.
+      - run: npm install -g npm@11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Practice run
+        if: inputs.practice_run
+        run: node scripts/publish.mjs
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Stage new versions on npm
+        if: ${{ !inputs.practice_run }}
+        run: node scripts/publish.mjs --publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

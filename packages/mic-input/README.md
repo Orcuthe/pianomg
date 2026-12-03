@@ -2,9 +2,9 @@
 
 Hears an acoustic piano through the microphone and reports each note played, with a confidence score. It copes with chords, repeated notes, both hands together and notes still ringing from before, and it can be told which notes to expect so the right ones are heard more readily.
 
-Notes come out in the same shape as [`@pianomg/midi-input`](../midi-input) note-ons (`midi`, `time`, `velocity`, `confidence`, `source: "mic"`), so [`@pianomg/performance-matcher`](../performance-matcher) and anything else that takes those works with a microphone unchanged.
+Notes come out in the same shape as [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input) note-ons (`midi`, `time`, `velocity`, `confidence`, `source: "mic"`), so [`@pianomg/performance-matcher`](https://github.com/Orcuthe/pianomg/tree/main/packages/performance-matcher) and anything else that takes those works with a microphone unchanged.
 
-Part of [PianOMG](../../README.md). No dependencies. MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). No dependencies. MIT licensed.
 
 ## Install
 

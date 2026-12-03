@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Digital pianos (USB MIDI) inside Capacitor Android apps, whose WebView has no Web MIDI: a small native plug-in over android.media.midi, presented as a Web MIDI MIDIAccess so @pianomg/midi-input works unchanged.",
   "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/native-midi#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/native-midi"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -35,5 +45,8 @@
     "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

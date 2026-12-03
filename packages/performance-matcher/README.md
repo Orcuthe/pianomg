@@ -6,9 +6,9 @@ Checks what a learner plays against the score:
 - **Play along (Flow mode).** Notes are graded perfect, good, early, late, missed or wrong, inside timing windows that are forgiving for beginners.
 - **A bar-by-bar report.** It gives an overall score, the weakest bars, and a suggested loop and speed in plain words: "Good work. 77% overall. Next, try looping bars 2 and 3 at 60% speed."
 
-It doesn't care where notes come from. Anything that gives a `HeardNote` (`midi`, `time`, and optionally `confidence` and `source`) works, whether a digital piano or the computer keyboard via [`@pianomg/midi-input`](../midi-input), taps on the screen, or a microphone. Unsure notes are ignored (`minConfidence`). A microphone gets extra timing allowance (`slack`), since listening takes time.
+It doesn't care where notes come from. Anything that gives a `HeardNote` (`midi`, `time`, and optionally `confidence` and `source`) works, whether a digital piano or the computer keyboard via [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input), taps on the screen, or a microphone. Unsure notes are ignored (`minConfidence`). A microphone gets extra timing allowance (`slack`), since listening takes time.
 
-Part of [PianOMG](../../README.md). Depends only on [`@pianomg/score-model`](../score-model). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Depends only on [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model). MIT licensed.
 
 ## Install
 

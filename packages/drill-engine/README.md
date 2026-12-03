@@ -4,7 +4,13 @@ A note-reading drill engine. It picks what to ask from a set of notes, judges wh
 
 It has no drawing, sound or game of its own. A flashcard screen, a falling-notes game or an RPG's forge can all run on it: they show its prompts, pass it keys, and turn its results into feedback and rewards.
 
-Part of [PianOMG](../../README.md). Depends only on [`@pianomg/score-model`](../score-model). Notes from [`@pianomg/midi-input`](../midi-input) and [`@pianomg/mic-input`](../mic-input) work as they are. MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Depends only on [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model). Notes from [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input) and [`@pianomg/mic-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/mic-input) work as they are. MIT licensed.
+
+## Install
+
+```sh
+npm install @pianomg/drill-engine
+```
 
 ## Use
 

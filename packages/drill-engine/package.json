@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "A configurable note-reading drill engine: picks notes or patterns from a note set, judges what the learner plays (octave rules, retries, time limits, anti-mashing), records speed, accuracy and confusions per note, and favours weak notes next time. Works the same with MIDI, keys or a microphone.",
   "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/drill-engine#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/drill-engine"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -28,5 +38,8 @@
     "@types/node": "^22.10.0",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

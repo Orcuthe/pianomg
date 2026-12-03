@@ -2,9 +2,9 @@
 
 Practice playback for piano scores. Slow a piece down as far as you like with no distortion, mute a hand, loop the tricky bars, and turn on a metronome and count-in, all on a sampled grand piano.
 
-It plays from the notes (via [`@pianomg/score-model`](../score-model)), not from a recording. Slowing down just triggers the same clean piano samples further apart, so 116 bpm at 60% sounds as crisp as full speed.
+It plays from the notes (via [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model)), not from a recording. Slowing down just triggers the same clean piano samples further apart, so 116 bpm at 60% sounds as crisp as full speed.
 
-Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Works in browsers and Android WebViews (Capacitor). MIT licensed.
 
 ## Install
 
@@ -47,7 +47,7 @@ player.position; // current beat; read it every animation frame to move a cursor
 | `setLoop(startBeat, endBeat)`, `setLoopBars(from, to)`, `clearLoop()` | A–B loop |
 | `setMetronome(on)`, `setCountIn(bars)` | Click on every beat (accent on beat 1) and count-in bars |
 | `position`, `measureIndex`, `state`, `speed`, `tempo`, `loop`, `settings` | Read the current state |
-| `addTrack(track)` | Add something that plays in time with the music, such as a backing track from [`@pianomg/accompaniment`](../accompaniment). Returns a remove function |
+| `addTrack(track)` | Add something that plays in time with the music, such as a backing track from [`@pianomg/accompaniment`](https://github.com/Orcuthe/pianomg/tree/main/packages/accompaniment). Returns a remove function |
 | `on('statechange' \| 'loop' \| 'note' \| 'change', listener)` | Events. Returns an unsubscribe function |
 | `dispose()` | Stop and release the timer |
 

@@ -25,6 +25,18 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 15 | [`@pianomg/keyquest-core`](packages/keyquest-core) | KeyQuest's game rules: the Forge's metals, blueprints, item grades and power, and players' saved progress | v0.1 |
 | 16 | [`@pianomg/fingering`](packages/fingering) | Suggests finger numbers where a score has none, keeping any that are written, for beginner pieces | v0.1 |
 
+Packages 9, 13 and 15 are the apps themselves (PianOMG and KeyQuest) and are not published to npm. Every other package is.
+
+## Install
+
+Each package installs on its own from npm, for example:
+
+```sh
+npm install @pianomg/score-model @pianomg/score-view
+```
+
+Each package's README shows how to use it. They are ES modules with TypeScript types, for browsers, Capacitor apps and Node 22+.
+
 ## Try it
 
 Build, then open [`packages/practice-app/dist/index.html`](packages/practice-app) in a browser: it is the whole app in one offline page. CI also builds an Android debug APK for every pull request. [`examples/demo`](examples/demo) is the simpler page used to try phases 1 to 3.
@@ -45,6 +57,16 @@ pnpm test        # unit tests for every package
 ## Scores and copyright
 
 Only public-domain or CC0 scores go in this repository. Never commit exam pieces or other copyrighted music, even as test files. Users import their own legally owned scores on their own devices.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `pnpm build`, `pnpm typecheck` and `pnpm test` before opening a pull request, and keep to the scores rule above. [RELEASING.md](RELEASING.md) explains how packages are published.
+
+## Credits
+
+- Piano sound: [Salamander Grand Piano](https://archive.org/details/SalamanderGrandPianoV3) by Alexander Holm, CC BY 3.0, as hosted by the [Tone.js](https://github.com/Tonejs/Tone.js) project.
+- Sheet music drawing: [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) (BSD-3-Clause) and [VexFlow](https://github.com/vexflow/vexflow) (MIT).
+- Icon fonts: [Playfair Display](https://github.com/clauseggers/Playfair-Display) and [Bungee](https://github.com/djrrb/Bungee), SIL Open Font License, kept with their licences in [`design/icons/fonts`](design/icons/fonts).
 
 ## License
 
