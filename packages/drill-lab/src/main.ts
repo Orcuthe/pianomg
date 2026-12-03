@@ -14,6 +14,7 @@ import {
 import { MicInput } from '@pianomg/mic-input';
 import { ComputerKeyboard, MidiInput, ScreenKeyboard, type NoteEvent } from '@pianomg/midi-input';
 import { KeyStrip } from './keys.js';
+import { KeySound } from './sound.js';
 import { GrandStave } from './stave.js';
 import { SET_NAMES, STYLE_TEXT, debrief, keyName, readinessText } from './text.js';
 
@@ -128,8 +129,17 @@ function heard(note: NoteEvent | { type: 'on'; midi: number; time: number; sourc
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   drill?.heard(note);
 }
-screenKeys.on('note', heard);
-computerKeys.on('note', heard);
+// Tapped and typed keys make a piano sound, except while the microphone listens (it would hear it).
+const sound = new KeySound();
+function sounded(note: NoteEvent) {
+  if (!mic) {
+    if (note.type === 'on') sound.press(note.midi, note.velocity);
+    else sound.release(note.midi);
+  }
+  heard(note);
+}
+screenKeys.on('note', sounded);
+computerKeys.on('note', sounded);
 
 async function connectInput(): Promise<void> {
   const choice = inputSelect.value as InputChoice;
@@ -200,6 +210,7 @@ function say(text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
 function startDrill(pool: DrillNote[], style: DrillStyleName) {
   clearTimeout(pending);
   lastPool = pool;
+  strip.fit(pool.map((n) => n.pitch.midi));
   const total = DRILL_STYLES[style].end.items;
   drill = new DrillSession({ ...DRILL_STYLES[style], pool, stats });
   const d = drill;
