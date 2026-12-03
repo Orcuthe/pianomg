@@ -2,7 +2,7 @@
 
 Free, open-source building blocks for piano practice apps, and an Android app built from them for beginner pianists.
 
-PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clean slow-down playback without distortion, and Wait-mode feedback from a digital piano or an acoustic piano heard through the microphone. Each part is a separate npm package, so other projects can use just the pieces they need.
+PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clean slow-down playback without distortion, a backing band that follows the speed, and Wait-mode feedback from a digital piano or an acoustic piano heard through the microphone. Each part is a separate npm package, so other projects can use just the pieces they need.
 
 ## Packages
 
@@ -18,7 +18,7 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 8 | [`@pianomg/score-doctor`](packages/score-doctor) | Checks an imported piece for likely scan mistakes, explains them, and guides learners to a good scan | v0.1 |
 | 9 | [`practice-app`](packages/practice-app) | The PianOMG app (web page and Android): piece library, practice, listening switch, progress | v0.1 |
 | 10 | [`@pianomg/mic-input`](packages/mic-input) | Hears an acoustic piano through the microphone: notes, chords and repeated notes, with confidence | v0.1 |
-| 11 | `accompaniment` | Backing grooves that follow the tempo | Later |
+| 11 | [`@pianomg/accompaniment`](packages/accompaniment) | Backing tracks: finds the chords and plays a gentle bass, chords and drums groove that follows the speed and loop | v0.1 |
 | 12 | `fingering` | Suggested finger numbers | Later |
 
 ## Try it

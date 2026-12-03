@@ -21,6 +21,8 @@ export type Listening = 'off' | 'piano' | 'mic' | 'keys';
 export type PracticeMode = 'listen' | 'wait' | 'along';
 export type HandChoice = 'right' | 'left' | 'both';
 export type ViewMode = 'sheet' | 'both' | 'falling';
+/** The backing band: off, drums only, bass and drums, or the full band with chords too. */
+export type Backing = 'off' | 'drums' | 'bass' | 'band';
 
 /** Remembered for each piece, so it opens as it was left. */
 export interface PieceSettings {
@@ -31,6 +33,11 @@ export interface PieceSettings {
   youPlay: HandChoice;
   view: ViewMode;
   metronome: boolean;
+  backing: Backing;
+  /** In Play along, also play the learner's own part, quietly, as a guide. */
+  hearMyPart: boolean;
+  /** Backing band volume, 0 to 1. */
+  backingVolume: number;
   /** When the piece was last opened. */
   openedAt?: number;
 }
@@ -43,6 +50,9 @@ export const DEFAULT_SETTINGS: PieceSettings = {
   youPlay: 'right',
   view: 'both',
   metronome: false,
+  backing: 'off',
+  hearMyPart: false,
+  backingVolume: 0.6,
 };
 
 /** One run through in Wait mode or Play along, with its report. */

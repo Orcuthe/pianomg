@@ -32,6 +32,35 @@ export interface Metronome {
   stopAll?(): void;
 }
 
+/** The stretch of the piece a track is asked to schedule, from `BeatTrack.schedule`. */
+export interface TrackWindow {
+  /** Schedule what starts at or after this beat... */
+  from: number;
+  /** ...and before this one. */
+  to: number;
+  /** Where playback loops back or ends: cut anything that would ring past it. */
+  end: number;
+  /**
+   * True when playback has just started, jumped, or looped back to `from`. Sounds that began
+   * earlier and are still meant to be held (such as a chord) can be started part-way through.
+   */
+  jumped: boolean;
+  /** Practice speed, 1 = as written. */
+  speed: number;
+  /** Converts a beat to audio-clock time, at the current speed. */
+  timeOfBeat(beat: number): number;
+}
+
+/**
+ * Extra sound that follows the player, such as a backing track. The player hands each track
+ * the same stretches of the piece as it hands the instrument, so it follows the speed, the loop
+ * and every jump, and silences it on pause and stop.
+ */
+export interface BeatTrack {
+  schedule(window: TrackWindow): void;
+  stopAll(): void;
+}
+
 /** Calls the player's scheduler regularly. Defaults to setInterval. */
 export interface Ticker {
   start(callback: () => void, intervalMs: number): void;

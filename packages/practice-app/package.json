@@ -2,7 +2,7 @@
   "name": "@pianomg/practice-app",
   "version": "0.1.0",
   "private": true,
-  "description": "The PianOMG practice app: a library of pieces, an import check, sheet music and falling notes, Wait mode and play-along scoring by digital piano or microphone, progress history, and a listening switch that turns it into a plain practice partner.",
+  "description": "The PianOMG practice app: a library of pieces, an import check, sheet music and falling notes, Wait mode and play-along scoring by digital piano or microphone, progress history, backing tracks, and a listening switch that turns it into a plain practice partner.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@capacitor/core": "8.6.2",
+    "@pianomg/accompaniment": "workspace:^",
     "@pianomg/mic-input": "workspace:^",
     "@pianomg/midi-input": "workspace:^",
     "@pianomg/performance-matcher": "workspace:^",

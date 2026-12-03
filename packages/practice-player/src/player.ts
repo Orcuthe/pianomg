@@ -1,6 +1,7 @@
 import { beatAt, bpmAt, secondsAt, type Hand, type Measure, type Score } from '@pianomg/score-model';
 import type {
   AudioClock,
+  BeatTrack,
   Instrument,
   Metronome,
   PlayerEvents,
@@ -55,6 +56,9 @@ export class PracticePlayer {
   private _countInBars = 0;
   private _loop: { start: number; end: number } | null = null;
   private readonly muted = new Set<Hand>();
+  private readonly tracks = new Set<BeatTrack>();
+  /** True until the tracks have been handed the stretch after a start, jump or loop. */
+  private jumped = true;
 
   /** Position while not playing. */
   private restBeat = 0;
@@ -146,6 +150,18 @@ export class PracticePlayer {
   on<K extends keyof PlayerEvents>(event: K, listener: Listener<K>): () => void {
     this.listeners[event].add(listener);
     return () => this.listeners[event].delete(listener);
+  }
+
+  /**
+   * Add a track, such as a backing track, that plays in time with the music.
+   * Returns a function that removes it again.
+   */
+  addTrack(track: BeatTrack): () => void {
+    this.tracks.add(track);
+    this.jumped = true;
+    return () => {
+      if (this.tracks.delete(track)) track.stopAll();
+    };
   }
 
   // ---- transport -----------------------------------------------------------
@@ -278,6 +294,7 @@ export class PracticePlayer {
   /** Stop playback and release the timer. Call when the player is no longer needed. */
   dispose(): void {
     this.halt();
+    this.tracks.clear();
     for (const set of Object.values(this.listeners)) set.clear();
   }
 
@@ -297,6 +314,7 @@ export class PracticePlayer {
       if (windowEnd > this.scheduledUntil) {
         this.scheduleNotes(this.scheduledUntil, windowEnd, end);
         if (this._metronomeOn && this.metronome) this.scheduleClicks(this.scheduledUntil, windowEnd);
+        this.scheduleTracks(this.scheduledUntil, windowEnd, end);
         this.scheduledUntil = windowEnd;
       }
       if (horizonBeat < end - EPSILON) return;
@@ -313,6 +331,14 @@ export class PracticePlayer {
         this.setState('ended');
       }
       return;
+    }
+  }
+
+  private scheduleTracks(from: number, to: number, end: number): void {
+    const jumped = this.jumped;
+    this.jumped = false;
+    for (const track of this.tracks) {
+      track.schedule({ from, to, end, jumped, speed: this._speed, timeOfBeat: (beat) => this.timeOfBeat(beat) });
     }
   }
 
@@ -369,6 +395,7 @@ export class PracticePlayer {
     this.anchorBeat = beat;
     this.anchorTime = time;
     this.scheduledUntil = beat;
+    this.jumped = true;
   }
 
   private timeOfBeat(beat: number): number {
@@ -389,6 +416,7 @@ export class PracticePlayer {
   private silence(): void {
     this.instrument.stopAll();
     this.metronome?.stopAll?.();
+    for (const track of this.tracks) track.stopAll();
   }
 
   private setState(state: PlayerState): void {
