@@ -25,6 +25,14 @@ export type ViewMode = 'sheet' | 'both' | 'falling';
 /** The backing band: off, drums only, bass and drums, or the full band with chords too. */
 export type Backing = 'off' | 'drums' | 'bass' | 'band';
 
+/** Whether the screen and computer keys make a sound: automatic (only with Screen keys), always or never. */
+export type KeySound = 'auto' | 'on' | 'off';
+
+/** Whether a press of the screen or computer keys sounds, for this setting and listening choice. */
+export function keyMakesSound(setting: KeySound, listening: Listening): boolean {
+  return setting === 'auto' ? listening === 'keys' : setting === 'on';
+}
+
 /** Where to show which wrong note was played: in Wait for me only, in Play along too, or nowhere. */
 export type WrongNotes = 'wait' | 'both' | 'off';
 
@@ -47,7 +55,7 @@ export interface PieceSettings {
 }
 
 export const DEFAULT_SETTINGS: PieceSettings = {
-  speed: 0.7,
+  speed: 1,
   loopBars: null,
   mutedHands: [],
   practice: 'listen',
@@ -84,6 +92,8 @@ export interface Prefs {
   wrongNotes: WrongNotes;
   /** What the microphone check found, or null before it has been run. */
   micCheck: MicCheck | null;
+  /** Whether tapping the drawn keyboard (or the letter keys) makes a sound. */
+  keySound: KeySound;
 }
 
 /** The microphone check's findings, used whenever the microphone listens. */
@@ -104,6 +114,7 @@ export const DEFAULT_PREFS: Prefs = {
   look: { colorByHand: true, fingering: true, noteNames: false },
   wrongNotes: 'wait',
   micCheck: null,
+  keySound: 'auto',
 };
 
 /** A piece with what the library knows about practising it. */

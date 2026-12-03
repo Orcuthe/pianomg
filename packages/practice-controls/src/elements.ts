@@ -209,7 +209,10 @@ export class HandsElement extends PlayerElement {
 
 // ---- <pianomg-loop> -----------------------------------------------------------
 
-/** Repeat a range of bars. The range is kept while the loop is off, ready to turn back on. */
+/**
+ * Repeat a range of bars. The range is kept while the loop is off, ready to turn back on.
+ * With the `compact` attribute the bar choices only show while the loop is on.
+ */
 export class LoopElement extends PlayerElement {
   private from = 0;
   private to = 1;
@@ -217,7 +220,7 @@ export class LoopElement extends PlayerElement {
   protected override template() {
     return `<div class="panel" part="panel"><h3 part="heading">Loop</h3>
       <div class="row"><label class="toggle"><input type="checkbox" id="on" part="checkbox">Loop bars</label></div>
-      <div class="row"><select id="from" aria-label="Loop from bar" part="select"></select><span class="muted">to</span>
+      <div class="row" id="range" part="range"><select id="from" aria-label="Loop from bar" part="select"></select><span class="muted">to</span>
       <select id="to" aria-label="Loop to bar" part="select"></select></div></div>`;
   }
 
@@ -273,6 +276,7 @@ export class LoopElement extends PlayerElement {
       this.to = last;
     }
     this.$<HTMLInputElement>('#on').checked = !!loop;
+    this.$('#range').style.display = this.hasAttribute('compact') && !loop ? 'none' : '';
     this.$<HTMLSelectElement>('#from').value = String(this.from);
     this.$<HTMLSelectElement>('#to').value = String(this.to);
     for (const id of ['#on', '#from', '#to']) this.$<HTMLInputElement>(id).disabled = !p;

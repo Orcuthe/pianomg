@@ -1,7 +1,7 @@
 import { ComputerKeyboard, MidiInput, ScreenKeyboard, type MidiDevice, type NoteEvent } from '@pianomg/midi-input';
 import { MicInput, type MicCalibration, type MicNote } from '@pianomg/mic-input';
 import { audio } from './audio.js';
-import type { Listening } from './library.js';
+import { keyMakesSound, type KeySound, type Listening } from './library.js';
 import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from './native-midi.js';
 
 export type HeardNote = NoteEvent | MicNote;
@@ -19,14 +19,16 @@ export interface ListeningStatus {
  * it plays, the learner plays along on their own piano. The other settings choose what is heard:
  * a digital piano, the microphone, or the computer keyboard and taps on the drawn keyboard.
  *
- * The computer keyboard and screen always make a sound when pressed, whatever the setting, so a
- * learner can try a note; they are only judged in `keys` mode, or alongside a piano or microphone.
+ * The computer keyboard and screen make a sound when pressed as `keySound` says: by default only
+ * in `keys` mode. They are only judged in `keys` mode, or alongside a piano or microphone.
  */
 export class ListeningSwitch {
   mode: Listening = 'off';
   latency = { piano: 0, mic: 0 };
   /** What the microphone check found, used whenever the microphone listens. */
   calibration: MicCalibration | null = null;
+  /** Whether the screen and computer keys make a sound. */
+  keySound: KeySound = 'auto';
   private keys: ComputerKeyboard | null = null;
   private screen: ScreenKeyboard | null = null;
   private midi: MidiInput | null = null;
@@ -137,7 +139,7 @@ export class ListeningSwitch {
   // ---- inside -------------------------------------------------------------
 
   private fromKeys(note: NoteEvent) {
-    if (note.type === 'on') audio.sound(note.midi);
+    if (note.type === 'on' && keyMakesSound(this.keySound, this.mode)) audio.sound(note.midi);
     if (this.mode !== 'off') this.emit(note);
   }
 

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { loadScore } from '@pianomg/score-model';
 import { diagnose } from '@pianomg/score-doctor';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, barProgress, type Session } from '../src/library.js';
+import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, barProgress, keyMakesSound, type Session } from '../src/library.js';
 import { MemoryStore } from '../src/store.js';
 
 const piece = (name: string) => readFileSync(join(process.cwd(), 'src/pieces', name), 'utf8');
@@ -76,6 +76,24 @@ describe('Library', () => {
     expect((await library.sessions('builtin-lightly-row')).map((s) => s.overall)).toEqual([70, 85]);
     await library.remove('builtin-lightly-row');
     expect(await library.sessions('builtin-lightly-row')).toEqual([]);
+  });
+});
+
+describe('defaults and the keyboard sound', () => {
+  it('opens new pieces at full speed', () => {
+    expect(DEFAULT_SETTINGS.speed).toBe(1);
+  });
+  it('sounds the screen keys only with Screen keys, unless set on or off', () => {
+    expect(DEFAULT_PREFS.keySound).toBe('auto');
+    expect((['off', 'keys', 'piano', 'mic'] as const).map((l) => keyMakesSound('auto', l))).toEqual([false, true, false, false]);
+    expect((['off', 'keys', 'piano', 'mic'] as const).every((l) => keyMakesSound('on', l))).toBe(true);
+    expect((['off', 'keys', 'piano', 'mic'] as const).some((l) => keyMakesSound('off', l))).toBe(false);
+  });
+  it('gives older saved preferences the automatic keyboard sound', async () => {
+    const store = new MemoryStore();
+    await store.put('prefs', 'app', { listening: 'mic', theme: 'dark' });
+    const library = new Library(store, []);
+    expect((await library.prefs()).keySound).toBe('auto');
   });
 });
 
