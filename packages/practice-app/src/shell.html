@@ -29,12 +29,14 @@ a{color:var(--lh)}
 .muted{color:var(--muted)}
 .err{color:var(--err);font-size:15px;margin:8px 0 0}
 /* App bar */
-.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:4px}
-.brand{font-weight:800;font-size:26px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding-bottom:4px}
+.brand{font-weight:800;font-size:26px;letter-spacing:-.02em;text-decoration:none;color:var(--ink);flex-shrink:0;white-space:nowrap}
 .brand b{color:var(--rh)}
 nav{display:flex;gap:6px}
 nav a{text-decoration:none;color:var(--ink);font-weight:600;padding:10px 14px;border-radius:12px;min-height:44px;display:inline-flex;align-items:center}
 nav a:hover{background:var(--panel)}
+/* Phones: tighter buttons so the logo and Pieces/Shared/Settings fit on one line; on very narrow or large-text screens the buttons drop below the logo instead of overlapping it */
+@media (max-width:440px){.bar{column-gap:8px}.brand{font-size:22px}nav{gap:2px}nav a{padding:10px 6px;font-size:15px}}
 body[data-screen=library] nav a[href="#/"],body[data-screen=shared] nav a[href="#/shared"],body[data-screen=settings] nav a[href="#/settings"]{background:var(--panel)}
 /* Screens */
 main > section{display:none}
