@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Checks an imported score before practice: finds bars a scan probably got wrong, explains each problem in plain words with how to fix it, and guides learners to a good scan.",
   "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/score-doctor#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/score-doctor"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -40,5 +50,8 @@
     "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Falling notes onto a piano keyboard, or just a lit keyboard strip, drawn on a canvas from a MusicXML or MIDI score.",
   "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/piano-roll#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/piano-roll"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -28,5 +38,8 @@
     "@types/node": "^22.10.0",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

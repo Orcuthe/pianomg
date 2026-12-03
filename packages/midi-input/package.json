@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Notes from a digital piano over Web MIDI (USB or Bluetooth), the computer keyboard or the screen, as one simple stream of note events. Chord grouping and latency calibration included.",
   "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/midi-input"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -38,5 +48,8 @@
     "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

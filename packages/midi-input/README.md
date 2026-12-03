@@ -2,9 +2,9 @@
 
 Notes from a digital piano, the computer keyboard or taps on a drawn keyboard, as one simple stream of note events. It tracks held keys, groups chords, reads the sustain pedal, notices pianos being plugged in and out, and includes a tap-along latency test.
 
-Every source gives the same `NoteEvent` (`midi`, `time`, `velocity`, `confidence`, `source`), so code that listens, such as [`@pianomg/performance-matcher`](../performance-matcher), works the same whatever the learner plays on. A future microphone input gives the same events.
+Every source gives the same `NoteEvent` (`midi`, `time`, `velocity`, `confidence`, `source`), so code that listens, such as [`@pianomg/performance-matcher`](https://github.com/Orcuthe/pianomg/tree/main/packages/performance-matcher), works the same whatever the learner plays on. A future microphone input gives the same events.
 
-Part of [PianOMG](../../README.md). No dependencies. MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). No dependencies. MIT licensed.
 
 ## Install
 

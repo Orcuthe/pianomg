@@ -2,9 +2,9 @@
 
 Real sheet music for practice: a cursor that follows playback, notes coloured by hand, finger numbers, letter names under the notes for early readers, and shading over looped bars. Tap a bar to jump there.
 
-It draws with [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD-3-Clause) and reads the same file with [`@pianomg/score-model`](../score-model), so its positions are the same quarter-note beats that [`@pianomg/practice-player`](../practice-player) uses.
+It draws with [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (BSD-3-Clause) and reads the same file with [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model), so its positions are the same quarter-note beats that [`@pianomg/practice-player`](https://github.com/Orcuthe/pianomg/tree/main/packages/practice-player) uses.
 
-Part of [PianOMG](../../README.md). Works in browsers and Android WebViews (Capacitor). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Works in browsers and Android WebViews (Capacitor). MIT licensed.
 
 ## Install
 
@@ -30,7 +30,7 @@ view.onBarClick((bar) => player.seekToBar(bar));
 
 Give the container (or `scrollContainer`) a fixed height with `overflow: auto` and the view scrolls to keep the cursor in sight.
 
-Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have no notation, so `create` throws a `ScoreViewError`; show them with [`@pianomg/piano-roll`](../piano-roll) instead.
+Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have no notation, so `create` throws a `ScoreViewError`; show them with [`@pianomg/piano-roll`](https://github.com/Orcuthe/pianomg/tree/main/packages/piano-roll) instead.
 
 ## API
 
@@ -53,7 +53,7 @@ Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have n
 | --- | --- | --- |
 | `colorByHand` | `true` | Right and left hand in different colours |
 | `fingering` | `true` | Finger numbers from the score |
-| `suggestedFingering` | `null` | Extra finger numbers by note id for notes the score left without one, such as the `marked` suggestions from [`@pianomg/fingering`](../fingering). Drawn slanted in the `suggested` colour, where the score's own numbers go |
+| `suggestedFingering` | `null` | Extra finger numbers by note id for notes the score left without one, such as the `marked` suggestions from [`@pianomg/fingering`](https://github.com/Orcuthe/pianomg/tree/main/packages/fingering). Drawn slanted in the `suggested` colour, where the score's own numbers go |
 | `noteNames` | `false` | Letter names under the notes |
 | `title` | `false` | Title and composer above the music |
 | `zoom` | `1` | Size of the music |

@@ -1,8 +1,14 @@
 # @pianomg/native-midi
 
-Digital pianos inside a [Capacitor](https://capacitorjs.com/) Android app. Android's WebView has no Web MIDI, so this package adds a small native plug-in (over `android.media.midi`, Android 6 and later) and presents it to the page as a Web MIDI `MIDIAccess`. [`@pianomg/midi-input`](../midi-input) then treats a USB piano exactly as it does in Chrome.
+Digital pianos inside a [Capacitor](https://capacitorjs.com/) Android app. Android's WebView has no Web MIDI, so this package adds a small native plug-in (over `android.media.midi`, Android 6 and later) and presents it to the page as a Web MIDI `MIDIAccess`. [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input) then treats a USB piano exactly as it does in Chrome.
 
-Part of [PianOMG](../../README.md). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). MIT licensed.
+
+## Install
+
+```sh
+npm install @pianomg/native-midi @pianomg/midi-input
+```
 
 ## Use
 

@@ -4,7 +4,7 @@ Turn a MusicXML (`.musicxml`, `.xml`), compressed MusicXML (`.mxl`) or MIDI (`.m
 
 It also checks every bar and flags any whose notes and rests don't add up to the time signature. That is the most common sign of a mistake made when scanning printed music (OMR), such as a missed dot or rest.
 
-Part of [PianOMG](../../README.md). Works in browsers, Node 22+ and Capacitor apps. MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Works in browsers, Node 22+ and Capacitor apps. MIT licensed.
 
 ## Install
 

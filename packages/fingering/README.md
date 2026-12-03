@@ -2,7 +2,7 @@
 
 Suggested piano finger numbers for the notes a score leaves without them. Fingers already written in the score are kept, and the suggestions fit around them.
 
-Part of [PianOMG](../../README.md). Aimed at beginner pieces (around ABRSM Grade 1). No dependencies beyond [`@pianomg/score-model`](../score-model). MIT licensed.
+Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). Aimed at beginner pieces (around ABRSM Grade 1). No dependencies beyond [`@pianomg/score-model`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-model). MIT licensed.
 
 ## Install
 
@@ -31,7 +31,7 @@ suggested.has(score.notes[0].id); // true when the score had no number there
 
 Pass `{ keepWritten: false }` to finger every note from scratch, ignoring what is written.
 
-With [`@pianomg/score-view`](../score-view) and [`@pianomg/piano-roll`](../piano-roll), show the suggestions so they read as suggestions:
+With [`@pianomg/score-view`](https://github.com/Orcuthe/pianomg/tree/main/packages/score-view) and [`@pianomg/piano-roll`](https://github.com/Orcuthe/pianomg/tree/main/packages/piano-roll), show the suggestions so they read as suggestions:
 
 ```ts
 const view = await ScoreView.create(el, file, {
