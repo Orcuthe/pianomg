@@ -16,3 +16,4 @@ export {
   type PlayerClock,
 } from './flow.js';
 export { flowReport, waitReport, type Report, type BarReport } from './report.js';
+export { scoreSections, starsFor, STAR_THRESHOLDS, type Stars, type SectionScore, type SectionScoreOptions } from './sections.js';

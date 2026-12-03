@@ -1,11 +1,11 @@
-import { loadScore, type Hand, type Score } from '@pianomg/score-model';
+import { loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
 import { PracticePlayer } from '@pianomg/practice-player';
 import { ScoreView } from '@pianomg/score-view';
 import { PianoRoll, colorsFromCss } from '@pianomg/piano-roll';
 import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import { audio } from './audio.js';
-import { barProgress, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
+import { barProgress, nextSection, runSections, sectionProgress, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
@@ -13,6 +13,12 @@ import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } fr
 interface ViewModeElement extends HTMLElement {
   value: string;
 }
+
+/** Three stars, filled up to `n`, read out as "2 of 3 stars". */
+const starsHtml = (n: number) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const barsText = (s: Section) => (s.firstNumber === s.lastNumber ? `bar ${esc(s.firstNumber)}` : `bars ${esc(s.firstNumber)}–${esc(s.lastNumber)}`);
+const sectionName = (s: Section) => (/^\d+$/.test(s.label) ? `Section ${esc(s.label)}` : esc(s.label));
+const HANDS_NAMES: Record<HandChoice, string> = { right: 'Right hand', left: 'Left hand', both: 'Both hands' };
 
 const handsFor = (choice: HandChoice): Hand[] => (choice === 'both' ? ['right', 'left'] : [choice]);
 
@@ -58,6 +64,8 @@ export class PracticeScreen {
   private scorer: FlowScorer | null = null;
   private loadId = 0;
   private lastReport: Report | null = null;
+  /** The piece's sections, each scored out of three stars. */
+  private sections: Section[] = [];
   private saveTimer = 0;
   /** The wrong note on show, and until when (performance.now() ms). */
   private wrongNote: { note: WrongNote; until: number } | null = null;
@@ -117,6 +125,7 @@ export class PracticeScreen {
     this.close();
     this.piece = piece;
     this.score = loadScore(piece.data);
+    this.sections = this.library.sections(piece);
     this.settings = await this.library.settings(piece.id);
     void this.library.touch(piece.id);
     if (id !== this.loadId) return;
@@ -401,30 +410,44 @@ export class PracticeScreen {
 
   // ---- results ---------------------------------------------------------------------
 
-  /** A run ended (or a loop came round): keep it, and show the report. */
+  /** A run ended (or a loop came round): keep it, and show the report with each section's stars. */
   private finishRun(report: Report, mode: 'wait' | 'along', show = true) {
     if (!report.bars.length || !this.piece || !this.settings || !this.player) return;
     const loop = this.player.loop;
-    void this.library
-      .record(this.piece.id, report, {
-        mode,
-        hands: this.settings.youPlay,
-        listening: this.listening.mode,
-        speed: this.player.speed,
-        loopBars: loop ? this.loopBars(loop) : null,
-      })
-      .then(() => this.showHistory());
-    if (show) this.showReport(report);
+    const piece = this.piece;
+    const run = {
+      mode,
+      hands: this.settings.youPlay,
+      listening: this.listening.mode,
+      speed: this.player.speed,
+      loopBars: loop ? this.loopBars(loop) : null,
+    };
+    void (async () => {
+      const before = sectionProgress(await this.library.sessions(piece.id), this.sections, run.hands);
+      await this.library.record(piece.id, report, run);
+      if (piece !== this.piece) return;
+      if (show) this.showReport(report, run, before);
+      void this.showHistory();
+    })();
   }
 
-  private showReport(report: Report) {
+  private showReport(report: Report, run: Parameters<typeof starLimit>[0] & { loopBars: [number, number] | null }, before: ReturnType<typeof sectionProgress>) {
     this.lastReport = report;
     $('report').hidden = false;
     $('overall').textContent = `${report.overall}%`;
     $('summary').textContent = report.summary;
-    $('bars').innerHTML = report.bars
-      .map((b) => `<li class="${b.score >= 90 ? 'ok' : b.score >= 60 ? 'meh' : 'bad'}"><b>Bar ${esc(b.measureNumber)}</b><span>${b.score}%</span></li>`)
+    const scored = runSections({ ...run, bars: report.bars }, this.sections);
+    $('sectionStars').innerHTML = scored
+      .map((r) => {
+        const better = r.stars > (before[r.section.index]?.best ?? 0);
+        return `<li><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars)}</li>`;
+      })
       .join('');
+    // Bars that need work, when the run didn't cover a whole section (a short loop).
+    const weak = scored.length ? [] : report.bars.filter((b) => b.score < 90);
+    $('bars').innerHTML = weak.map((b) => `<li class="${b.score >= 60 ? 'meh' : 'bad'}"><b>Bar ${esc(b.measureNumber)}</b><span>${b.score}%</span></li>`).join('');
+    const capped = starLimit(run) < 3 && scored.some((r) => r.score >= 95);
+    $('starHint').textContent = capped ? 'For the third star, play it in Play along at 100% speed.' : '';
     $('tryLoop').hidden = !report.suggestedLoop;
   }
 
@@ -434,29 +457,53 @@ export class PracticeScreen {
 
   private async showHistory() {
     const piece = this.piece;
-    if (!piece) return;
+    if (!piece || !this.settings) return;
     const sessions = await this.library.sessions(piece.id);
     if (piece !== this.piece) return;
+    const hands = this.settings.youPlay;
+    const progress = sectionProgress(sessions, this.sections, hands);
+    const next = sessions.some((s) => s.hands === hands) ? nextSection(progress) : undefined;
+    const earned = progress.reduce((n, p) => n + p.best, 0);
+    $('starTotal').textContent = progress.length ? `${HANDS_NAMES[hands]} · ${earned} of ${progress.length * 3} stars` : '';
+    $('sectionList').innerHTML = progress
+      .map(
+        (p) => `<li><button type="button" class="section${p === next ? ' next' : ''}" data-section="${p.section.index}" aria-label="${sectionName(p.section)}, ${barsText(p.section)}, ${p.best} of 3 stars. Loop it.">
+          <b>${sectionName(p.section)}</b><span class="muted">${barsText(p.section)}</span>${starsHtml(p.best)}<span class="last muted">${p.last === undefined ? 'not played' : `last ${p.last}%`}</span>${p === next ? '<em>Next</em>' : ''}
+        </button></li>`,
+      )
+      .join('');
     const box = $('history');
     if (!sessions.length) {
-      box.innerHTML = `<p class="muted">No runs yet. Finish a run in Wait for me or Play along and it will appear here, with how each bar is going.</p>`;
+      box.innerHTML = `<p class="muted">No runs yet. Play in Wait for me or Play along to earn up to three stars in each section.</p>`;
       return;
     }
-    const recent = sessions.slice(-6).reverse();
+    const recent = sessions.slice(-3).reverse();
     const mode = { wait: 'Wait for me', along: 'Play along' };
-    const hands = { right: 'right hand', left: 'left hand', both: 'both hands' };
-    const progress = barProgress(sessions);
+    const handsName = { right: 'right hand', left: 'left hand', both: 'both hands' };
+    const bars = barProgress(sessions);
     const arrow = { up: '↑', down: '↓', same: '' };
     box.innerHTML = `
+      <h4>Last runs</h4>
       <ol class="runs">${recent
         .map((s) => `<li><span class="score ${s.overall >= 90 ? 'ok' : s.overall >= 60 ? 'meh' : 'bad'}">${s.overall}%</span>
-          <span>${mode[s.mode]}, ${hands[s.hands]}, ${Math.round(s.speed * 100)}% speed${s.loopBars ? `, bars ${s.loopBars[0] + 1}–${s.loopBars[1] + 1}` : ''}</span>
+          <span>${mode[s.mode]}, ${handsName[s.hands]}, ${Math.round(s.speed * 100)}% speed${s.loopBars ? `, bars ${s.loopBars[0] + 1}–${s.loopBars[1] + 1}` : ''}</span>
           <span class="muted">${esc(timeAgo(s.at))}</span></li>`)
         .join('')}</ol>
-      <h4>Each bar, over the last ${Math.min(5, sessions.length)} run${sessions.length === 1 ? '' : 's'}</h4>
-      <ul class="barGrid">${progress
+      <details class="eachBar"><summary>Each bar, over the last ${Math.min(5, sessions.length)} run${sessions.length === 1 ? '' : 's'}</summary>
+      <ul class="barGrid">${bars
         .map((b) => `<li class="${b.average >= 90 ? 'ok' : b.average >= 60 ? 'meh' : 'bad'}" title="Bar ${esc(b.measureNumber)}: ${b.average}% average over ${b.runs} run${b.runs === 1 ? '' : 's'}"><b>${esc(b.measureNumber)}</b><span>${b.average}%${arrow[b.trend]}</span></li>`)
-        .join('')}</ul>`;
+        .join('')}</ul></details>`;
+  }
+
+  /** Loop one section, so it can be practised on its own. */
+  private loopSection(index: number) {
+    const section = this.sections[index];
+    if (!section || !this.player) return;
+    this.player.setLoopBars(section.from, section.to);
+    this.player.seekToBar(section.from);
+    this.setPractice(this.mode);
+    this.say(`Looping ${sectionName(section)}, ${barsText(section)}. Clear the loop to play on.`, '');
+    $('views').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   // ---- views and saving ------------------------------------------------------------
@@ -659,6 +706,8 @@ export class PracticeScreen {
       this.settings.youPlay = choice;
       this.save({ youPlay: choice });
       this.setPractice(this.mode);
+      // Stars are kept for each hands choice.
+      void this.showHistory();
     });
     $('playButton').addEventListener('click', () => {
       audio.ensure();
@@ -680,6 +729,10 @@ export class PracticeScreen {
       this.setPrefs(await this.library.savePrefs({ keySound }));
     });
     for (const id of ['colorByHand', 'fingering', 'noteNames']) $(id).addEventListener('change', () => queueMicrotask(() => this.summarise()));
+    $('sectionList').addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLElement>('[data-section]');
+      if (button) this.loopSection(Number(button.dataset.section));
+    });
     $('tryLoop').addEventListener('click', () => {
       const r = this.lastReport;
       if (!r?.suggestedLoop || !this.player) return;

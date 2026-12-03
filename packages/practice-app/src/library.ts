@@ -1,5 +1,5 @@
-import { loadScore, type Hand, type Score } from '@pianomg/score-model';
-import type { Report } from '@pianomg/performance-matcher';
+import { findSections, loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
+import { scoreSections, type Report, type Stars } from '@pianomg/performance-matcher';
 import type { MicCalibration } from '@pianomg/mic-input';
 import type { Store } from './store.js';
 
@@ -124,6 +124,8 @@ export interface PieceSummary {
   sessions: number;
   best?: number;
   last?: number;
+  /** Stars earned (best in each section, for the hands last practised) out of the stars there are. */
+  stars?: { earned: number; total: number };
 }
 
 export interface BuiltInPiece {
@@ -209,15 +211,37 @@ export class Library {
         const mine = sessions.filter((s) => s.pieceId === piece.id).sort((a, b) => a.at - b.at);
         const last = mine.at(-1);
         const when = Math.max(last?.at ?? 0, opened[i]?.openedAt ?? 0);
+        let stars: PieceSummary['stars'];
+        if (last) {
+          const progress = sectionProgress(mine, this.sections(piece), last.hands);
+          stars = { earned: progress.reduce((n, p) => n + p.best, 0), total: progress.length * 3 };
+        }
         return {
           piece,
           sessions: mine.length,
           lastPractised: when || undefined,
           best: mine.length ? Math.max(...mine.map((s) => s.overall)) : undefined,
           last: last?.overall,
+          ...(stars ? { stars } : {}),
         };
       })
       .sort((a, b) => (b.lastPractised ?? b.piece.addedAt) - (a.lastPractised ?? a.piece.addedAt));
+  }
+
+  private readonly sectionCache = new Map<string, Section[]>();
+
+  /** A piece's sections, worked out once per piece. */
+  sections(piece: PieceRecord): Section[] {
+    let found = this.sectionCache.get(piece.id);
+    if (!found) {
+      try {
+        found = findSections(loadScore(piece.data));
+      } catch {
+        found = [];
+      }
+      this.sectionCache.set(piece.id, found);
+    }
+    return found;
   }
 
   /** Note that a piece was opened, so it moves to the top of the list. */
@@ -263,6 +287,56 @@ export class Library {
   async sessions(pieceId: string): Promise<Session[]> {
     return (await this.store.all<Session>('sessions')).filter((s) => s.pieceId === pieceId).sort((a, b) => a.at - b.at);
   }
+}
+
+/**
+ * The most stars a run can earn. Three stars means playing the section in time at full speed, so
+ * that is only open to Play along at 100% speed or faster; Wait for me and slower runs earn up to two.
+ */
+export function starLimit(run: Pick<Session, 'mode' | 'speed'>): Stars {
+  return run.mode === 'along' && run.speed >= 0.995 ? 3 : 2;
+}
+
+/** How a run went in each section, with the star limit for its mode and speed. */
+export function runSections(run: Pick<Session, 'mode' | 'speed' | 'loopBars' | 'bars'>, sections: readonly Section[]) {
+  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) });
+}
+
+/** How each section is going, for one hands choice: best stars so far, and the latest score. */
+export interface SectionProgress {
+  section: Section;
+  /** Best stars earned, 0 to 3 (0 also when it hasn't been played yet). */
+  best: Stars;
+  /** Latest score, 0 to 100, or undefined if not played yet. */
+  last?: number;
+  /** Times the section has been played all the way through. */
+  runs: number;
+}
+
+/** Each section's best stars and latest score over a piece's runs (oldest first) with these hands. */
+export function sectionProgress(sessions: readonly Session[], sections: readonly Section[], hands: HandChoice): SectionProgress[] {
+  const progress = sections.map<SectionProgress>((section) => ({ section, best: 0, runs: 0 }));
+  for (const run of sessions) {
+    if (run.hands !== hands) continue;
+    for (const r of runSections(run, sections)) {
+      const p = progress[r.section.index]!;
+      p.best = Math.max(p.best, r.stars) as Stars;
+      p.last = r.score;
+      p.runs++;
+    }
+  }
+  return progress;
+}
+
+/**
+ * The section to work on next: a played one with one star or none (the weakest first), then the
+ * first one not played yet, then the one furthest from three stars. Undefined once all have three.
+ */
+export function nextSection(progress: readonly SectionProgress[]): SectionProgress | undefined {
+  const weakest = (list: readonly SectionProgress[]) =>
+    list.reduce<SectionProgress | undefined>((a, b) => (!a || b.best < a.best || (b.best === a.best && (b.last ?? 0) < (a.last ?? 0)) ? b : a), undefined);
+  const played = progress.filter((p) => p.runs > 0 && p.best < 3);
+  return weakest(played.filter((p) => p.best <= 1)) ?? progress.find((p) => p.runs === 0) ?? weakest(played);
 }
 
 /**

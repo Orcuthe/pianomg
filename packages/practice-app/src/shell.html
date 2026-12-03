@@ -55,7 +55,8 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .piece .open::after{content:"";position:absolute;inset:0;border-radius:16px}
 .piece strong{font-size:19px;line-height:1.25}
 .piece .muted{font-size:14px}
-.best{font-weight:800;font-size:20px;color:var(--ok)}
+.best{font-weight:800;font-size:20px;color:var(--ok);white-space:nowrap}
+.best i{font-style:normal;color:var(--star)}
 .pieceActions{grid-column:1/-1;display:flex;gap:8px;margin-top:8px;position:relative;z-index:1}
 .pieceActions a,.pieceActions button{font-size:14px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;font-weight:600}
 .pieceActions button[data-sure=yes]{border-color:var(--err);color:var(--err)}
@@ -156,6 +157,36 @@ body:not([data-practice=along]) .hearMyPart{display:none}
 .barGrid{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}
 .barGrid li{flex-direction:column;gap:0;align-items:center;min-width:56px;padding:6px 8px}
 .barGrid b{font-size:13px;color:var(--muted)}
+/* Section stars */
+:root{--star:light-dark(#e0a100,#ffc93c)}
+.stars{display:inline-flex;gap:1px;font-size:20px;line-height:1;letter-spacing:0}
+.stars i{font-style:normal;color:light-dark(#d6d6de,#45455a)}
+.stars i.on{color:var(--star)}
+.progressTop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.progressTop h3{margin:0}
+#starTotal{font-size:15px;font-weight:600}
+.sectionList{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px}
+.sectionList:empty{display:none}
+button.section{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:2px 10px;padding:10px 12px;min-height:56px;background:var(--panel);text-align:left;font-weight:500}
+button.section b{font-weight:700}
+button.section .stars{margin-left:auto}
+button.section .last{flex-basis:100%;font-size:13px}
+button.section em{font-style:normal;font-size:12px;font-weight:700;color:var(--lh);border:1px solid var(--lh);border-radius:999px;padding:0 8px;order:-1;flex-basis:auto}
+button.section.next{border-color:var(--lh);box-shadow:inset 0 0 0 1px var(--lh)}
+.starRule{font-size:14px;margin:8px 0 0}
+.sectionStars{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}
+.sectionStars:empty{display:none}
+.sectionStars li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 12px;border-radius:10px;background:var(--panel);font-size:15px}
+.sectionStars .stars{margin-left:auto}
+.newBest{font-style:normal;font-size:12px;font-weight:700;color:var(--ok);border:1px solid var(--ok);border-radius:999px;padding:0 8px}
+#starHint{font-size:14px;margin:-4px 0 12px}
+#starHint:empty{display:none}
+.eachBar{margin-top:12px}
+.eachBar summary{cursor:pointer;font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
+.eachBar summary::-webkit-details-marker{display:none}
+.eachBar summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-top:-4px}
+.eachBar[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+.eachBar .barGrid{margin-top:6px}
 /* Check */
 #checkScreen pianomg-score-doctor{margin-top:8px;max-width:820px}
 /* Settings */
@@ -235,12 +266,16 @@ body:not([data-practice=along]) .hearMyPart{display:none}
       <section id="report" class="report" aria-label="How it went" hidden>
         <div class="reportTop"><h3>How it went</h3><span id="overall"></span></div>
         <p id="summary"></p>
+        <ul id="sectionStars" class="sectionStars"></ul>
+        <p id="starHint" class="muted"></p>
         <ul id="bars" class="chips"></ul>
         <button id="tryLoop" type="button">Loop those bars</button>
       </section>
 
       <section class="historyBox" aria-labelledby="historyTitle">
-        <h3 id="historyTitle">Your progress on this piece</h3>
+        <div class="progressTop"><h3 id="historyTitle">Your progress on this piece</h3><span id="starTotal" class="muted"></span></div>
+        <ol id="sectionList" class="sectionList" aria-label="Sections. Tap one to loop it."></ol>
+        <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play along at 100% speed. Tap a section to loop it.</p>
         <div id="history"></div>
         <p class="muted offNote">Listening is off, so new runs aren’t marked. Turn it on in Options to add them.</p>
       </section>

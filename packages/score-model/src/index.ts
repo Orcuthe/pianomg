@@ -10,6 +10,7 @@ export { parseMidi, DEFAULT_SPLIT_POINT, type MidiOptions } from './midi.js';
 export { pitchFromMidi, pitchFromSpelling } from './pitch.js';
 export { secondsAt, beatAt, bpmAt, DEFAULT_BPM } from './tempo.js';
 export { ScoreParseError } from './xml.js';
+export { findSections, sectionOf, type Section, type SectionOptions } from './sections.js';
 
 export type ScoreFormat = 'musicxml' | 'mxl' | 'midi';
 

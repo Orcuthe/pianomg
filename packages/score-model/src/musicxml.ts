@@ -123,6 +123,8 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
       voiceTotals.set(key, entry);
     };
     const beatOf = (divs: number) => divs / divisions;
+    let mark: string | undefined;
+    let sectionEnd = false;
 
     for (const el of elements(measureEl)) {
       switch (el.nodeName) {
@@ -161,6 +163,8 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
           const offset = num(el, 'offset') ?? 0;
           const at = beatOf(pos + offset);
           for (const dt of children(el, 'direction-type')) {
+            const rehearsal = text(dt, 'rehearsal')?.trim();
+            if (rehearsal && !mark) mark = rehearsal;
             const dyn = child(dt, 'dynamics');
             if (dyn) {
               const mark = elements(dyn)[0]?.nodeName;
@@ -190,9 +194,21 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
           if (collectTempo && t > 0) tempos.push({ bpm: t, measureIndex, beatInMeasure: beatOf(pos) });
           break;
         }
-        case 'barline':
+        case 'barline': {
           if (child(el, 'repeat') || child(el, 'ending')) hasRepeats = true;
+          // A double bar line or a repeat sign marks the end of a section: on the right of this
+          // bar, or on the left of this bar (which closes the bar before).
+          const style = text(el, 'bar-style') ?? '';
+          const repeat = child(el, 'repeat')?.getAttribute('direction');
+          const closes = /^(light-light|light-heavy|heavy-light|heavy-heavy)$/.test(style) || repeat === 'backward' || repeat === 'forward';
+          if (closes) {
+            if ((el.getAttribute('location') ?? 'right') === 'left') {
+              const before = measures[measureIndex - 1];
+              if (before) before.sectionEnd = true;
+            } else sectionEnd = true;
+          }
           break;
+        }
         case 'note': {
           const grace = !!child(el, 'grace');
           const chord = !!child(el, 'chord');
@@ -273,6 +289,8 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
       timeSignature: { ...time },
       keyFifths,
       voiceTotals: [...voiceTotals.values()].map((v) => ({ ...v, total: beatOf(v.total) })),
+      ...(mark ? { mark } : {}),
+      ...(sectionEnd ? { sectionEnd } : {}),
       handForStaff: (s: number) => (staves >= 2 ? (s === 1 ? 'right' : 'left') : clefs.get(s) === 'F' ? 'left' : 'right'),
     });
   });
