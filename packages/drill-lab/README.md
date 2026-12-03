@@ -30,7 +30,7 @@ A digital piano needs Chrome or Edge (Web MIDI). The microphone needs the page t
 
 The app's icon, a steel shield with a gold-inlaid quaver, is built from `design/icons` (see `design/icons/make-icons.py`).
 
-CI builds a debug APK of KeyQuest for every pull request (the `keyquest-android-debug` download on the run's Summary page). It installs alongside the PianOMG practice app.
+CI builds a debug APK of KeyQuest, `KeyQuest-debug.apk`, for every pull request (in the `keyquest-android-debug` download on the run's Summary page). It installs alongside the PianOMG practice app.
 
 In the app, a digital piano connects by USB cable (an OTG adapter on most tablets) through [`@pianomg/native-midi`](../native-midi), because Android's WebView has no Web MIDI. The microphone asks for permission the first time it is chosen.
 
