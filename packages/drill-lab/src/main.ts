@@ -53,7 +53,14 @@ const view = new DrillView(stave, strip, inputs, {
 });
 const scene = new ForgeScene($('forgeScene'));
 const field = new Battlefield($('battlefield'));
-const siege = new SiegeRun(field, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
+const siege = new SiegeRun(field, strip, inputs, {
+  title: $('drillTitle'),
+  progress: $('progress'),
+  feedback: $('feedback'),
+  coming: $('hudComing'),
+  stopped: $('hudStopped'),
+  wall: $('hudWall'),
+});
 
 inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
@@ -189,7 +196,7 @@ function settleStave() {
 
 /** The battlefield takes whatever height the rest of the screen leaves. */
 function fitBattlefield() {
-  const others = ['header', '#drillScreen .status', '#feedback', '#keys']
+  const others = ['header', '#drillScreen .status', '#siegeHud', '#feedback', '#keys']
     .map((sel) => document.querySelector<HTMLElement>(sel))
     .filter((el): el is HTMLElement => !!el && el.offsetParent !== null)
     .reduce((sum, el) => {
@@ -207,6 +214,7 @@ function drillScreen(mode: boolean | 'siege') {
   const battle = mode === 'siege';
   $('forgeScene').hidden = !forge;
   $('battlefield').hidden = !battle;
+  $('siegeHud').hidden = !battle;
   $('stave').hidden = battle;
   if (battle) $('heat').hidden = true;
   show('drill');

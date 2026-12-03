@@ -47,6 +47,7 @@ const OGRE_LOOK: Record<string, { skin: string; scale: number; crown: boolean }>
 
 export class Battlefield {
   private svg!: SVGSVGElement;
+  private arrows!: SVGGElement;
   private W = MAX_W;
   private get wallX(): number {
     return this.W / 2;
@@ -98,19 +99,24 @@ export class Battlefield {
     el('path', { d: `M${WALL_X - 12} ${BASS_BOTTOM - 4 * SPACE - 8} v-26 a12 12 0 0 1 24 0 v26 Z`, fill: '#5b3a24', stroke: '#3b2516', 'stroke-width': 2 }, wall);
     this.wallCracks = el('g', { stroke: '#2a241c', 'stroke-width': 2.4, fill: 'none', 'stroke-linejoin': 'round' }, svg);
     this.flashes = el('g', {}, svg);
+    this.arrows = el('g', {}, svg);
     this.host.appendChild(svg);
   }
 
   /** A new ogre at the start of its road. */
   spawn(target: Target): void {
     const g = el('g', { class: 'ogre' }, this.svg);
+    // Ogres walk beneath the arrows and flashes.
+    this.svg.insertBefore(g, this.flashes);
     this.ogres.set(target.id, g);
     this.drawOgre(g, target);
     this.place(target, 0);
   }
 
-  private drawOgre(g: SVGGElement, target: Target) {
-    g.innerHTML = '';
+  private drawOgre(outer: SVGGElement, target: Target) {
+    outer.innerHTML = '';
+    // The body is drawn in its own group, so falling and flinching never disturb where it stands.
+    const g = el('g', { class: `ogre-body ${target.side}` }, outer);
     const look = OGRE_LOOK[target.tag ?? 'grunt'] ?? OGRE_LOOK.grunt!;
     const y = noteY(target.note);
     // The ogre walks behind its boulder: on the left road it faces right, on the right road left.
@@ -141,21 +147,56 @@ export class Battlefield {
   stagger(target: Target): void {
     const g = this.ogres.get(target.id);
     if (!g) return;
-    this.drawOgre(g, target);
-    g.classList.remove('hurt');
-    void g.getBoundingClientRect();
-    g.classList.add('hurt');
+    // After the arrow lands: the ogre flinches and lifts its boulder to the new note.
+    setTimeout(() => {
+      this.drawOgre(g, target);
+      g.querySelector('.ogre-body')?.classList.add('hurt');
+    }, 150);
   }
 
-  /** Stopped: the ogre topples and a coin pops out. */
+  /** Stopped: the ogre is knocked over backwards, away from the wall, and a coin pops out. */
   defeat(target: Target): void {
     const g = this.ogres.get(target.id);
     if (!g) return;
     this.ogres.delete(target.id);
-    g.classList.add('down');
-    const coin = el('circle', { cx: 0, cy: noteY(target.note) - 20, r: 6, fill: '#f0c14b', stroke: '#8a6a17', class: 'coin' }, g);
-    void coin;
-    setTimeout(() => g.remove(), 700);
+    // Let the arrow arrive first.
+    setTimeout(() => {
+      g.querySelector('.ogre-body')?.classList.add('down');
+      el('circle', { cx: 0, cy: noteY(target.note) - 20, r: 6, fill: '#f0c14b', stroke: '#8a6a17', class: 'coin' }, g);
+      setTimeout(() => g.remove(), 750);
+    }, 150);
+  }
+
+  /** Where an ogre stands now, across the field. */
+  private xOf(target: Target, progress: number): number {
+    const [from, to] = this.road(target.side);
+    return from + (to - from) * progress;
+  }
+
+  /**
+   * An archer appears on the wall at the row of the note played and looses an arrow along that line
+   * or space. Aimed at an ogre's boulder it stops there; otherwise it flies off the edge, on both
+   * sides, so the child sees which row they played.
+   */
+  shoot(note: DrillNote, at: { target: Target; progress: number } | null): void {
+    const y = noteY(note);
+    const sides: Array<'left' | 'right'> = at ? [at.target.side] : ['left', 'right'];
+    for (const side of sides) {
+      const dir = side === 'left' ? -1 : 1;
+      const from = this.wallX + dir * (WALL_HALF + 4);
+      const to = at ? this.xOf(at.target, at.progress) - dir * 10 : side === 'left' ? 14 : this.W - 14;
+      const length = Math.abs(to - from);
+      const g = el('g', { class: 'volley' }, this.arrows);
+      // The archer: a head and a drawn bow, leaning out over the battlements at that row.
+      el('circle', { cx: from + dir * 4, cy: y - 9, r: 4.5, fill: '#d9b48a', stroke: '#5c3d22', 'stroke-width': 1 }, g);
+      el('path', { d: `M${from + dir * 9} ${y - 9} q${dir * 7} 9 0 18`, fill: 'none', stroke: '#6b4423', 'stroke-width': 2 }, g);
+      // The trail and the arrow.
+      const trail = el('line', { x1: from, y1: y, x2: to, y2: y, stroke: at ? '#b0892f' : '#c0392b', 'stroke-width': 2.2, 'stroke-linecap': 'round', class: 'trail' }, g);
+      trail.style.setProperty('--len', `${length}`);
+      const head = el('g', { transform: `translate(${to} ${y})` }, g);
+      el('path', { d: `M0 0 l${-dir * 9} -4 v8 Z`, fill: '#4a3420', class: 'arrowhead' }, head);
+      setTimeout(() => g.remove(), 900);
+    }
   }
 
   /** It reached the wall: a crack appears where it struck. */
@@ -173,10 +214,9 @@ export class Battlefield {
     void count;
   }
 
-  /** A wrong key: a red notehead where it was played, beside the ogre it was meant for, for a moment. */
-  miss(near: Target, played: DrillNote, progress: number): void {
-    const [from, to] = this.road(near.side);
-    const x = from + (to - from) * progress + (near.side === 'left' ? 22 : -22);
+  /** A wrong key: the note that was played, in red, on the wall where the archers loosed, for a moment. */
+  miss(played: DrillNote): void {
+    const x = this.wallX;
     const y = noteY(played);
     const g = el('g', { class: 'miss' }, this.flashes);
     for (const ly of ledgers(played)) el('line', { x1: x - 13, x2: x + 13, y1: ly, y2: ly, stroke: '#d0312d', 'stroke-width': 1.3 }, g);

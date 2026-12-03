@@ -18,6 +18,10 @@ interface Elements {
   title: HTMLElement;
   progress: HTMLElement;
   feedback: HTMLElement;
+  /** The scoreboard: ogres still to come, stopped, and the wall's strength. */
+  coming: HTMLElement;
+  stopped: HTMLElement;
+  wall: HTMLElement;
 }
 
 /** Runs one defence on the battlefield: ogres walk every frame, keys stop them. */
@@ -78,13 +82,11 @@ export class SiegeRun {
     this.el.title.textContent = opts.title;
     const expectLive = () => this.inputs.expect(s.live.map((t) => t.note.pitch.midi));
     const progress = () => {
-      const walls = '■'.repeat(Math.max(0, opts.walls - s.breaches)) + '□'.repeat(Math.min(opts.walls, s.breaches));
-      this.el.progress.innerHTML = '';
-      this.el.progress.append(`Wave ${opts.waveNumber} · ${s.defeated} of ${opts.settings.count} stopped · Wall `);
-      const w = document.createElement('span');
-      w.className = 'walls';
-      w.textContent = walls;
-      this.el.progress.append(w);
+      this.el.progress.textContent = `Wave ${opts.waveNumber}`;
+      this.el.coming.textContent = `${opts.settings.count - s.defeated - s.breaches}`;
+      this.el.stopped.textContent = `${s.defeated}`;
+      this.el.wall.textContent = '■'.repeat(Math.max(0, opts.walls - s.breaches)) + '□'.repeat(Math.min(opts.walls, s.breaches));
+      this.el.wall.setAttribute('aria-label', `${Math.max(0, opts.walls - s.breaches)} of ${opts.walls}`);
     };
     const flash = (midi: number, mark: 'right' | 'wrong') => {
       this.strip.mark(midi, mark);
@@ -98,6 +100,7 @@ export class SiegeRun {
     });
     s.on('hit', ({ target, note, defeated }) => {
       flash(note.pitch.midi, 'right');
+      this.field.shoot(note, { target, progress: s.progress(target, now()) });
       if (defeated) {
         this.field.defeat(target);
         defeatedKinds.push((target.tag ?? 'grunt') as OgreKind);
@@ -112,7 +115,9 @@ export class SiegeRun {
     });
     s.on('wrong', (w) => {
       flash(w.midi, 'wrong');
-      if (w.target) this.field.miss(w.target, parseNote(w.played), s.progress(w.target, now()));
+      const played = parseNote(w.played);
+      this.field.shoot(played, null);
+      this.field.miss(played);
       this.say(`That was ${w.played}: missed!`, 'bad');
     });
     s.on('fizzle', () => this.say('Too much bashing! Steady: read the boulder first.', 'bad'));
