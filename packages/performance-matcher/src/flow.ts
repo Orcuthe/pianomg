@@ -78,7 +78,15 @@ export class FlowScorer {
   ) {
     this.score = score;
     const hands = new Set(options.hands ?? ['right', 'left']);
-    this.expected = score.notes.filter((n) => !n.grace && hands.has(n.hand));
+    // A key shared by two voices (one notehead with two stems) is played once, so expect it once.
+    const seen = new Set<string>();
+    this.expected = score.notes.filter((n) => {
+      if (n.grace || !hands.has(n.hand)) return false;
+      const key = `${n.hand}:${n.pitch.midi}:${n.start.toFixed(4)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     this.windows = { ...BEGINNER_WINDOWS, ...options.windows };
     this.minConfidence = options.minConfidence ?? 0.5;
     this.slack = { mic: 0.08, ...options.slack };

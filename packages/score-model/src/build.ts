@@ -13,6 +13,8 @@ import type {
 } from './types.js';
 
 const EPSILON = 1e-6;
+/** Bar lengths within this many quarter notes count as right: odd tuplets don't divide exactly. */
+const BAR_TOLERANCE = 0.01;
 
 /** A note as read from a file, positioned by bar and beat, before ties are joined. */
 export interface RawNote {
@@ -172,6 +174,11 @@ export function checkBars(measures: Measure[], measuresByPart: RawMeasure[][], p
       const expected = nominalLength(m.timeSignature);
       const isFirst = index === 0;
       const isLast = index === partMeasures.length - 1;
+      // Extra voices may stop early (score editors allow it), so a staff is only short when even its
+      // fullest voice is short.
+      const fullest = new Map<number, number>();
+      for (const v of m.voiceTotals) fullest.set(v.staff, Math.max(fullest.get(v.staff) ?? 0, v.total));
+      const shortStaves = new Set<number>();
       for (const v of m.voiceTotals) {
         const where = m.handForStaff ? HAND_LABEL[m.handForStaff(v.staff)] : `Staff ${v.staff}`;
         const label = `${where} (staff ${v.staff}, voice ${v.voice})`;
@@ -185,14 +192,15 @@ export function checkBars(measures: Measure[], measuresByPart: RawMeasure[][], p
           actual: v.total,
         };
         const sig = `${m.timeSignature.beats}/${m.timeSignature.beatType}`;
-        if (v.total > expected + EPSILON) {
+        if (v.total > expected + BAR_TOLERANCE) {
           issues.push({
             ...base,
             severity: 'error',
             code: 'measure-too-long',
             message: `Bar ${m.number}: ${label} has ${fmt(v.total)} beats, but ${sig} allows ${fmt(expected)}. Check for an extra note or a misread rhythm.`,
           });
-        } else if (v.total < expected - EPSILON) {
+        } else if (v.total < expected - BAR_TOLERANCE && v.total === fullest.get(v.staff) && !shortStaves.has(v.staff)) {
+          shortStaves.add(v.staff);
           const pickup = m.implicit || (isFirst && v.total > 0) || (isLast && firstIsPickup);
           if (pickup) continue;
           issues.push({

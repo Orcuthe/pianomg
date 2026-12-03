@@ -255,7 +255,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
     <section id="libraryScreen" aria-labelledby="libTitle">
       <div class="libTop">
         <div><h1 id="libTitle">Your pieces</h1><p class="muted">Add your own music as MusicXML (.musicxml or .mxl) or MIDI (.mid). Everything stays on this device.</p></div>
-        <label class="button primary fileButton">Add a piece<input id="addFile" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi"></label>
+        <label class="button primary fileButton">Add a piece<input id="addFile" type="file"></label>
       </div>
       <p id="addError" class="err" hidden></p>
       <ul id="pieces"></ul>
@@ -278,7 +278,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
       <a class="back" href="#/">← Your pieces</a>
       <h1>Check the piece</h1>
       <pianomg-score-doctor id="doctor"></pianomg-score-doctor>
-      <input id="addFile2" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi" hidden>
+      <input id="addFile2" type="file" hidden>
     </section>
 
     <!-- Practice -->

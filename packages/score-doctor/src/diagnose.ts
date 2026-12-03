@@ -160,11 +160,12 @@ export function diagnose(score: Score, options: DiagnoseOptions = {}): Diagnosis
     });
   }
 
-  // 5. The same key twice at the same moment in one hand: a scan read one note twice.
+  // 5. The same key twice at the same moment in one voice: a scan read one note twice. (Two voices
+  // sharing a note is normal notation, so that isn't flagged.)
   const seen = new Map<string, NoteEvent>();
   const doubled = new Map<number, NoteEvent[]>();
   for (const n of notes) {
-    const key = `${n.hand}:${n.pitch.midi}:${n.start.toFixed(4)}`;
+    const key = `${n.hand}:${n.staff}:${n.voice}:${n.pitch.midi}:${n.start.toFixed(4)}`;
     if (seen.has(key)) doubled.set(n.measureIndex, [...(doubled.get(n.measureIndex) ?? []), n]);
     else seen.set(key, n);
   }

@@ -8,7 +8,7 @@ import odeToJoy from './pieces/ode-to-joy.musicxml';
 import twinkle from './pieces/twinkle.musicxml';
 import lightlyRow from './pieces/lightly-row.musicxml';
 import { audio } from './audio.js';
-import { Library, type Listening, type PieceRecord, type Prefs } from './library.js';
+import { Library, readPieceFile, type Listening, type PieceRecord, type Prefs } from './library.js';
 import { ListeningSwitch, type HeardNote } from './listening.js';
 import { PracticeScreen } from './practice.js';
 import { SharedScreen } from './shared.js';
@@ -142,9 +142,8 @@ async function start() {
   async function addFile(file: File) {
     $('addError').hidden = true;
     try {
-      const text = /\.(musicxml|xml)$/i.test(file.name);
-      const data = text ? await file.text() : new Uint8Array(await file.arrayBuffer());
-      const { piece } = await library.add(file.name, data);
+      const { fileName, data } = await readPieceFile(file);
+      const { piece } = await library.add(fileName, data);
       go('check', piece.id);
     } catch (error) {
       fail(error);

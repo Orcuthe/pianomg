@@ -19,6 +19,28 @@ export interface PieceRecord {
   sharedId?: string;
 }
 
+/**
+ * Read a chosen file the way the app keeps it: MusicXML as text, .mxl and MIDI as bytes. The kind is
+ * worked out from what is inside, not the name, because some sites hand out compressed MusicXML (a zip)
+ * named ".musicxml". The returned name gets the extension that matches, so the shared library files it right.
+ */
+export function readPieceBytes(fileName: string, bytes: Uint8Array): { fileName: string; data: string | Uint8Array } {
+  const base = fileName.replace(/\.[^.]+$/, '') || 'piece';
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    return { fileName: /\.mxl$/i.test(fileName) ? fileName : `${base}.mxl`, data: bytes };
+  }
+  if (bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64) {
+    return { fileName: /\.midi?$/i.test(fileName) ? fileName : `${base}.mid`, data: bytes };
+  }
+  const text = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
+  return { fileName: /\.(musicxml|xml)$/i.test(fileName) ? fileName : `${base}.musicxml`, data: text };
+}
+
+/** `readPieceBytes` for a file the learner picked. */
+export async function readPieceFile(file: File): Promise<{ fileName: string; data: string | Uint8Array }> {
+  return readPieceBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
 /** How to listen to the learner. `off` makes the app a practice partner: it plays, the learner plays along. */
 export type Listening = 'off' | 'piano' | 'mic' | 'keys';
 export type PracticeMode = 'listen' | 'wait' | 'along';
