@@ -83,6 +83,6 @@ console.log(
   staged.length === 0
     ? '\nNothing new to publish.'
     : publish
-      ? `\nStaged ${staged.length} package(s). Approve each on npmjs.com (your package, then "Staged Packages") to make it public:\n  ${staged.join('\n  ')}`
+      ? `\nStaged ${staged.length} package(s). Approve them on npmjs.com (account settings, "Staged Packages" tab) to make them public:\n  ${staged.join('\n  ')}`
       : `\nPractice run passed for ${staged.length} package(s). Nothing was published:\n  ${staged.join('\n  ')}`,
 );
