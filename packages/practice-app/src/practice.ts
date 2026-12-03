@@ -2,10 +2,11 @@ import { loadScore, type Hand, type Score } from '@pianomg/score-model';
 import { PracticePlayer } from '@pianomg/practice-player';
 import { ScoreView } from '@pianomg/score-view';
 import { PianoRoll, colorsFromCss } from '@pianomg/piano-roll';
+import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import type { PracticeControlsElement } from '@pianomg/practice-controls';
 import { audio } from './audio.js';
-import { barProgress, type HandChoice, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
+import { barProgress, type Backing, type HandChoice, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 
@@ -15,11 +16,20 @@ interface ViewModeElement extends HTMLElement {
 
 const handsFor = (choice: HandChoice): Hand[] => (choice === 'both' ? ['right', 'left'] : [choice]);
 
+/** Which parts of the band play for each backing choice. */
+const BACKING_PARTS: Record<Backing, BackingParts> = {
+  off: { bass: false, chords: false, drums: false },
+  drums: { bass: false, chords: false, drums: true },
+  bass: { bass: true, chords: false, drums: true },
+  band: { bass: true, chords: true, drums: true },
+};
+
 /** The practice screen: sheet music, falling notes, controls, Wait mode, Play along, the report and history. */
 export class PracticeScreen {
   piece: PieceRecord | null = null;
   score: Score | null = null;
   player: PracticePlayer | null = null;
+  backing: Accompaniment | null = null;
   private sheet: ScoreView | null = null;
   private roll: PianoRoll | null = null;
   private settings: PieceSettings | null = null;
@@ -41,6 +51,8 @@ export class PracticeScreen {
       $('listenStatus').textContent = status.text;
       $('listenStatus').dataset.problem = String(status.problem);
       document.body.dataset.listening = status.mode;
+      // The microphone could take the band's chords for the learner's notes, so they drop out.
+      if (this.settings) this.setBacking(this.settings.backing, false);
       const mode = $<ViewModeElement>('listening');
       if (mode.value !== status.mode) mode.value = status.mode;
       // With listening off there is nothing to judge, so it is plain practice with the music.
@@ -84,6 +96,11 @@ export class PracticeScreen {
     for (const hand of s.mutedHands) this.player.setHandMuted(hand, true);
     if (s.loopBars) this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
     this.player.setMetronome(s.metronome);
+    this.backing = new Accompaniment(score, { instrument: audio.band });
+    this.player.addTrack(this.backing);
+    this.setBacking(s.backing, false);
+    this.setBackingVolume(s.backingVolume, false);
+    this.showChord();
     $<PracticeControlsElement>('controls').player = this.player;
     // Remember speed, loop, hands and metronome as they change.
     this.player.on('change', () => this.rememberPlayer());
@@ -132,6 +149,7 @@ export class PracticeScreen {
     this.player?.dispose();
     this.sheet?.dispose();
     this.player = null;
+    this.backing = null;
     this.sheet = null;
     this.roll = null;
     this.wait = null;
@@ -238,6 +256,7 @@ export class PracticeScreen {
     this.hideReport();
     this.follow();
     this.updateExpected();
+    this.setBacking(this.settings.backing, false);
   }
 
   private heard(note: HeardNote) {
@@ -407,7 +426,52 @@ export class PracticeScreen {
     this.saveTimer = window.setTimeout(() => void this.library.saveSettings(id, all), 300);
   }
 
+  // ---- backing band ----------------------------------------------------------------
+
+  setBacking(choice: Backing, save = true): void {
+    const control = $<ViewModeElement>('backing');
+    if (control.value !== choice) control.value = choice;
+    document.body.dataset.backing = choice;
+    if (!this.settings) return;
+    this.settings.backing = choice;
+    if (save) this.save({ backing: choice });
+    const parts = { ...BACKING_PARTS[choice] };
+    const mic = this.listening.mode === 'mic';
+    if (mic) parts.chords = false;
+    this.backing?.setParts(parts);
+    $('backingNote').textContent =
+      choice === 'off' ? 'A gentle band plays along with the music, at your speed. Try it in Listen or Play along.'
+      : mic && choice === 'band' ? 'With the microphone on, the band leaves out its chords so they aren’t mistaken for your notes. Headphones help too.'
+      : this.mode === 'wait' ? 'The band plays when the music plays, in Listen and Play along. Wait for me waits for you instead.'
+      : 'The band follows your speed and the loop.';
+  }
+
+  setBackingVolume(volume: number, save = true): void {
+    const v = Math.max(0, Math.min(1, volume));
+    audio.setBackingVolume(v);
+    $<HTMLInputElement>('backingVolume').value = String(Math.round(v * 100));
+    if (!this.settings) return;
+    this.settings.backingVolume = v;
+    if (save) this.save({ backingVolume: v });
+  }
+
+  /** Show the chord at the current position, so a teacher or parent can join in. */
+  private showChord() {
+    const beat = this.wait ? this.wait.position : this.player?.position;
+    const chord = beat === undefined ? undefined : this.backing?.chordAt(beat);
+    const text = chord ? chord.name : '–';
+    const el = $('chordNow');
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   private wire() {
+    const chordLoop = () => {
+      if (document.body.dataset.screen === 'practice' && this.backing) this.showChord();
+      requestAnimationFrame(chordLoop);
+    };
+    requestAnimationFrame(chordLoop);
+    $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
+    $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
     $('viewMode').addEventListener('change', (e) => this.setView((e as CustomEvent).detail.value));
     $('practiceMode').addEventListener('change', (e) => this.setPractice((e as CustomEvent).detail.value));
     $('youPlay').addEventListener('change', (e) => {

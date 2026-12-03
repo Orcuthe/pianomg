@@ -1,4 +1,5 @@
 import { MetronomeClick } from '@pianomg/practice-player';
+import { BackingSynth, type ScheduledBacking } from '@pianomg/accompaniment';
 
 /** A note for the synth: times in audio-context seconds. */
 export interface SynthNote {
@@ -81,6 +82,8 @@ export class Audio {
   ctx: AudioContext | null = null;
   piano: SynthPiano | null = null;
   metronome: MetronomeClick | null = null;
+  backing: BackingSynth | null = null;
+  private backingLevel = 0.6;
   onPlay: ((note: SynthNote) => void) | null = null;
 
   readonly clock = { get currentTime(): number { return audio.ctx?.currentTime ?? 0; } };
@@ -95,6 +98,20 @@ export class Audio {
     click: (time: number, accent: boolean) => this.metronome?.click(time, accent),
     stopAll: () => (this.metronome as { stopAll?: () => void } | null)?.stopAll?.(),
   };
+  /** The backing band. Its bass and chord notes go to `onPlay` too, so the microphone ignores them. */
+  readonly band = {
+    play: (s: ScheduledBacking) => {
+      this.backing?.play(s);
+      for (const midi of s.midi) this.onPlay?.({ midi, velocity: s.velocity, time: s.time, duration: s.duration });
+    },
+    stopAll: () => this.backing?.stopAll(),
+  };
+
+  /** Backing band volume, 0 to 1. */
+  setBackingVolume(volume: number): void {
+    this.backingLevel = volume;
+    if (this.backing) this.backing.volume = volume;
+  }
 
   ensure(): AudioContext {
     if (!this.ctx) {
@@ -102,6 +119,7 @@ export class Audio {
       this.ctx = new Ctor({ latencyHint: 'interactive' });
       this.piano = new SynthPiano(this.ctx);
       this.metronome = new MetronomeClick(this.ctx, { volume: 0.35 });
+      this.backing = new BackingSynth(this.ctx, { volume: this.backingLevel });
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;

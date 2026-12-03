@@ -1,6 +1,6 @@
 import { parseMusicXml } from '@pianomg/score-model';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PracticePlayer, type Instrument, type Metronome, type PlayerState, type ScheduledNote, type Ticker } from '../src/index.js';
+import { PracticePlayer, type Instrument, type Metronome, type PlayerState, type ScheduledNote, type Ticker, type TrackWindow } from '../src/index.js';
 
 // Two bars of 4/4 at 120 bpm, so one beat lasts 0.5 s.
 // Right hand: C5 D5 E5 F5 | G5 (whole). Left hand: C3 (whole) | E3 (whole).
@@ -302,5 +302,62 @@ describe('events', () => {
     off();
     player.pause();
     expect(seen).toEqual(['playing']);
+  });
+});
+
+describe('tracks', () => {
+  function recordingTrack() {
+    const windows: Array<{ from: number; to: number; end: number; jumped: boolean; at: number }> = [];
+    let stops = 0;
+    return {
+      windows,
+      get stops() {
+        return stops;
+      },
+      schedule(w: TrackWindow) {
+        windows.push({ from: w.from, to: w.to, end: w.end, jumped: w.jumped, at: Math.round(w.timeOfBeat(w.from) * 1000) / 1000 });
+      },
+      stopAll() {
+        stops++;
+      },
+    };
+  }
+
+  it('hands a track every stretch of the piece, joined end to end, in time with the music', () => {
+    const track = recordingTrack();
+    player.addTrack(track);
+    player.play();
+    advanceTo(5);
+    const w = track.windows;
+    expect(w[0]).toMatchObject({ from: 0, jumped: true, at: 0.05 });
+    for (let i = 1; i < w.length; i++) {
+      expect(w[i]!.from).toBeCloseTo(w[i - 1]!.to);
+      expect(w[i]!.jumped).toBe(false);
+    }
+    expect(w.at(-1)!.to).toBeCloseTo(8);
+  });
+
+  it('says when playback jumped back for a loop, and silences the track on pause', () => {
+    const track = recordingTrack();
+    player.addTrack(track);
+    player.setLoopBars(1, 1);
+    player.play();
+    advanceTo(4.2);
+    const jumps = track.windows.filter((w) => w.jumped);
+    expect(jumps.length).toBeGreaterThanOrEqual(2);
+    expect(jumps.every((w) => w.from === 4 && w.end === 8)).toBe(true);
+    player.pause();
+    expect(track.stops).toBeGreaterThan(0);
+  });
+
+  it('stops scheduling a removed track', () => {
+    const track = recordingTrack();
+    const remove = player.addTrack(track);
+    player.play();
+    remove();
+    const count = track.windows.length;
+    advanceTo(2);
+    expect(track.windows.length).toBe(count);
+    expect(track.stops).toBe(1);
   });
 });

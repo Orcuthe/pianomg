@@ -96,6 +96,11 @@ pianomg-view-mode{max-width:100%}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);padding:8px 4px 0}
 .legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
 pianomg-practice-controls{margin-top:16px}
+.backingStrip{margin:12px 0 0}
+.volume input{width:140px;accent-color:var(--lh);min-height:44px}
+.chord b{font-size:20px;font-weight:800;min-width:2.5em;display:inline-block}
+body[data-backing=off] .backingStrip .volume,body[data-backing=off] .backingStrip .chord{display:none}
+#backingNote{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
 .report{margin-top:16px;border:2px solid var(--lh);border-radius:16px;padding:16px 18px}
 .reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 #overall{font-size:34px;font-weight:800;letter-spacing:-.02em}
@@ -183,6 +188,12 @@ pianomg-practice-controls{margin-top:16px}
       </div>
 
       <pianomg-practice-controls id="controls"></pianomg-practice-controls>
+      <div class="strip backingStrip" aria-label="Backing band">
+        <div class="pgroup"><span class="plabel">Backing</span><pianomg-view-mode id="backing" value="off" label="Backing band" options="off:Off,drums:Drums,bass:Bass and drums,band:Full band"></pianomg-view-mode></div>
+        <label class="pgroup volume"><span class="plabel">Volume</span><input id="backingVolume" type="range" min="0" max="100" step="5" value="60"></label>
+        <span class="chord" aria-live="off"><span class="plabel">Chord</span> <b id="chordNow">–</b></span>
+        <p id="backingNote"></p>
+      </div>
 
       <section id="report" class="report" aria-label="How it went" hidden>
         <div class="reportTop"><h3>How it went</h3><span id="overall"></span></div>
@@ -229,7 +240,7 @@ pianomg-practice-controls{margin-top:16px}
           <div class="row"><button id="resetData" type="button">Remove all pieces and results</button></div>
         </div>
       </div>
-      <p class="foot">PianOMG is free and open source (MIT). Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). The built-in pieces are public domain. The piano sound is synthesised, so the app works with no downloads.</p>
+      <p class="foot">PianOMG is free and open source (MIT). Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). The built-in pieces are public domain. The piano and backing band are synthesised, so the app works with no downloads.</p>
     </section>
   </main>
 </div>

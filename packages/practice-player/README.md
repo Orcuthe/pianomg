@@ -47,6 +47,7 @@ player.position; // current beat; read it every animation frame to move a cursor
 | `setLoop(startBeat, endBeat)`, `setLoopBars(from, to)`, `clearLoop()` | A–B loop |
 | `setMetronome(on)`, `setCountIn(bars)` | Click on every beat (accent on beat 1) and count-in bars |
 | `position`, `measureIndex`, `state`, `speed`, `tempo`, `loop`, `settings` | Read the current state |
+| `addTrack(track)` | Add something that plays in time with the music, such as a backing track from [`@pianomg/accompaniment`](../accompaniment). Returns a remove function |
 | `on('statechange' \| 'loop' \| 'note' \| 'change', listener)` | Events. Returns an unsubscribe function |
 | `dispose()` | Stop and release the timer |
 
@@ -69,6 +70,10 @@ new PracticePlayer(score, {
 ```
 
 `PianoSampler` and `MetronomeClick` are the built-in Web Audio versions.
+
+### Tracks
+
+A track (`BeatTrack`) is extra sound that follows the player. Each time the player schedules notes it also calls `track.schedule({ from, to, end, jumped, speed, timeOfBeat })` for the same stretch of beats, and `track.stopAll()` on pause, stop and seek. `jumped` is true after a start, jump or loop, so a track can pick up a chord that should already be ringing. `timeOfBeat` converts beats to audio-clock time at the current speed.
 
 ## Piano samples
 

@@ -15,6 +15,25 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
 
+  packages/accompaniment:
+    dependencies:
+      '@pianomg/practice-player':
+        specifier: workspace:^
+        version: link:../practice-player
+      '@pianomg/score-model':
+        specifier: workspace:^
+        version: link:../score-model
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
   packages/mic-input:
     devDependencies:
       '@types/node':
@@ -79,6 +98,9 @@ importers:
       '@capacitor/core':
         specifier: 8.6.2
         version: 8.6.2
+      '@pianomg/accompaniment':
+        specifier: workspace:^
+        version: link:../accompaniment
       '@pianomg/mic-input':
         specifier: workspace:^
         version: link:../mic-input

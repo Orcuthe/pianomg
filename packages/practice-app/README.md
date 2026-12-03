@@ -9,6 +9,7 @@ Part of [PianOMG](../../README.md). MIT licensed. This is an app, not a library,
 - **Your pieces.** A library kept on the device. It comes with three public-domain pieces (Ode to Joy, Twinkle Twinkle Little Star and Lightly Row), and you add your own as MusicXML (.musicxml, .mxl) or MIDI (.mid).
 - **Import check.** Every new piece goes through [`@pianomg/score-doctor`](../score-doctor), which points out bars a scan probably got wrong, with **Listen** and **Show** buttons for each.
 - **Practice.** Sheet music and falling notes that follow the music, with speed, hands, loop, metronome and count-in. Each piece remembers its speed, loop, hands and view.
+- **Backing band.** Off, drums, bass and drums, or a full band with chords, from [`@pianomg/accompaniment`](../accompaniment). It follows the speed and loop and shows the chord as it goes. With the microphone on it leaves out its chords, which sit where a beginner's right hand plays, and its bass notes are passed to the microphone to ignore.
 - **The listening switch.** It has four settings:
   - **Off.** The app is a plain practice partner: it plays and the learner plays along on their own piano, with nothing judged.
   - **Screen keys.** The letter keys and taps on the drawn keyboard.
