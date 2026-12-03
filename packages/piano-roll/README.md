@@ -40,6 +40,7 @@ Size the canvas with CSS; the roll matches its pixels to the screen on every fra
 | `beatsVisible` | `8` | Beats of music above the keyboard. Notes fall at the same spacing at any practice speed |
 | `keyboardHeight` | a fifth of the canvas | Keyboard height in CSS pixels |
 | `showFingering` | `true` | Finger numbers on notes |
+| `suggestedFingering` | `null` | Extra finger numbers by note id for notes without one, such as `@pianomg/fingering`'s suggestions; drawn slanted |
 | `showNoteNames` | `false` | Letter names on notes |
 | `labelCs` | `true` | Label every C, with middle C as C4 |
 | `showBars` | `true` | Bar lines and numbers in the falling area |

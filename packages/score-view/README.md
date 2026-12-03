@@ -53,12 +53,13 @@ Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have n
 | --- | --- | --- |
 | `colorByHand` | `true` | Right and left hand in different colours |
 | `fingering` | `true` | Finger numbers from the score |
+| `suggestedFingering` | `null` | Extra finger numbers by note id for notes the score left without one, such as the `marked` suggestions from [`@pianomg/fingering`](../fingering). Drawn slanted in the `suggested` colour, where the score's own numbers go |
 | `noteNames` | `false` | Letter names under the notes |
 | `title` | `false` | Title and composer above the music |
 | `zoom` | `1` | Size of the music |
 | `followCursor` | `true` | Scroll to keep the cursor in view |
 | `scrollContainer` | the container | The element that scrolls |
-| `colors` | light theme | `rightHand`, `leftHand`, `ink`, `cursor`, `loop`, `noteName`, `wrong` |
+| `colors` | light theme | `rightHand`, `leftHand`, `ink`, `cursor`, `loop`, `noteName`, `wrong`, `suggested` |
 
 ## Notes
 

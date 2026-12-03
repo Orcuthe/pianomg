@@ -3,6 +3,7 @@ import { PracticePlayer } from '@pianomg/practice-player';
 import { ScoreView } from '@pianomg/score-view';
 import { PianoRoll, colorsFromCss } from '@pianomg/piano-roll';
 import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
+import { suggestFingering, type FingeringResult } from '@pianomg/fingering';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import { audio } from './audio.js';
 import { barProgress, nextSection, runSections, sectionProgress, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
@@ -66,6 +67,8 @@ export class PracticeScreen {
   private lastReport: Report | null = null;
   /** The piece's sections, each scored out of three stars. */
   private sections: Section[] = [];
+  /** Finger numbers for notes the score leaves without one. */
+  private fingering: FingeringResult | null = null;
   private saveTimer = 0;
   /** The wrong note on show, and until when (performance.now() ms). */
   private wrongNote: { note: WrongNote; until: number } | null = null;
@@ -125,6 +128,7 @@ export class PracticeScreen {
     this.close();
     this.piece = piece;
     this.score = loadScore(piece.data);
+    this.fingering = suggestFingering(this.score);
     this.sections = this.library.sections(piece);
     this.settings = await this.library.settings(piece.id);
     void this.library.touch(piece.id);
@@ -157,6 +161,7 @@ export class PracticeScreen {
     this.roll = new PianoRoll($<HTMLCanvasElement>('roll'), score, {
       colors: this.rollColours(),
       showFingering: look.fingering,
+      suggestedFingering: this.suggested('all'),
       showNoteNames: look.noteNames,
       mode: s.view === 'sheet' ? 'keyboard' : 'falling',
     });
@@ -174,7 +179,7 @@ export class PracticeScreen {
     if (!isMidi) {
       $('sheet').replaceChildren();
       try {
-        const view = await ScoreView.create($('sheet'), piece.data, { ...look, colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
+        const view = await ScoreView.create($('sheet'), piece.data, { ...look, suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
         if (id !== this.loadId) return view.dispose();
         this.sheet = view;
         this.follow();
@@ -523,8 +528,19 @@ export class PracticeScreen {
 
   restyle(): void {
     const look = this.prefs.look;
-    this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, showNoteNames: look.noteNames });
-    this.sheet?.setOptions({ ...look, colors: this.sheetColours() });
+    this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, suggestedFingering: this.suggested('all'), showNoteNames: look.noteNames });
+    this.sheet?.setOptions({ ...look, suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
+  }
+
+  /**
+   * Suggested fingers to show, when that's switched on: every one on the falling notes, where each note has room
+   * for its number, and on the sheet music only where the hand starts or moves, as a printed edition would.
+   */
+  private suggested(which: 'all' | 'marked'): Map<string, number> | null {
+    const f = this.fingering;
+    if (!f || !this.prefs.look.suggestFingers) return null;
+    if (which === 'all') return f.suggested;
+    return new Map([...f.marked].map((id) => [id, f.suggested.get(id)!]));
   }
 
   private rollColours() {
@@ -542,6 +558,7 @@ export class PracticeScreen {
       cursor: cssColour('--cursor'),
       loop: cssColour('--loopBand'),
       wrong: cssColour('--wrong'),
+      suggested: cssColour('--muted'),
     };
   }
 
@@ -728,7 +745,7 @@ export class PracticeScreen {
       const keySound = (e as CustomEvent).detail.value as KeySound;
       this.setPrefs(await this.library.savePrefs({ keySound }));
     });
-    for (const id of ['colorByHand', 'fingering', 'noteNames']) $(id).addEventListener('change', () => queueMicrotask(() => this.summarise()));
+    for (const id of ['colorByHand', 'fingering', 'suggestFingers', 'noteNames']) $(id).addEventListener('change', () => queueMicrotask(() => this.summarise()));
     $('sectionList').addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLElement>('[data-section]');
       if (button) this.loopSection(Number(button.dataset.section));

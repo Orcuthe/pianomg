@@ -230,7 +230,7 @@ export function diagnose(score: Score, options: DiagnoseOptions = {}): Diagnosis
       code: 'no-fingering',
       title: 'No finger numbers',
       detail: 'The score has no finger numbers. Many printed pieces only show a few, and scans often miss them.',
-      fix: 'Nothing to fix. Your teacher can suggest fingering.',
+      fix: 'Nothing to fix. Suggested finger numbers can fill the gaps, and your teacher may suggest others.',
     });
   }
 

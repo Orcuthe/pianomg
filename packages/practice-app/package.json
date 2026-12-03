@@ -15,6 +15,7 @@
     "@capacitor/core": "8.6.2",
     "@pianomg/accompaniment": "workspace:^",
     "@pianomg/drill-engine": "workspace:^",
+    "@pianomg/fingering": "workspace:^",
     "@pianomg/mic-input": "workspace:^",
     "@pianomg/midi-input": "workspace:^",
     "@pianomg/performance-matcher": "workspace:^",

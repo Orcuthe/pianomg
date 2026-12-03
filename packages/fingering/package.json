@@ -1,0 +1,31 @@
+{
+  "name": "@pianomg/fingering",
+  "version": "0.1.0",
+  "description": "Suggests piano finger numbers for notes a score leaves without them, keeping any fingering already written. Aimed at beginner pieces: one finger per key where the hand can stay put, thumb-under and finger-over moves where it can't, and simple chord shapes.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "keywords": ["piano", "fingering", "finger-numbers", "practice", "musicxml", "beginner"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

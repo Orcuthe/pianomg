@@ -23,7 +23,7 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 13 | [`drill-lab`](packages/drill-lab) | KeyQuest (web page and Android app): a note-reading RPG. Players, the village, the Forge, your gear, and a practice room of plain drills, on a digital piano, the microphone or the screen | v0.1 |
 | 14 | [`@pianomg/native-midi`](packages/native-midi) | Digital pianos over USB inside Capacitor Android apps, whose WebView has no Web MIDI | v0.1 |
 | 15 | [`@pianomg/keyquest-core`](packages/keyquest-core) | KeyQuest's game rules: the Forge's metals, blueprints, item grades and power, and players' saved progress | v0.1 |
-| 16 | `fingering` | Suggested finger numbers | Later |
+| 16 | [`@pianomg/fingering`](packages/fingering) | Suggests finger numbers where a score has none, keeping any that are written, for beginner pieces | v0.1 |
 
 ## Try it
 
