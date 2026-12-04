@@ -11,6 +11,10 @@ export interface TestNote {
   duration?: number;
   /** 0 to 1. Default 0.7. */
   velocity?: number;
+  /** Seconds for the note to reach full strength. Default 0.003 (a crisp strike). */
+  attack?: number;
+  /** A faint knock this many seconds before the strike, as a finger landing on the key makes. */
+  touch?: number;
 }
 
 export interface RenderOptions {
@@ -43,10 +47,20 @@ export function renderNotes(notes: readonly TestNote[], options: RenderOptions =
       const w = (2 * Math.PI * f) / sr;
       for (let i = first; i < last; i++) {
         const t = (i - first) / sr;
-        const attack = Math.min(1, t / 0.003);
+        const attack = Math.min(1, t / (n.attack ?? 0.003));
         const release = i - first > held ? Math.exp(-(i - first - held) / (0.05 * sr)) : 1;
         out[i] = out[i]! + amp * attack * release * Math.exp(-decay * t) * Math.sin(w * (i - first));
       }
+    }
+  }
+  for (const n of notes) {
+    if (!n.touch) continue;
+    // A short thud: a few milliseconds of low, fast-fading noise.
+    let s = Math.floor(n.midi * 7919 + n.start * 1e4);
+    const at = Math.floor((n.start - n.touch) * sr);
+    for (let i = 0; i < 0.012 * sr && at + i < out.length; i++) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      if (at + i >= 0) out[at + i] = out[at + i]! + 0.06 * (n.velocity ?? 0.7) * Math.exp(-i / (0.003 * sr)) * (s / 2 ** 31 - 1);
     }
   }
   const noise = options.noise ?? 0.002;

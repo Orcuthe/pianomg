@@ -207,6 +207,18 @@ describe('confirm: only piano-like notes', () => {
     expect(heardNotes).toBeGreaterThanOrEqual(40);
   }, 30_000);
 
+  it('keeps a note whose strike is caught a moment early (a finger landing, a softer attack)', () => {
+    // Replaying a real check-up showed good notes thrown away: the first look caught them
+    // half-arrived and measured their pitch off. A note rings on from before, as in a lesson.
+    for (const [prev, midi] of [[62, 64], [57, 59], [65, 64], [55, 53]] as const) {
+      for (const attack of [0.003, 0.03, 0.06]) {
+        const notes = [{ midi: prev, start: 0.3, duration: 1.2 }, { midi, start: 1.0, attack, touch: 0.04 }];
+        const heard = listen(notes, { noise: 0.004, expect: [midi], confirm: true }).filter((n) => n.time > 0.8);
+        expect(pitches(heard), `${midi} after ${prev}, attack ${attack}`).toContain(midi);
+      }
+    }
+  });
+
   it('hears a quick melody and a chord the same as without it', () => {
     const melody = [60, 62, 64, 65, 67, 65, 64, 62].map((midi, i) => ({ midi, start: 0.3 + i * 0.25, duration: 0.24 }));
     expect(pitches(listen(melody, { confirm: true }))).toEqual(pitches(listen(melody)));

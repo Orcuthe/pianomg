@@ -31,7 +31,7 @@ export interface ListenerOptions {
   echo?: EchoProfile | null;
   /**
    * Check each note again this many seconds later before reporting it (`true` is 0.1 s), and drop it
-   * unless it is still ringing at a steady pitch, as a piano string does. Knocks, claps and thuds
+   * unless it is still ringing, and then at a steady pitch over a further 0.05 s, as a piano string does. Knocks, claps and thuds
    * die away too fast, and voices waver in pitch, so they aren't taken for notes. Notes keep the
    * time they were struck; they are only reported a little later. Default off.
    */
@@ -42,6 +42,13 @@ export interface ListenerOptions {
 const SUSTAIN = 0.3;
 /** In a confirmed note, how far its pitch may drift between the two looks, in cents. */
 const STEADY_CENTS = 25;
+/**
+ * A confirmed note's pitch is compared between the second look and a third, this many seconds
+ * later. The first look can't be used for pitch: it starts at the strike, so it often catches the
+ * note half-arrived and measures it flat or sharp, which threw away good notes. (Found replaying a
+ * real check-up: a loud E4 and B3 were lost this way, and the child, unheard, moved on.)
+ */
+const THIRD_LOOK = 0.05;
 
 const HOP = 256;
 const ONSET_SIZE = 1024;
@@ -274,7 +281,8 @@ export class PitchListener {
     const out: MicNote[] = [];
     const confirm = this.options.confirm === true ? 0.1 : this.options.confirm || 0;
     const extra = Math.round(confirm * this.sampleRate);
-    while (this.pending.length && this.pending[0]!.readyAt + extra <= this.total) {
+    const third = extra > 0 ? Math.round(THIRD_LOOK * this.sampleRate) : 0;
+    while (this.pending.length && this.pending[0]!.readyAt + extra + third <= this.total) {
       const p = this.pending.shift()!;
       const after = magnitudeSpectrum(this.slice(p.readyAt, this.size));
       // Only what the strike added: notes still ringing from before are mostly gone from the difference.
@@ -298,7 +306,7 @@ export class PitchListener {
         suppressed: this.suppressed.keys(),
       });
       const velocity = Math.min(1, 0.2 + p.strength);
-      const kept = extra > 0 ? this.confirmed(notes.map((n) => n.midi), after, p.before, p.readyAt + extra) : null;
+      const kept = extra > 0 ? this.confirmed(notes.map((n) => n.midi), after, p.before, p.readyAt + extra, p.readyAt + extra + third) : null;
       for (const n of notes) if (!kept || kept.has(n.midi)) out.push({ type: 'on', midi: n.midi, velocity, time, source: 'mic', confidence: n.confidence });
     }
     return out;
@@ -307,29 +315,34 @@ export class PitchListener {
   /**
    * Of the notes found in the window `first` (with `before`, what was ringing before the strike),
    * those still there in the window ending at sample `end`: still ringing, with at least `SUSTAIN`
-   * of their strength, and at the same pitch, within `STEADY_CENTS`.
+   * of their strength, and at the same pitch there and in the window ending at `thirdEnd`, within
+   * `STEADY_CENTS`.
    */
-  private confirmed(midis: readonly number[], first: Float32Array, before: Float32Array, end: number): Set<number> {
+  private confirmed(midis: readonly number[], first: Float32Array, before: Float32Array, end: number, thirdEnd: number): Set<number> {
     const later = magnitudeSpectrum(this.slice(end, this.size));
+    let third: Float32Array | null = null;
     const kept = new Set<number>();
     const { sampleRate, size } = this;
     for (const midi of midis) {
       const then = salience(first, midi, sampleRate, size).sum - salience(before, midi, sampleRate, size).sum;
       const now = salience(later, midi, sampleRate, size).sum;
       if (now < SUSTAIN * Math.max(0, then)) continue;
+      // Still ringing: now check it holds a steady pitch, as a string does and a voice doesn't.
+      third ??= magnitudeSpectrum(this.slice(thirdEnd, size));
+      const [x, y] = [later, third];
       // Compare the pitch on the note's strongest harmonic, where it is measured most precisely.
       const f0 = midiToFrequency(midi);
       let harmonic = 1;
       let strongest = 0;
       for (let h = 1; h <= 8 && f0 * h <= sampleRate * 0.45; h++) {
-        const p = peakNear(first, f0 * h, sampleRate, size);
+        const p = peakNear(x, f0 * h, sampleRate, size);
         if (p > strongest) {
           strongest = p;
           harmonic = h;
         }
       }
-      const a = peakFrequency(first, f0 * harmonic, sampleRate, size);
-      const b = peakFrequency(later, f0 * harmonic, sampleRate, size);
+      const a = peakFrequency(x, f0 * harmonic, sampleRate, size);
+      const b = peakFrequency(y, f0 * harmonic, sampleRate, size);
       if (a === null || b === null || Math.abs(1200 * Math.log2(b / a)) > STEADY_CENTS) continue;
       kept.add(midi);
     }

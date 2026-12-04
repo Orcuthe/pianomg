@@ -28,7 +28,7 @@ import {
 } from '@pianomg/keyquest-core';
 import { Battlefield } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
-import { RANGES, type RangeId } from './diag.js';
+import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
 import { shareFiles } from './share.js';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
@@ -79,6 +79,7 @@ const checkup = new Checkup(inputs, new GrandStave($('diagStave')), new KeyStrip
   prompt: $('diagPrompt'),
   count: $('diagCount'),
   heard: $('diagHeard'),
+  beats: $('diagBeats'),
 });
 
 inputs.onNote = (note) => {
@@ -716,19 +717,27 @@ function renderDiag() {
 function aboutDiag() {
   const range = $<HTMLSelectElement>('diagRange').value as RangeId;
   const rounds = Number($<HTMLSelectElement>('diagRounds').value);
+  const pace = $<HTMLSelectElement>('diagPace').value as PaceId;
   const keys = range === 'middle' ? 15 : 29;
   const notes = rounds * (2 * keys - 2) + 1;
-  $('diagAbout').textContent = `${notes} notes, about ${Math.ceil((notes * 2.2) / 60)} minutes. ${RANGES[range].name}. Use the piano you normally play, in its usual place, with the tablet where it usually sits. Best done in a normally quiet room: talking and other sounds will be recorded too.`;
+  const seconds = notes * (BEATS.ready + BEATS.hold + BEATS.gap) * PACES[pace];
+  $('diagAbout').textContent = `${notes} notes, about ${Math.max(1, Math.round(seconds / 60))} ${seconds < 90 ? 'minute' : 'minutes'}. ${RANGES[range].name}. Use the piano you normally play, in its usual place, with the tablet where it usually sits. Best done in a normally quiet room: talking and other sounds will be recorded too.`;
 }
 $('diagRange').addEventListener('change', aboutDiag);
 $('diagRounds').addEventListener('change', aboutDiag);
+$('diagPace').addEventListener('change', aboutDiag);
 $('toDiag').addEventListener('click', () => show('diag'));
 $('diagStart').addEventListener('click', async () => {
   $('diagError').textContent = '';
   $('diagSetup').hidden = true;
   $('diagRun').hidden = false;
   try {
-    const result = await checkup.run($<HTMLSelectElement>('diagRange').value as RangeId, Number($<HTMLSelectElement>('diagRounds').value), store.device.roomThreshold ?? null);
+    const result = await checkup.run(
+      $<HTMLSelectElement>('diagRange').value as RangeId,
+      Number($<HTMLSelectElement>('diagRounds').value),
+      $<HTMLSelectElement>('diagPace').value as PaceId,
+      store.device.roomThreshold ?? null,
+    );
     $('diagRun').hidden = true;
     if (!result) return renderDiag();
     diagResult = result;

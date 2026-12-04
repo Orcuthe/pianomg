@@ -76,24 +76,34 @@ describe('microphone check-up', () => {
     expect(checkupPrompts('wide', 1)).toHaveLength(57);
   });
 
-  it('sorts each answer and writes a report that can be pasted', async () => {
+  it('keeps a steady beat: three to count in, play, hold, let go, a quiet gap', async () => {
+    const { schedule } = await import('../src/diag.js');
+    const [a, b] = schedule(2, 10, 0.5);
+    expect(a).toEqual({ readyAt: 10, cueAt: 11.5, letGoAt: 12.5, endAt: 13 });
+    expect(b!.readyAt).toBe(13);
+  });
+
+  it('judges the first note in answer time, counts notes in the gaps, and writes a report that can be pasted', async () => {
     const { checkupReport, verdict, encodeWav } = await import('../src/diag.js');
     const { parseNote } = await import('@pianomg/drill-engine');
     const h = (midi: number, at = 0.5, confidence = 0.9) => ({ midi, at, confidence, velocity: 0.6 });
     const c4 = parseNote('C4');
+    const times = { readyAt: 0, cueAt: 1.8, letGoAt: 3, endAt: 3.6 };
     const entries = [
-      { index: 0, expected: c4, shownAt: 0, raw: [h(60), h(72, 0.5, 0.6)], picked: [h(60)] },
-      { index: 1, expected: c4, shownAt: 0, raw: [h(72)], picked: [h(72)] },
-      { index: 2, expected: c4, shownAt: 0, raw: [h(62)], picked: [h(62)] },
-      { index: 3, expected: c4, shownAt: 0, raw: [], picked: [] },
+      { index: 0, expected: c4, ...times, raw: [h(60), h(72, 0.5, 0.6)], picked: [h(60)] },
+      { index: 1, expected: c4, ...times, raw: [h(72)], picked: [h(72)] },
+      { index: 2, expected: c4, ...times, raw: [h(64, -1.2), h(62)], picked: [h(64, -1.2), h(62)] }, // a stray while counting in
+      { index: 3, expected: c4, ...times, raw: [], picked: [] },
     ];
     expect(entries.map(verdict)).toEqual(['right', 'octave', 'near', 'nothing']);
-    const report = checkupReport(entries, { started: new Date(0), device: 'Test tablet', microphone: 'Built-in', sampleRate: 48000, roomThreshold: 1.2, range: 'middle', rounds: 1 });
-    expect(report).toContain('Right first time: 1 of 4 (25%)');
+    const report = checkupReport(entries, { started: new Date(0), device: 'Test tablet', microphone: 'Built-in', sampleRate: 48000, roomThreshold: 1.2, range: 'middle', rounds: 1, pace: 'steady' });
+    expect(report).toContain('Right: 1 of 4 (25%)');
     expect(report).toContain('Octave out: 1. Next-door note: 1. Other wrong note: 0. Nothing heard: 1.');
-    expect(report).toContain('Extra notes reported alongside: 1 (in 1 of 4 prompts)');
+    expect(report).toContain('Heard in the quiet gaps, where there should be nothing: 1 note (around 1 of 4 notes)');
+    expect(report).toContain('From "Play!" to the note heard: typically 0.50 s');
     expect(report).toMatch(/C4\s+1\/4\s+heard C5, D4, nothing/);
     expect(report).toMatch(/1 C4\s+right\s+C4\* 0\.90 @0\.50s \| C5 0\.60 @0\.50s/);
+    expect(report).toMatch(/E4\* 0\.90 @-1\.20s \(gap\)/);
     const wav = encodeWav(new Float32Array([0, 0.5, -1]), 48000);
     expect(new TextDecoder().decode(wav.slice(0, 4))).toBe('RIFF');
     expect(wav.length).toBe(44 + 6);

@@ -127,6 +127,12 @@ svg.shake{animation:shake .35s}
 .gear article.best{outline:3px solid var(--gold)}
 @media (max-width:600px){#siegeHud div{font-size:13px;flex-direction:column;align-items:center;gap:0}#siegeHud strong{font-size:20px}#feedback{font-size:21px;line-height:1.3;min-height:2.6em}}
 @media (max-height:520px){header{display:none}main{padding-top:6px;padding-bottom:4px}#feedback{font-size:20px;min-height:30px;margin:2px 0}#keys{height:84px;margin-top:4px}#forgeScene{height:62px}.status{min-height:0}.status button{min-height:40px;padding:4px 14px}}
+/* Check-up beat */
+.beats{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap}
+.beats span{flex:1;min-width:52px;text-align:center;padding:10px 4px;border-radius:10px;background:var(--panel);font-weight:700;font-size:20px;opacity:.45;transition:opacity .08s,background .08s}
+.beats span.on{opacity:1;background:var(--accent);color:#fff}
+.beats span:nth-child(4).on{background:#2f9e5f}
+.beats span:nth-child(6).on{background:#8a8f98}
 /* Input indicator and Settings */
 .homebar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
 .chip{min-height:44px;padding:6px 14px;font-size:16px;font-weight:600;border-radius:999px}
@@ -273,10 +279,11 @@ svg.shake{animation:shake .35s}
   <section id="diagScreen" aria-label="Microphone check-up">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Microphone check-up</h2><button class="small" id="diagBack">Back to Settings</button></div>
     <div id="diagSetup">
-      <p class="about" style="margin-top:8px">This isn't a game: it's a test of the microphone. The app shows one note at a time, on the stave and lit on the keyboard. Play exactly that key, firmly, then wait for the next. It goes up the white keys and back down, a few times over, and records everything the microphone heard, with the sound itself, so you can share it.</p>
+      <p class="about" style="margin-top:8px">This isn't a game: it's a test of the microphone, so it doesn't matter if you're quick at reading. Each key lights up on the keyboard below, and a count runs on a steady beat: <strong>3, 2, 1, Play!</strong> Play that key firmly on <strong>Play!</strong>, keep it down for <strong>Hold</strong>, and let go on <strong>Let go</strong>. The next key comes on the beat, whatever the microphone heard. The app records everything it heard, and the sound itself, so you can share them.</p>
       <div class="grid" style="margin-top:12px">
         <label>Range<select id="diagRange"><option value="middle">Middle: C3 to C5 (15 white keys)</option><option value="wide">Wide: C2 to C6 (29 white keys)</option></select></label>
-        <label>Times up and down<select id="diagRounds"><option value="1">Once</option><option value="2" selected>Twice</option><option value="3">Three times</option></select></label>
+        <label>Times up and down<select id="diagRounds"><option value="1" selected>Once</option><option value="2">Twice</option><option value="3">Three times</option></select></label>
+        <label>Pace<select id="diagPace"><option value="steady" selected>Steady</option><option value="relaxed">Relaxed</option></select></label>
       </div>
       <p id="diagAbout" class="note"></p>
       <p id="diagError" class="err" role="alert"></p>
@@ -284,8 +291,9 @@ svg.shake{animation:shake .35s}
     </div>
     <div id="diagRun" hidden>
       <div class="status"><strong id="diagPrompt" style="font-size:30px"></strong><span id="diagCount" class="muted"></span><button id="diagStop" class="small">Stop</button></div>
-      <div id="diagStave"></div>
+      <div id="diagBeats" class="beats" aria-hidden="true"></div>
       <canvas id="diagKeys" aria-hidden="true" style="display:block;width:100%;height:110px;margin-top:8px;border-radius:8px"></canvas>
+      <div id="diagStave"></div>
       <p id="diagHeard" class="about" style="font-size:20px;margin-top:10px" aria-live="polite"></p>
     </div>
     <div id="diagDone" hidden>
