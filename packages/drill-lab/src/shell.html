@@ -88,29 +88,18 @@ button:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){.hammer.swing,.spark{animation:none}}
 #battlefield{margin-top:4px}
 #battlefield svg{display:block;width:100%;height:100%}
-.ogre-body{transform-box:fill-box;transform-origin:50% 100%}
-.ogre-body.hurt{animation:hurt .3s ease-out}
-@keyframes hurt{30%{opacity:.45}}
-.ogre-body.down.left{animation:fall-left .7s ease-in forwards}
-.ogre-body.down.right{animation:fall-right .7s ease-in forwards}
-@keyframes fall-left{to{transform:translateX(-34px) rotate(-28deg);opacity:0}}
-@keyframes fall-right{to{transform:translateX(34px) rotate(28deg);opacity:0}}
-.ogre .coin{transform-box:fill-box;animation:coin .7s ease-out forwards}
-@keyframes coin{to{transform:translateY(-30px);opacity:0}}
-svg.shake{animation:shake .35s}
-@keyframes shake{25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+.boulder.down .stone{fill:#aaa398;stroke:#6c665d}
+.boulder.down{opacity:.6}
+.boulder.down .speck{opacity:.25}
+.tower.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-3px)}50%{transform:translateX(3px)}75%{transform:translateX(-2px)}}
 .miss{animation:missfade .9s forwards}
 @keyframes missfade{70%{opacity:1}to{opacity:0}}
-.volley .trail{stroke-dasharray:calc(var(--len) * 1px);stroke-dashoffset:calc(var(--len) * 1px);animation:loose .16s linear forwards,trailfade .9s ease-in forwards}
-@keyframes loose{to{stroke-dashoffset:0}}
-@keyframes trailfade{60%{opacity:1}to{opacity:0}}
-.volley .arrowhead{opacity:0;animation:arrive .9s forwards}
-@keyframes arrive{0%,15%{opacity:0}18%,60%{opacity:1}to{opacity:0}}
 #siegeHud{display:flex;gap:10px;margin:4px 0 0}
 #siegeHud div{flex:1;background:var(--panel);border-radius:12px;padding:4px 10px;display:flex;align-items:baseline;justify-content:center;gap:8px;font-size:16px;color:var(--muted)}
 #siegeHud strong{font-size:24px;color:var(--ink)}
 .walls{letter-spacing:2px;color:#9a8f7d;font-weight:700}
-@media (prefers-reduced-motion:reduce){.ogre-body.hurt,.ogre .coin,svg.shake,.miss{animation:none}.ogre-body.down{animation:none;opacity:0}.volley .trail{animation:none;stroke-dasharray:none}.volley .arrowhead{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.tower.shake,.miss{animation:none}}
 #keys{display:block;width:100%;height:clamp(90px,16vh,150px);touch-action:none;margin-top:10px;border-radius:8px}
 #debrief,#forgedLines,#siegeLines{font-size:21px;line-height:1.5;padding-left:1.2em}
 #debrief li,#forgedLines li,#siegeLines li{margin:6px 0}

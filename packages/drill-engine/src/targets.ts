@@ -37,6 +37,13 @@ export interface Target {
   travel: number;
   /** Wrong keys counted against the current note. */
   wrongForNote: number;
+  /**
+   * After a hit it survives, it recovers until this time (see `TargetSettings.recover`): it stands
+   * still, can't be hit, and its new note counts as shown from then. 0 when it isn't recovering.
+   */
+  recoveringUntil: number;
+  /** Where it stands while recovering (its progress, 0 to 1). */
+  recoveringAt: number;
   /** Free for the app's own use, such as which kind of raider it is. */
   tag?: string;
 }
@@ -63,6 +70,12 @@ export interface TargetSettings {
   lives?: number;
   /** How far a hit pushes a tough target back, as a share of its travel time. Default 0.3. */
   pushBack?: number;
+  /**
+   * Seconds a tough target takes to recover from a hit it survives, such as an ogre picking up the
+   * boulder it dropped. Meanwhile it stands still and can't be hit; its new note is shown, and its
+   * reading time counts, from the end. Default 0.
+   */
+  recover?: number;
   judge?: Partial<Pick<JudgeSettings, 'octave' | 'micOctave' | 'minConfidence' | 'fizzle'>>;
   selection?: Selection;
   stats?: StatsBook;
@@ -145,6 +158,7 @@ export class TargetSession {
 
   /** How far along its road a target is: 0 just appeared, 1 arrived. */
   progress(target: Target, now: number): number {
+    if (now < target.recoveringUntil) return target.recoveringAt;
     return Math.max(0, Math.min(1, 1 - (target.deadline - now) / target.travel));
   }
 
@@ -194,8 +208,9 @@ export class TargetSession {
     if (this.state !== 'running') return this.emit('ignored', { note, reason: 'not-asking' });
     if ((note.confidence ?? 1) < this.judge.minConfidence) return this.emit('ignored', { note, reason: 'unsure' });
     if (note.time < this.cooldownUntil) return this.emit('ignored', { note, reason: 'cooldown' });
-    // Earliest deadline first, so a key matching two targets stops the nearer one.
-    const live = [...this._live].sort((a, b) => a.deadline - b.deadline);
+    // Earliest deadline first, so a key matching two targets stops the nearer one. A recovering
+    // target's new note isn't showing yet, so it can't be hit or played at.
+    const live = [...this._live].filter((t) => note.time >= t.recoveringUntil).sort((a, b) => a.deadline - b.deadline);
     for (const target of live) {
       const match = this.matches(target.note, note);
       if (match) return this.hit(target, note, match === 'octave');
@@ -229,6 +244,8 @@ export class TargetSession {
       deadline: now + travel,
       travel,
       wrongForNote: 0,
+      recoveringUntil: 0,
+      recoveringAt: 0,
       tag: this.settings.tag?.(index),
     };
     this._live.push(target);
@@ -293,9 +310,14 @@ export class TargetSession {
     } else {
       // Staggered: pushed back a little, and the next hit needs a different note.
       target.note = this.freshNote(note);
-      target.noteShown = played.time;
       target.wrongForNote = 0;
-      target.deadline = Math.min(played.time + target.travel, target.deadline + target.travel * this.settings.pushBack);
+      const pushed = Math.min(played.time + target.travel, target.deadline + target.travel * this.settings.pushBack);
+      const recover = this.settings.recover ?? 0;
+      target.recoveringAt = this.progress({ ...target, deadline: pushed, recoveringUntil: 0 }, played.time);
+      target.recoveringUntil = recover > 0 ? played.time + recover : 0;
+      // The clock stops while it recovers: it carries on from where it stood.
+      target.deadline = pushed + recover;
+      target.noteShown = played.time + recover;
     }
     this.emit('hit', { target, note, reaction, defeated, octaveSlip });
     this.tick(played.time);

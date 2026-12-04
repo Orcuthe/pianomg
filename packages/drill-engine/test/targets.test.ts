@@ -36,6 +36,27 @@ describe('several notes at once', () => {
     expect(s.defeated).toBe(1);
   });
 
+  it('lets a tough target recover after a hit: standing still, not hittable, its new note shown afterwards', () => {
+    const { s, events } = siege({ concurrent: 1, toughness: () => 2, pushBack: 0, recover: 2, travel: { start: 10, min: 10, max: 10, factor: 1 } });
+    s.start(0);
+    const t = s.live[0]!;
+    s.heard({ midi: t.note.pitch.midi, time: 4 });
+    expect(t.hitsLeft).toBe(1);
+    // Stood still at 40% of the road while it recovers, then walks on from there.
+    expect(s.progress(t, 4.5)).toBeCloseTo(0.4);
+    expect(s.progress(t, 5.9)).toBeCloseTo(0.4);
+    expect(s.progress(t, 7)).toBeCloseTo(0.5);
+    // Its new note can't be played before it's lifted…
+    s.heard({ midi: t.note.pitch.midi, time: 5 });
+    expect(t.hitsLeft).toBe(1);
+    // …and its reading time counts from then.
+    s.heard({ midi: t.note.pitch.midi, time: 7 });
+    const hits = events.filter(([e]) => e === 'hit').map(([, v]) => v as TargetEvents['hit']);
+    expect(hits).toHaveLength(2);
+    expect(hits[1]!.reaction).toBeCloseTo(1);
+    expect(hits[1]!.defeated).toBe(true);
+  });
+
   it('makes a tough target need a different note for each hit, and pushes it back', () => {
     const { s, events } = siege({ concurrent: 1, toughness: () => 3, travel: { start: 10, min: 10, max: 10, factor: 1 } });
     s.start(0);
