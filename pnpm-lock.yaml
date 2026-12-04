@@ -61,6 +61,9 @@ importers:
       '@capacitor/share':
         specifier: 8.0.3
         version: 8.0.3(@capacitor/core@8.6.2)
+      '@pianomg/accompaniment':
+        specifier: workspace:^
+        version: link:../accompaniment
       '@pianomg/drill-engine':
         specifier: workspace:^
         version: link:../drill-engine

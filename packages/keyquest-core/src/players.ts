@@ -1,4 +1,5 @@
 import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type Item, type MetalId } from './forge.js';
+import { parseJourneys, type JourneyProgress } from './traversal.js';
 import { SHELF_PRICES, SHELF_START, parsePotions, type Potion } from './alchemy.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
 import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
@@ -33,6 +34,8 @@ export interface Player {
   /** Potions on the shelf, and how many bottles the shelf holds. */
   potions: Potion[];
   shelf: number;
+  /** Traversal: each journey's stage and tempo, by route and hand. */
+  journeys: Record<string, JourneyProgress>;
 }
 
 const shelfOf = (n: unknown): number => (typeof n === 'number' && n >= SHELF_START ? Math.min(SHELF_START + SHELF_PRICES.length, Math.floor(n)) : SHELF_START);
@@ -56,7 +59,7 @@ export function addPlayer(save: Save, name: string, now = Date.now(), stats: unk
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!clean) throw new PlayerNameError('Type a name first.');
   if (save.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new PlayerNameError(`There's already a player called ${clean}.`);
-  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'], potions: [], shelf: SHELF_START };
+  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'], potions: [], shelf: SHELF_START, journeys: {} };
   save.players.push(player);
   save.current = player.id;
   return player;
@@ -139,6 +142,7 @@ export function parseSave(data: unknown): Save {
       found: Array.isArray(p.found) ? p.found.filter(isMetal) : ['copper'],
       shelf: shelfOf(p.shelf),
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
+      journeys: parseJourneys(p.journeys),
     });
   }
   const current = typeof d.current === 'string' && players.some((p) => p.id === d.current) ? d.current : null;

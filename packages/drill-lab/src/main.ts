@@ -47,6 +47,17 @@ import {
   type OgreKind,
   type RoadsId,
   DASH_LEVELS,
+  ROUTES,
+  STAGES,
+  addMetal,
+  journeyFinds,
+  journeyGold,
+  journeyNotes,
+  journeyProgress,
+  makeTune,
+  recordJourney,
+  type Hand,
+  type RouteId,
   BREW_LENGTH,
   POTIONS,
   RARE_PRICE,
@@ -79,6 +90,10 @@ import {
 } from '@pianomg/keyquest-core';
 import { DashRun } from './dashrun.js';
 import { Cauldron, bottle } from './labart.js';
+import { BackingSynth } from '@pianomg/accompaniment';
+import { JourneyScene } from './journeyart.js';
+import { ScoreStrip } from './scorestrip.js';
+import { TraversalRun } from './traversalrun.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
@@ -104,7 +119,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -147,7 +162,8 @@ const checkup = new Checkup(inputs, new GrandStave($('diagStave')), new KeyStrip
 inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
-  if (siege.active) siege.heard(note);
+  if (travel.active) travel.heardKey(note);
+  else if (siege.active) siege.heard(note);
   else if (dash.active) dash.heard(note);
   else view.heard(note);
 };
@@ -163,6 +179,7 @@ function show(screen: Screen) {
   if (screen === 'siege') renderSiege();
   if (screen === 'dash') renderDash();
   if (screen === 'lab') renderLab();
+  if (screen === 'travel') renderTravel();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -215,6 +232,10 @@ function renderHome() {
   $('dashSummary').textContent = bests.length
     ? `${stars} of ${DASH_LEVELS.length * 3} stars across the levels. Can you beat your best times?`
     : `Race through ${DASH_LENGTH} notes. How fast can you read them?`;
+  const best = (['fields', 'valley', 'hills'] as const).map((r) => Math.max(journeyProgress(player, r, 'right').stage, journeyProgress(player, r, 'left').stage));
+  $('travelSummary').textContent = best.some((st) => st > 1)
+    ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
+    : 'Journey across the land to music: play the gold notes in time.';
   $('labSummary').textContent = player.potions.length
     ? `${player.potions.length} of ${player.shelf} bottles on your shelf. Brew more from the notes you find hardest.`
     : 'Brew potions from the notes you find hardest. No clock.';
@@ -271,6 +292,9 @@ function renderSettings() {
   $('inputAbout').textContent = INPUT_ABOUT[kindOf(current)];
   $('midiBox').hidden = current !== 'midi';
   $('micBox').hidden = current !== 'mic';
+  $('timingBox').hidden = current === 'screen';
+  const t = deviceLatency();
+  $('timingStatus').textContent = t.checked ? `Checked: ${Math.round(t.seconds * 1000)} ms late.` : 'Not checked yet for this piano or microphone.';
   renderPlayerAdmin();
 }
 
@@ -410,10 +434,23 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel') {
   const forge = mode === true;
   const battle = mode === 'siege';
+  const journey = mode === 'travel';
   $('cauldron').hidden = mode !== 'lab';
+  $('journey').hidden = !journey;
+  $('scoreStrip').hidden = !journey;
+  if (journey) {
+    $('heat').hidden = true;
+    $('forgeScene').hidden = true;
+    $('battlefield').hidden = true;
+    $('siegeHud').hidden = true;
+    $('dashHud').hidden = true;
+    $('stave').hidden = true;
+    show('drill');
+    return;
+  }
   $('belt').hidden = true;
   $('dashHud').hidden = mode !== 'dash';
   if (mode === 'dash') $('heat').hidden = true;
@@ -1096,6 +1133,170 @@ $('toLab').addEventListener('click', () => show('lab'));
 $('startBrew').addEventListener('click', () => void startBrew());
 $('brewAgain').addEventListener('click', () => show('lab'));
 
+// ---- Traversal ----
+const scoreStrip = new ScoreStrip($('scoreStrip'));
+const journeyScene = new JourneyScene($('journey'));
+const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
+let travelRoute: RouteId = 'fields';
+let travelHand: Hand = 'right';
+
+/** The piano or microphone listened to now, for its timing: a name to keep the check under. */
+function deviceName(): string | null {
+  const input = store.device.input;
+  if (input === 'midi') return pianos.length ? `piano:${pianos.map((p) => p.name).join(', ')}` : null;
+  if (input === 'mic') return `mic:${inputs.mic?.label ?? 'microphone'}`;
+  return null;
+}
+/** How late the device's notes arrive: the check's answer, or a fair guess until it's done. */
+function deviceLatency(): { seconds: number; checked: boolean } {
+  const input = store.device.input;
+  const name = deviceName();
+  const saved = name ? store.device.timings[name] : undefined;
+  if (saved !== undefined) return { seconds: saved, checked: true };
+  return { seconds: input === 'mic' ? 0.12 : input === 'midi' ? 0.03 : 0, checked: input === 'screen' };
+}
+
+function renderTravel() {
+  const player = store.player;
+  if (!player) return show('players');
+  const c = player.choices;
+  if (typeof c.travelRoute === 'string' && ROUTES.some((r) => r.id === c.travelRoute)) travelRoute = c.travelRoute as RouteId;
+  if (c.travelHand === 'left' || c.travelHand === 'right') travelHand = c.travelHand;
+  const pickRoute = (id: RouteId) => {
+    travelRoute = id;
+    player.choices.travelRoute = id;
+    store.persist();
+    renderTravel();
+  };
+  $('routes').replaceChildren(
+    ...ROUTES.map((r) => {
+      const right = journeyProgress(player, r.id, 'right');
+      const left = journeyProgress(player, r.id, 'left');
+      return choiceButton(r.name, `Right hand: stage ${right.stage}, ${right.tempo} beats a minute. Left hand: stage ${left.stage}, ${left.tempo}.`, r.id === travelRoute, true, () => pickRoute(r.id));
+    }),
+  );
+  $('hands').replaceChildren(
+    ...(['right', 'left'] as const).map((h) =>
+      choiceButton(h === 'right' ? 'Right hand' : 'Left hand', h === 'right' ? 'The tune on the treble stave' : 'The tune on the bass stave', h === travelHand, true, () => {
+        travelHand = h;
+        player.choices.travelHand = h;
+        store.persist();
+        renderTravel();
+      }),
+    ),
+  );
+  const p = journeyProgress(player, travelRoute, travelHand);
+  const notes = journeyNotes(travelRoute, travelHand);
+  $('journeyAbout').textContent =
+    `Stage ${p.stage} of 4: ${STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute. Notes ${notes[0]!.pitch.name} to ${notes[notes.length - 1]!.pitch.name}. ` +
+    (p.stage < 4 ? 'Three stars takes you to the next stage.' : 'Two stars or more speeds the music up.');
+  const t = deviceLatency();
+  $('travelTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('travelTiming').hidden = t.checked;
+}
+
+async function startTravel() {
+  const player = store.player;
+  if (!player) return show('players');
+  await inputs.connect();
+  const routeId = travelRoute;
+  const hand = travelHand;
+  const progress = journeyProgress(player, routeId, hand);
+  const tune = makeTune(journeyNotes(routeId, hand), progress.stage, Math.random);
+  drillScreen('travel');
+  const r = ROUTES.find((x) => x.id === routeId)!;
+  travel.run({
+    title: innerWidth < 600 ? 'Traversal' : `${r.name} (${hand} hand)`,
+    routeId,
+    tune,
+    tempo: progress.tempo,
+    latency: deviceLatency().seconds,
+    mic: store.device.input === 'mic',
+    octaves: store.device.input === 'mic' && !store.device.micStrict,
+    onFinished: ({ score, completed }) => {
+      if (!completed) return show('travel');
+      const gold = journeyGold(score);
+      player.gold += gold;
+      const finds = journeyFinds(score, routeId, progress.stage, Math.random);
+      const before = metalsFound(player);
+      for (const [id, n] of Object.entries(finds.metals) as [MetalId, number][]) addMetal(player, id, n);
+      player.scraps += finds.scraps;
+      const change = recordJourney(player, routeId, hand, score);
+      store.persist();
+      $('travelTitle').textContent = score.stars === 3 ? `You made it across, sure-footed!` : score.stars === 2 ? 'You made it across.' : 'You made it, with wet feet.';
+      $('travelStars').innerHTML = starsHtml(score.stars);
+      $('travelStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
+      const c = score.counts;
+      const timing = score.typicalOffset === null ? '' : Math.abs(score.typicalOffset) <= 0.06 ? 'Your timing was right on the beat.' : score.typicalOffset < 0 ? `You tended to be a little early (${Math.round(-score.typicalOffset * 1000)} ms).` : `You tended to be a little late (${Math.round(score.typicalOffset * 1000)} ms).`;
+      const next = journeyProgress(player, routeId, hand);
+      const lines = [
+        `${c.sure} sure ${c.sure === 1 ? 'step' : 'steps'}${c.wobble ? `, ${c.wobble} ${c.wobble === 1 ? 'wobble' : 'wobbles'}` : ''}${c.stumble ? `, ${c.stumble} ${c.stumble === 1 ? 'stumble' : 'stumbles'}` : ''}${c.splash ? `, ${c.splash} ${c.splash === 1 ? 'splash' : 'splashes'}` : ''}, out of ${score.steps}.`,
+        timing,
+        `+${gold} gold. You have ${player.gold}.`,
+        metalLine(finds.metals, before).replace('Metal for the Forge', 'Found on the way').replace('No metal this time.', ''),
+        finds.scraps ? `Found a blueprint scrap. You have ${player.scraps}.` : '',
+        change.stageUp ? `On to stage ${next.stage}: ${STAGES[next.stage].toLowerCase()}!` : change.tempoUp ? `Next time the music goes a little faster: ${next.tempo} beats a minute.` : '',
+      ].filter(Boolean);
+      $('travelLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('traveldone');
+    },
+  });
+}
+$('toTravel').addEventListener('click', () => show('travel'));
+$('startTravel').addEventListener('click', () => void startTravel());
+$('travelAgain').addEventListener('click', () => void startTravel());
+$('travelChange').addEventListener('click', () => show('travel'));
+
+/**
+ * The timing check: eight clicks; play any key with each. How late the notes arrive, typically,
+ * is kept for this piano or microphone.
+ */
+$('timingCheck').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('timingCheck');
+  const status = $('timingStatus');
+  button.disabled = true;
+  await inputs.connect();
+  const name = deviceName();
+  if (!name) {
+    status.textContent = 'Connect the piano (or choose the microphone) first.';
+    button.disabled = false;
+    return;
+  }
+  const Ctor = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const ctx = new Ctor({ latencyHint: 'interactive' });
+  const synth = new BackingSynth(ctx, { volume: 0.7 });
+  const gap = 0.75;
+  const clicks = 10;
+  const start = ctx.currentTime + 1;
+  const pageStart = performance.now() / 1000 + 1 + (ctx.outputLatency || ctx.baseLatency || 0);
+  for (let i = 0; i < clicks; i++) synth.play({ sound: i < 2 ? 'hat' : 'kick', part: 'drums', midi: [], velocity: 0.9, time: start + i * gap, duration: 0.1 });
+  status.textContent = 'Listen to two clicks, then play any key with each of the next eight…';
+  const heard: number[] = [];
+  const old = inputs.onNote;
+  inputs.onNote = (n) => {
+    if (n.type === 'on') heard.push(n.time);
+  };
+  await new Promise((r) => setTimeout(r, (1 + clicks * gap + 0.6) * 1000));
+  inputs.onNote = old;
+  void ctx.close();
+  const offsets = heard
+    .map((t) => {
+      const i = Math.round((t - pageStart) / gap);
+      return i >= 2 && i < clicks ? t - (pageStart + i * gap) : null;
+    })
+    .filter((o): o is number => o !== null && Math.abs(o) < gap / 2)
+    .sort((a, b) => a - b);
+  if (offsets.length < 5) {
+    status.textContent = `Only ${offsets.length} of the eight clicks had a key with them. Try again, playing with each click.`;
+  } else {
+    const seconds = Math.max(0, offsets[Math.floor(offsets.length / 2)]!);
+    store.device.timings[name] = seconds;
+    store.persist();
+    status.textContent = `Done: notes arrive about ${Math.round(seconds * 1000)} ms late on this ${name.startsWith('mic') ? 'microphone' : 'piano'}. Traversal allows for it.`;
+  }
+  button.disabled = false;
+});
+
 // ---- Key Dash ----
 type DashChoice = DashLevelId | 'deck';
 let dashChoice: DashChoice = 'landmarks';
@@ -1321,7 +1522,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (travel.active ? travel.stop() : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -1337,8 +1538,9 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 (globalThis as { keyquestTest?: object }).keyquestTest = {
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
+  journey: () => travel.upcoming,
   /** Play a note as if from a keyboard (for automated tests). */
-  play: (midi: number) => inputs.onNote({ type: 'on', midi, time: performance.now() / 1000, source: 'midi', confidence: 1 }),
+  play: (midi: number, time = performance.now() / 1000) => inputs.onNote({ type: 'on', midi, time, source: 'midi', confidence: 1 }),
 };
 
 // The screen keys, and a digital piano in the Android app, start straight away, so a Bluetooth
