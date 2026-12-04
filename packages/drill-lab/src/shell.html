@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -209,6 +209,28 @@ button:disabled{opacity:.45;cursor:default}
 .choice.take strong{display:block}
 @media (prefers-reduced-motion:reduce){#cauldron *{animation:none!important}}
 @media (max-height:520px){#cauldron{height:56px}#belt .chip{font-size:12px}}
+/* Traversal */
+.place.travel{background:#2c3e57;border-color:#2c3e57;color:#e4eefb}
+.place.travel strong{color:#9fd0ff}
+.place.travel span{color:#bccce0}
+#journey{position:relative;height:clamp(56px,10vh,96px);margin:6px 0 0;border-radius:12px;overflow:hidden;background:linear-gradient(#cfe7f3,#e8f3f8)}
+#journey .ground{position:absolute;left:0;right:0;bottom:0;height:46%;background:#5b9bd5}
+#journey[data-route=valley] .ground{background:#b89968}
+#journey[data-route=hills] .ground{background:#7aa95a}
+#journey .stone{position:absolute;bottom:22%;width:22px;height:10px;margin-left:-11px;border-radius:50%;transition:background .3s}
+#journey .traveller{position:absolute;bottom:30%;width:34px;height:40px;transition:left .35s ease-out}
+#journey .traveller svg{display:block;width:100%;height:100%}
+#journey .traveller.hop{animation:hop .35s ease-out}
+#journey .traveller.wobble{animation:wobble .5s ease-in-out}
+#journey .traveller.splash{animation:splash .6s ease-out}
+@keyframes hop{50%{transform:translateY(-12px)}}
+@keyframes wobble{25%{transform:rotate(-14deg)}75%{transform:rotate(12deg)}}
+@keyframes splash{40%{transform:translateY(8px)}}
+#scoreStrip{margin:6px 0 0}
+#scoreStrip svg{display:block}
+#scoreStrip .cursor{position:absolute;top:4px;bottom:4px;left:0;width:3px;border-radius:2px;background:rgba(59,72,209,.55);pointer-events:none}
+@media (prefers-reduced-motion:reduce){#journey .traveller{animation:none!important}}
+@media (max-height:520px){#journey{height:44px}#journey .traveller{width:24px;height:28px}}
 </style>
 </head>
 <body data-screen="players">
@@ -236,6 +258,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="village">
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
+      <button class="place travel" id="toTravel"><strong>Traversal</strong><span id="travelSummary">Journey across the land to music: play the gold notes in time.</span></button>
       <button class="place lab" id="toLab"><strong>The Alchemy Lab</strong><span id="labSummary">Brew potions from the notes you find hardest. No clock.</span></button>
       <button class="place dash" id="toDash"><strong>Key Dash</strong><span id="dashSummary">Race through 20 notes. How fast can you read them?</span></button>
       <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
@@ -295,6 +318,8 @@ button:disabled{opacity:.45;cursor:default}
       <div>Wall <strong id="hudWall" class="walls"></strong></div>
     </div>
     <div id="battlefield" hidden></div>
+    <div id="journey" hidden aria-hidden="true"></div>
+    <div id="scoreStrip" hidden></div>
     <div id="dashHud" hidden><span id="dashClock" aria-label="Time">0.0</span><div id="dashTrack" aria-hidden="true"></div></div>
     <div id="heat" hidden><div id="heatFill"></div></div>
     <div id="stave"></div>
@@ -400,6 +425,29 @@ button:disabled{opacity:.45;cursor:default}
     </div>
   </section>
 
+  <section id="travelScreen" aria-label="Traversal">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Traversal</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">Journey across the land to music. The music plays; you play the gold notes, in time. A sure step for each one on the beat.</p>
+    <h3>Where to</h3>
+    <div id="routes" class="choices forgegrid"></div>
+    <h3>Which hand</h3>
+    <div id="hands" class="choices"></div>
+    <p id="journeyAbout" class="note"></p>
+    <p id="travelTiming" class="note"></p>
+    <div class="row"><button id="startTravel" class="go">Set off</button></div>
+  </section>
+
+  <section id="travelDoneScreen" aria-label="How the journey went">
+    <h2 id="travelTitle"></h2>
+    <div class="stars" id="travelStars" role="img"></div>
+    <ul id="travelLines"></ul>
+    <div class="row">
+      <button id="travelAgain" class="go">Go again</button>
+      <button id="travelChange">Choose a journey</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
   <section id="diagScreen" aria-label="Microphone check-up">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Microphone check-up</h2><button class="small" id="diagBack">Back to Settings</button></div>
     <div id="diagSetup">
@@ -453,6 +501,11 @@ button:disabled{opacity:.45;cursor:default}
         <button id="toDiag" type="button" class="small">Microphone check-up</button>
         <span class="about">If notes are being misheard: play every white note in turn and share what the microphone heard.</span>
       </div>
+    </div>
+    <div id="timingBox" class="setblock">
+      <h3>Timing check</h3>
+      <p class="about">Every piano and microphone is a little late: a Bluetooth piano more than one on a cable, a microphone more again. Play any key with each of eight clicks, and Traversal will judge your timing fairly.</p>
+      <div class="row" style="margin-top:8px"><button id="timingCheck" type="button" class="small">Check the timing</button><span id="timingStatus" class="about"></span></div>
     </div>
     <div class="setblock">
       <h3>Players</h3>
