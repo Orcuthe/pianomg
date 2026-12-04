@@ -57,14 +57,14 @@ import {
   buyRare,
   buyShelf,
   claritySeconds,
-  drink,
+  Satchel,
+  WHEN_NEEDED,
   isPotionId,
   planBrew,
   potionAbout,
   potionAmount,
   potionKind,
   potionName,
-  potionsFor,
   shelfPrice,
   shelfRoom,
   shelve,
@@ -163,6 +163,7 @@ function show(screen: Screen) {
   if (screen === 'siege') renderSiege();
   if (screen === 'dash') renderDash();
   if (screen === 'lab') renderLab();
+  if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -665,6 +666,8 @@ function drawForgeChoices() {
   dark.checked = forgeChoice.darkQuench || !!m.dark;
   dark.disabled = !!m.dark;
   $('forgeReady').textContent = readinessText(readiness, notes.length);
+  $('forgeTakeBox').hidden = !forgeChoice.hot;
+  if (forgeChoice.hot) drawTake('forge', 'forgeTake');
   $('startForge').textContent = forgeChoice.hot ? `Forge the ${blueprintOf(forgeChoice.blueprint).name.toLowerCase()}` : 'Start practising';
 }
 $('cold').addEventListener('click', () => {
@@ -684,11 +687,14 @@ $<HTMLInputElement>('darkQuench').addEventListener('change', (e) => {
 
 /** Smithing words and pictures for a forging: strikes, cracks or dents, cooling and sparks. */
 interface ForgePotions {
-  /** Wrong keys a steady-hand elixir will still forgive, and how many it has. */
-  steady: number;
+  /** Potions taken to the anvil, used when needed. */
+  satchel: Satchel;
+  /** Wrong keys forgiven by a steady hand. */
   forgiven: number;
   /** Strikes a potion of clarity still lights. */
   clarity: number;
+  /** Called when clarity lights the lines (so a dark quench isn't one after all). */
+  lit(): void;
 }
 
 function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions): DrillTheme {
@@ -703,12 +709,25 @@ function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions): Dril
     },
     hit: () => scene.strike(),
     wrong: (w) => {
-      if (potions.steady > 0) {
-        potions.steady--;
+      // Potions taken to the anvil work by themselves: clarity lights the way, a steady hand holds.
+      let lit = '';
+      if (potions.clarity === 0) {
+        const c = potions.satchel.use('clarity');
+        if (c) {
+          potions.clarity = potionAmount(c);
+          potions.lit();
+          view.setClarity(true);
+          lit = ` Your potion of clarity lights every landmark for ${potions.clarity} strikes.`;
+        }
+      }
+      showBelt(potions.satchel);
+      if (potions.satchel.use('steady')) {
         potions.forgiven++;
-        return `That was ${w.played}, but your steady hand held: no ${armour ? 'dent' : 'crack'}. Try again.`;
+        showBelt(potions.satchel);
+        return `That was ${w.played}, but your steady hand held: no ${armour ? 'dent' : 'crack'}. Try again.${lit}`;
       }
       cracked = true;
+      if (lit) return `That was ${w.played}: ${armour ? 'a dent' : 'a crack'}.${lit}`;
       return armour ? `That was ${w.played}: a dent in the plate. Try again.` : `That was ${w.played}: the steel cracked. Try again.`;
     },
     lapse: () => {
@@ -742,7 +761,10 @@ $('startForge').addEventListener('click', async () => {
   drillScreen(true);
   const strikes = strikesFor(choice);
   scene.start(choice.blueprint, choice.metal, strikes);
-  const potions: ForgePotions = { steady: 0, forgiven: 0, clarity: 0 };
+  const satchel = new Satchel(player, choice.hot ? takenFor('forge') : []);
+  const potions: ForgePotions = { satchel, forgiven: 0, clarity: 0, lit: () => {
+    if (!forgeLandmarks(choice)) choice.lit = true;
+  } };
   view.run({
     title: `${choice.hot ? 'Hot forging' : 'Practice'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
@@ -803,20 +825,7 @@ $('startForge').addEventListener('click', async () => {
       show('forged');
     },
   });
-  if (choice.hot)
-    showBelt('forge', (p) => {
-      if (p.potion === 'steady') {
-        potions.steady += potionAmount(p);
-        view.say(`Steady hands: the next ${potions.steady === 1 ? 'wrong key leaves' : `${potions.steady} wrong keys leave`} no ${b.kind === 'armour' ? 'dent' : 'crack'}.`, 'good');
-      } else {
-        potions.clarity += potionAmount(p);
-        // Lines lit in a dark quench: the item won't be dark-quenched after all.
-        if (!forgeLandmarks(choice)) choice.lit = true;
-        view.setClarity(true);
-        view.say(`Every landmark is lit, the Cs too, for ${potions.clarity} strikes.`, 'good');
-      }
-      return true;
-    });
+  if (choice.hot) showBelt(satchel);
   settleStave();
 });
 $('forgeAgain').addEventListener('click', () => show('forge'));
@@ -883,7 +892,17 @@ async function startSiege() {
   // Vultures keep a flock's width apart, which depends on how long the road is on this screen.
   const settings = withMicRule({ ...base, convoy: base.convoy && { sides: base.convoy.sides, get gap() { return field.flockGap(); } } });
   drillScreen('siege');
+  // Potions taken into battle work by themselves when needed.
+  const satchel = new Satchel(player, takenFor('siege'));
+  const useUp = (kind: PotionId, act: (p: Potion) => void) => {
+    const p = satchel.use(kind);
+    if (p) act(p);
+    showBelt(satchel);
+  };
   siege.run({
+    onWrong: () => useUp('clarity', (p) => siege.lightLandmarks(claritySeconds(p))),
+    onBreach: () => useUp('mending', () => siege.mend()),
+    onNear: () => useUp('slowing', (p) => siege.hold(potionAmount(p))),
     title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${roadsOf(choice.roads).name}`,
     waveNumber: choice.wave,
     walls: w.walls,
@@ -916,17 +935,7 @@ async function startSiege() {
       show('siegedone');
     },
   });
-  showBelt('siege', (p) => {
-    if (p.potion === 'mending') {
-      if (!siege.mend()) {
-        $('feedback').textContent = 'The tower has no breach to mend yet: keep the tonic for later.';
-        return false;
-      }
-      for (let i = 1; i < potionAmount(p); i++) siege.mend();
-    } else if (p.potion === 'slowing') siege.hold(potionAmount(p));
-    else siege.lightLandmarks(claritySeconds(p));
-    return true;
-  });
+  showBelt(satchel);
 }
 $('startSiege').addEventListener('click', () => void startSiege());
 $('siegeAgain').addEventListener('click', () => {
@@ -936,37 +945,64 @@ $('siegeAgain').addEventListener('click', () => {
 });
 $('siegeChange').addEventListener('click', () => show('siege'));
 
-// ---- Potions on the belt ----
-/**
- * The potions that can be drunk here, a button each, beside the battle or the anvil. `use`
- * applies one and says whether it was drunk (a tonic with nothing to mend is kept).
- */
-function showBelt(place: PotionPlace, use: (p: Potion) => boolean) {
-  const belt = $('belt');
+// ---- Potions taken into a game ----
+/** Potions chosen to take, by place: the player's own potion objects, from the shelf. */
+const toTake: Record<PotionPlace, Set<Potion>> = { siege: new Set(), forge: new Set() };
+
+/** The potions chosen for a place that are still on the shelf. */
+function takenFor(place: PotionPlace): Potion[] {
+  const player = store.player;
+  return player ? player.potions.filter((p) => toTake[place].has(p)) : [];
+}
+
+/** Choose potions to take, before a battle or a hot forging: a toggle for each that works there. */
+function drawTake(place: PotionPlace, hostId: string) {
+  const host = $(hostId);
   const player = store.player;
   if (!player) return;
-  const draw = () => {
-    const list = potionsFor(player, place);
-    belt.hidden = list.length === 0;
-    belt.replaceChildren(
-      ...list.map((p) => {
-        const b = document.createElement('button');
-        b.className = 'small';
-        b.innerHTML = bottle(p, 20);
-        b.append(potionName(p));
-        b.title = potionAbout(p);
-        b.addEventListener('click', () => {
-          if (!use(p)) return;
-          drink(player, p.at);
-          store.persist();
-          draw();
-        });
-        return b;
-      }),
-    );
-  };
-  draw();
-  if (!belt.hidden) settleStave();
+  const list = player.potions.filter((p) => potionKind(p.potion).where.includes(place));
+  for (const p of [...toTake[place]]) if (!list.includes(p)) toTake[place].delete(p);
+  if (!list.length) {
+    host.replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: 'No potions for this on your shelf. Brew some in the Alchemy Lab.' }));
+    return;
+  }
+  host.replaceChildren(
+    ...list.map((p) => {
+      const b = document.createElement('button');
+      b.className = 'choice take';
+      b.setAttribute('aria-pressed', String(toTake[place].has(p)));
+      b.innerHTML = bottle(p, 26);
+      const text = document.createElement('span');
+      text.innerHTML = '<strong></strong><span></span>';
+      text.querySelector('strong')!.textContent = potionName(p);
+      text.querySelector('span')!.textContent = `${potionAbout(p)} ${WHEN_NEEDED[p.potion]}`;
+      b.append(text);
+      b.addEventListener('click', () => {
+        if (toTake[place].has(p)) toTake[place].delete(p);
+        else toTake[place].add(p);
+        drawTake(place, hostId);
+      });
+      return b;
+    }),
+    Object.assign(document.createElement('p'), { className: 'note', textContent: 'Potions you take work by themselves when they are needed. Any not needed come back to your shelf.' }),
+  );
+}
+
+/** The potions taken, beside the battle or the anvil: faded once used up. Not buttons: hands stay on the keys. */
+function showBelt(satchel: Satchel) {
+  const belt = $('belt');
+  belt.hidden = satchel.taken.length === 0;
+  belt.replaceChildren(
+    ...satchel.taken.map((p) => {
+      const chip = document.createElement('span');
+      const opened = satchel.used.includes(p);
+      chip.className = !opened ? 'chip' : satchel.left(p) > 0 ? 'chip working' : 'chip used';
+      chip.innerHTML = bottle(p, 18);
+      chip.append(potionName(p));
+      chip.title = potionAbout(p);
+      return chip;
+    }),
+  );
 }
 
 // ---- The Alchemy Lab ----
@@ -1084,7 +1120,7 @@ async function startBrew() {
         `${clean} of ${results.length} ingredients right first time (${Math.round(accuracy * 100)}%).`,
         rare ? 'The rare ingredient made it a strength stronger.' : '',
         p.strength !== 'strong' ? 'Get them all right first time for a strong one.' : '',
-        `It's on your shelf: drink it ${potionKind(potion).where.length > 1 ? 'in battle or at the Forge' : potionKind(potion).where[0] === 'siege' ? 'in battle' : 'at the Forge'}.`,
+        `It's on your shelf: take it ${potionKind(potion).where.length > 1 ? 'into battle or to the Forge' : potionKind(potion).where[0] === 'siege' ? 'into battle' : 'to the Forge'}, and it works by itself when it's needed.`,
       ].filter(Boolean);
       $('brewLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
       show('labdone');
