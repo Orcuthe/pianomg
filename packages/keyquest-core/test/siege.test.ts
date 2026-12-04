@@ -3,10 +3,8 @@ import { StatsBook, TargetSession, seededRandom, simulateTargets } from '@pianom
 import {
   OGRES,
   ROADS,
-  SCRAPS_NEEDED,
   STICK_POWER,
   addPlayer,
-  blueprintComplete,
   emptySave,
   hitsFor,
   nextWave,
@@ -70,8 +68,7 @@ describe('Defend the Village', () => {
     expect(siegeRewards(kinds, 0, true, seededRandom(1)).gold).toBe(full + 5);
     expect(siegeRewards(kinds, 1, true, seededRandom(1)).gold).toBe(full);
     expect(siegeRewards(kinds, 3, false, seededRandom(1)).gold).toBe(Math.floor(full / 2));
-    const scraps = siegeRewards(['chieftain'], 0, true, seededRandom(1)).scraps;
-    expect(Object.values(scraps).reduce((a, b) => a + b, 0)).toBe(1);
+    expect(siegeRewards(['chieftain'], 0, true, seededRandom(1)).scraps).toBe(1);
   });
 });
 
@@ -80,19 +77,19 @@ describe('progress', () => {
     const save = emptySave();
     const p = addPlayer(save, 'Woody', 1);
     expect(nextWave(p, 'landmarks')).toBe(1);
-    recordDefence(p, { roads: 'landmarks', wave: 1 }, { held: true, defeated: 8, gold: 21, scraps: { plate: 2 } });
-    recordDefence(p, { roads: 'landmarks', wave: 2 }, { held: false, defeated: 4, gold: 5, scraps: { plate: 3 } });
+    recordDefence(p, { roads: 'landmarks', wave: 1 }, { held: true, defeated: 8, gold: 21, scraps: 2 });
+    recordDefence(p, { roads: 'landmarks', wave: 2 }, { held: false, defeated: 4, gold: 5, scraps: 3 });
     expect(p.gold).toBe(26);
     expect(nextWave(p, 'landmarks')).toBe(2);
-    expect(blueprintComplete(p.scraps, 'plate')).toBe(p.scraps.plate! >= SCRAPS_NEEDED);
-    expect(p.scraps.plate).toBe(5);
+    expect(p.scraps).toBe(5);
     const back = parseSave(JSON.parse(JSON.stringify(save)));
-    expect(back.players[0]).toMatchObject({ gold: 26, scraps: { plate: 5 }, waves: { landmarks: 1 } });
+    expect(back.players[0]).toMatchObject({ gold: 26, scraps: 5, waves: { landmarks: 1 } });
   });
 
   it('reads saves from before the village had defences', () => {
     const old = { version: 1, players: [{ id: 'a', name: 'Ted', created: 1, stats: [], inventory: [], choices: {} }], current: 'a' };
-    expect(parseSave(old).players[0]).toMatchObject({ gold: 0, scraps: {}, waves: {} });
-    expect(parseSave({ ...old, players: [{ ...old.players[0], gold: -4, scraps: { plate: 'x', nonsense: 3 } }] }).players[0]).toMatchObject({ gold: 0, scraps: {} });
+    expect(parseSave(old).players[0]).toMatchObject({ gold: 0, scraps: 0, waves: {} });
+    // Version 1 kept scraps by blueprint: they become one pile.
+    expect(parseSave({ ...old, players: [{ ...old.players[0], gold: -4, scraps: { plate: 2, greatsword: 1, bad: 'x' } }] }).players[0]).toMatchObject({ gold: 0, scraps: 3 });
   });
 });

@@ -1,7 +1,10 @@
 import {
   DRILL_STYLES,
   NOTE_SETS,
+  drillNote,
   median,
+  naturalsBetween,
+  parseNote,
   type DrillNote,
   type DrillSettings,
   type ItemResult,
@@ -12,90 +15,187 @@ import {
 
 /**
  * The Forge. Three choices make an item:
- * - the metal: which notes (Iron is the landmarks; Silver the treble stave; Deep-bronze the bass);
- * - the blueprint: what is asked (single notes for a dagger, steps for a buckler, skips for a longsword);
- * - the heat: cold forging has no clock; hot forging is against the clock, once the metal's notes are known.
- * How well it is forged sets the item's quality, and in hot forging, its edge.
+ * - the metal: which notes, from Copper (the landmarks) up a ladder of fourteen to Adamantine;
+ * - the blueprint: what is asked. Weapons train speed, a note or short run at a time against the
+ *   clock; armour trains steady reading, longer rows of notes to play straight through;
+ * - the heat: cold forging is practice, with no clock, and makes nothing; hot forging makes the
+ *   item, once the metal's notes are known.
+ * How well it is forged sets the item's quality, and its edge. Forging an item Fine or better opens
+ * the next blueprint of its kind, and the next metal up.
  */
 
-export type MetalId = 'iron' | 'silver' | 'bronze' | 'obsidian' | 'starmetal';
-export type BlueprintId = 'dagger' | 'buckler' | 'longsword' | 'plate' | 'greatsword';
+export type MetalTier = 'Primitive' | 'Standard' | 'Refined' | 'Exotic' | 'Mythic';
+export type MetalId =
+  | 'copper'
+  | 'softiron'
+  | 'bronze'
+  | 'wroughtiron'
+  | 'mildsteel'
+  | 'highcarbon'
+  | 'damascus'
+  | 'silver'
+  | 'coldiron'
+  | 'orichalcum'
+  | 'mithril'
+  | 'starmetal'
+  | 'sunsteel'
+  | 'adamantine';
 
 export interface Metal {
   id: MetalId;
   name: string;
+  tier: MetalTier;
   /** What the learner reads, in plain words. */
   about: string;
-  /** The notes, or null for a metal not in the game yet. */
-  notes: (() => DrillNote[]) | null;
-  /** How much stronger its items are than iron's. */
+  /** The notes. */
+  notes: () => DrillNote[];
+  /** How much stronger its items are than soft iron's. */
   strength: number;
+  /** No landmark lines while forging it (and its items count as dark-quenched). */
+  dark?: boolean;
+  /** A quicker heat: the clock runs to three quarters of the usual time. */
+  quick?: boolean;
   /** Colours for drawing: the cold metal, and glowing hot. */
   colour: string;
   glow: string;
 }
 
+const between = (low: string, high: string) => [...naturalsBetween(low, 'C4', 'bass'), ...naturalsBetween('C4', high, 'treble')];
+/** Black keys from C#3 to A#5, spelt as sharps or as flats; bass below middle C, treble above. */
+function blackKeys(spell: 'sharp' | 'flat'): DrillNote[] {
+  const names = spell === 'sharp' ? ['C#', 'D#', 'F#', 'G#', 'A#'] : ['Db', 'Eb', 'Gb', 'Ab', 'Bb'];
+  const out: DrillNote[] = [];
+  for (const octave of [3, 4, 5])
+    for (const name of names) {
+      const n = parseNote(`${name}${octave}`);
+      if (n.pitch.midi >= 49 && n.pitch.midi <= 82) out.push(drillNote(n.pitch, n.pitch.midi < 60 ? 'bass' : 'treble'));
+    }
+  return out;
+}
+const accidentals = () => [...blackKeys('sharp'), ...blackKeys('flat')];
+const threeLedgers = () => between('A1', 'E6');
+const everything = () => [...threeLedgers(), ...accidentals()];
+
 export const METALS: readonly Metal[] = [
-  { id: 'iron', name: 'Iron', about: 'Landmarks and their neighbours', notes: NOTE_SETS.landmarksAndNeighbours, strength: 1, colour: '#8b919b', glow: '#ff9a3c' },
-  { id: 'silver', name: 'Silver', about: 'The treble stave, C4 to A5', notes: NOTE_SETS.treble, strength: 1.3, colour: '#c9ced6', glow: '#ffd27a' },
-  { id: 'bronze', name: 'Deep-bronze', about: 'The bass stave, F2 to C4', notes: NOTE_SETS.bass, strength: 1.3, colour: '#a0703f', glow: '#ff8a2a' },
-  { id: 'obsidian', name: 'Obsidian', about: 'Sharps and flats (coming later)', notes: null, strength: 1.6, colour: '#2b2b38', glow: '#b47cff' },
-  { id: 'starmetal', name: 'Star-metal', about: 'Ledger lines (coming later)', notes: null, strength: 2, colour: '#d8e4ff', glow: '#8fd3ff' },
+  { id: 'copper', name: 'Copper', tier: 'Primitive', about: 'The landmarks: bass F, middle C, treble G', notes: NOTE_SETS.landmarks, strength: 0.8, colour: '#b87333', glow: '#ff8a4a' },
+  { id: 'softiron', name: 'Soft iron', tier: 'Primitive', about: 'Landmarks and their neighbours', notes: NOTE_SETS.landmarksAndNeighbours, strength: 1, colour: '#8b919b', glow: '#ff9a3c' },
+  { id: 'bronze', name: 'Bronze', tier: 'Standard', about: 'The treble stave, C4 to A5', notes: NOTE_SETS.treble, strength: 1.15, colour: '#b08d57', glow: '#ffb04a' },
+  { id: 'wroughtiron', name: 'Wrought iron', tier: 'Standard', about: 'The bass stave, F2 to C4', notes: NOTE_SETS.bass, strength: 1.3, colour: '#6e6a66', glow: '#ff8a2a' },
+  { id: 'mildsteel', name: 'Mild steel', tier: 'Standard', about: 'Both staves around middle C, C3 to G4', notes: NOTE_SETS.middle, strength: 1.45, colour: '#9aa3ad', glow: '#ffa24a' },
+  { id: 'highcarbon', name: 'High-carbon steel', tier: 'Refined', about: 'The whole grand stave, F2 to A5', notes: () => between('F2', 'A5'), strength: 1.6, colour: '#5d6670', glow: '#ff9440' },
+  { id: 'damascus', name: 'Damascus steel', tier: 'Refined', about: 'One and two ledger lines, C2 to C6', notes: NOTE_SETS.grandStaff, strength: 1.8, colour: '#7c8794', glow: '#ffa860' },
+  { id: 'silver', name: 'Silver', tier: 'Refined', about: 'Sharps, on both staves', notes: () => blackKeys('sharp'), strength: 2, colour: '#c9ced6', glow: '#ffd27a' },
+  { id: 'coldiron', name: 'Cold iron', tier: 'Exotic', about: 'Flats, on both staves', notes: () => blackKeys('flat'), strength: 2.2, colour: '#5a6b7a', glow: '#9fd4ff' },
+  { id: 'orichalcum', name: 'Orichalcum', tier: 'Exotic', about: 'Sharps and flats mixed', notes: accidentals, strength: 2.4, colour: '#d4a24c', glow: '#ffcf6a' },
+  { id: 'mithril', name: 'Mithril', tier: 'Exotic', about: 'Up to three ledger lines, A1 to E6', notes: threeLedgers, strength: 2.6, colour: '#dfe9f2', glow: '#bfe6ff' },
+  { id: 'starmetal', name: 'Star-metal', tier: 'Mythic', about: 'Everything, without the landmark lines', notes: everything, strength: 2.9, dark: true, colour: '#3a3f5c', glow: '#8fd3ff' },
+  { id: 'sunsteel', name: 'Sunsteel', tier: 'Mythic', about: 'Everything, with a quicker heat', notes: everything, strength: 3.2, quick: true, colour: '#f2c14e', glow: '#fff0a0' },
+  { id: 'adamantine', name: 'Adamantine', tier: 'Mythic', about: 'Everything: no landmark lines, quicker heat', notes: everything, strength: 3.5, dark: true, quick: true, colour: '#2f4f4f', glow: '#6fffd2' },
 ];
+
+export type ItemKind = 'weapon' | 'armour';
+/** What a piece of armour looks like, for drawing. */
+export type ArmourForm = 'shield' | 'helm' | 'body' | 'limbs';
+
+export interface BlueprintTier {
+  kind: ItemKind;
+  name: string;
+  /** What is asked, in plain words. */
+  about: string;
+  shapes: readonly WeightedShape[];
+  /** Strikes for the first blueprint of the tier; each after it takes one more. */
+  strikes: number;
+}
+
+const p = (...steps: number[]): WeightedShape => ({ shape: { kind: 'pattern', steps, mirror: true } });
+const w = (shape: WeightedShape, weight: number): WeightedShape => ({ ...shape, weight });
+
+export const TIERS = {
+  light: { kind: 'weapon', name: 'Light & concealed', about: 'Single notes', shapes: [{ shape: { kind: 'single' } }], strikes: 6 },
+  sidearm: { kind: 'weapon', name: 'Sidearms & skirmish', about: 'Steps: notes next door to each other', shapes: [w(p(1), 2), p(1, 1)], strikes: 5 },
+  onehand: { kind: 'weapon', name: 'Standard one-handed', about: 'Skips: thirds, fourths and fifths', shapes: [w(p(2), 2), p(3), p(4), p(2, 2)], strikes: 5 },
+  heavy: { kind: 'weapon', name: 'Heavy & versatile', about: 'Runs of steps and skips', shapes: [p(1, 1, 1), p(2, 1), p(1, 2), p(2, 2, 2)], strikes: 5 },
+  twohand: { kind: 'weapon', name: 'Two-handed & devastating', about: 'Big leaps: sixths, sevenths and octaves', shapes: [w(p(5), 2), p(6), p(7), p(4, 3)], strikes: 5 },
+  hide: { kind: 'armour', name: 'Leather & light', about: 'Rows of three: steps', shapes: [p(1, 1), p(1, -1), p(-1, 1)], strikes: 6 },
+  mail: { kind: 'armour', name: 'Padding & mail', about: 'Rows of four: steps, the odd skip', shapes: [p(1, 1, 1), p(1, 1, -1), p(1, -1, -1), p(2, -1, 1)], strikes: 5 },
+  guard: { kind: 'armour', name: 'Guards & shields', about: 'Rows of five: steps and skips', shapes: [p(1, 1, 1, 1), p(1, 1, -1, -1), p(2, -1, 2, -1), p(1, 2, 1, -2)], strikes: 5 },
+  plate: { kind: 'armour', name: 'Plate', about: 'Rows of six', shapes: [p(1, 1, 1, -1, -1), p(2, -1, 2, -1, 2), p(1, 1, 2, -1, -1), p(2, 2, -1, -1, 1)], strikes: 4 },
+  harness: { kind: 'armour', name: 'Full harness', about: 'Rows of eight', shapes: [p(1, 1, 1, 1, -1, -1, -1), p(2, -1, 2, -1, 2, -1, 2), p(1, 2, 1, -2, -1, 2, 1), p(2, 2, 2, -1, -1, -1, 1)], strikes: 4 },
+} as const satisfies Record<string, BlueprintTier>;
+export type TierId = keyof typeof TIERS;
 
 export interface Blueprint {
   id: BlueprintId;
   name: string;
-  kind: 'weapon' | 'armour';
+  kind: ItemKind;
+  tier: TierId;
   /** What is asked, in plain words. */
   about: string;
-  /** What the engine asks, or null for a blueprint not in the game yet. */
-  shapes: readonly WeightedShape[] | null;
-  /** How many items (single notes or runs) make one. */
+  shapes: readonly WeightedShape[];
+  /** How many items (single notes or rows) make one. */
   strikes: number;
   /** Attack for a weapon, defence for armour, before metal and quality. */
   power: number;
+  /** Axes are drawn with a head; armour by its form. */
+  axe?: boolean;
+  form?: ArmourForm;
 }
 
-export const BLUEPRINTS: readonly Blueprint[] = [
-  { id: 'dagger', name: 'Dagger', kind: 'weapon', about: 'Single notes', shapes: [{ shape: { kind: 'single' } }], strikes: 8, power: 3 },
-  {
-    id: 'buckler',
-    name: 'Buckler',
-    kind: 'armour',
-    about: 'Steps: notes next door to each other',
-    shapes: [
-      { shape: { kind: 'pattern', steps: [1, 1], mirror: true }, weight: 2 },
-      { shape: { kind: 'pattern', steps: [1], mirror: true } },
-    ],
-    strikes: 6,
-    power: 4,
-  },
-  {
-    id: 'longsword',
-    name: 'Longsword',
-    kind: 'weapon',
-    about: 'Skips: thirds, fourths and fifths',
-    shapes: [
-      { shape: { kind: 'pattern', steps: [2], mirror: true }, weight: 2 },
-      { shape: { kind: 'pattern', steps: [3], mirror: true } },
-      { shape: { kind: 'pattern', steps: [4], mirror: true } },
-      { shape: { kind: 'pattern', steps: [2, 2], mirror: true } },
-    ],
-    strikes: 6,
-    power: 6,
-  },
-  { id: 'plate', name: 'Plate armour', kind: 'armour', about: 'Switching between staves (coming later)', shapes: null, strikes: 8, power: 8 },
-  { id: 'greatsword', name: 'Greatsword', kind: 'weapon', about: 'Two notes together (coming later)', shapes: null, strikes: 6, power: 10 },
+const WEAPON_LIST: Array<[TierId, string[]]> = [
+  ['light', ['Shiv', 'Utility knife', 'Dagger', 'Stiletto', 'Hatchet']],
+  ['sidearm', ['Dirk', 'Katar', 'Handaxe', 'Shortsword', 'Gladius']],
+  ['onehand', ['Arming sword', 'Rapier', 'Scimitar', 'Cutlass', 'Bearded axe', 'Battleaxe']],
+  ['heavy', ['Falchion', 'Katana', 'Bastard sword', 'Longsword', 'Broadaxe']],
+  ['twohand', ['Claymore', 'Greatsword', 'Zweihänder', 'Dane axe', 'Greataxe', "Executioner's axe"]],
 ];
+const ARMOUR_LIST: Array<[TierId, Array<[string, ArmourForm]>]> = [
+  ['hide', [['Leather cap', 'helm'], ['Buckler', 'shield'], ['Bracers', 'limbs'], ['Leather jerkin', 'body'], ['Skull cap', 'helm']]],
+  ['mail', [['Gambeson', 'body'], ['Chain coif', 'helm'], ['Round shield', 'shield'], ['Studded jerkin', 'body'], ['Chain shirt', 'body']]],
+  ['guard', [['Gauntlets', 'limbs'], ['Greaves', 'limbs'], ['Vambraces', 'limbs'], ['Spangenhelm', 'helm'], ['Heater shield', 'shield'], ['Hauberk', 'body']]],
+  ['plate', [['Breastplate', 'body'], ['Pauldrons', 'limbs'], ['Full helm', 'helm'], ['Kite shield', 'shield'], ['Brigandine', 'body']]],
+  ['harness', [['Tower shield', 'shield'], ['Great helm', 'helm'], ['Half plate', 'body'], ['Gothic plate', 'body'], ['Full plate', 'body']]],
+];
+
+const slug = (name: string) => name.toLowerCase().replace(/ä/g, 'a').replace(/[^a-z]/g, '');
+
+function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; form?: ArmourForm }>]>): Blueprint[] {
+  const total = list.reduce((n, [, items]) => n + items.length, 0);
+  const out: Blueprint[] = [];
+  for (const [tier, items] of list) {
+    const t: BlueprintTier = TIERS[tier];
+    items.forEach(({ name, form }, i) => {
+      out.push({
+        id: slug(name) as BlueprintId,
+        name,
+        kind,
+        tier,
+        about: t.about,
+        shapes: t.shapes,
+        strikes: t.strikes + i,
+        power: Math.round(3 + (9 * out.length) / (total - 1)),
+        ...(kind === 'weapon' && /axe/i.test(name) ? { axe: true } : {}),
+        ...(form ? { form } : {}),
+      });
+    });
+  }
+  return out;
+}
+
+export const WEAPONS: readonly Blueprint[] = ladder('weapon', WEAPON_LIST.map(([t, names]) => [t, names.map((name) => ({ name }))]));
+export const ARMOURS: readonly Blueprint[] = ladder('armour', ARMOUR_LIST.map(([t, items]) => [t, items.map(([name, form]) => ({ name, form }))]));
+export const BLUEPRINTS: readonly Blueprint[] = [...WEAPONS, ...ARMOURS];
+/** A blueprint's id: its name in lower case letters only, such as "dagger" or "executionersaxe". */
+export type BlueprintId = string;
 
 export const metal = (id: MetalId): Metal => METALS.find((m) => m.id === id)!;
 export const blueprint = (id: BlueprintId): Blueprint => BLUEPRINTS.find((b) => b.id === id)!;
+export const isMetal = (id: unknown): id is MetalId => METALS.some((m) => m.id === id);
+export const isBlueprint = (id: unknown): id is BlueprintId => BLUEPRINTS.some((b) => b.id === id);
 
 export interface ForgeChoice {
   metal: MetalId;
   blueprint: BlueprintId;
-  /** Against the clock. */
+  /** Hot forging, against the clock: this makes the item. Cold forging is practice. */
   hot: boolean;
   /** Landmark lines turned off: a little harder, and the item says so. */
   darkQuench: boolean;
@@ -104,26 +204,40 @@ export interface ForgeChoice {
 /** Whether hot forging is open for a metal yet, and why not if it isn't. */
 export function heatAvailable(readiness: Readiness): { open: boolean; reason: string } {
   if (readiness.readyForTiming) return { open: true, reason: 'Your notes are ready for the heat.' };
-  if (readiness.unseen > 0) return { open: false, reason: 'Forge cold until every note of this metal has been met a few times.' };
-  if (readiness.firstTryRate < 0.9) return { open: false, reason: `Forge cold until you're right first time at least 9 times in 10 (now ${Math.round(readiness.firstTryRate * 100)}%).` };
-  return { open: false, reason: 'Forge cold until your notes come a little quicker (about 2.5 seconds each).' };
+  if (readiness.unseen > 0) return { open: false, reason: 'Practise cold until every note of this metal has been met a few times.' };
+  if (readiness.firstTryRate < 0.9) return { open: false, reason: `Practise cold until you're right first time at least 9 times in 10 (now ${Math.round(readiness.firstTryRate * 100)}%).` };
+  return { open: false, reason: 'Practise cold until your notes come a little quicker (about 2.5 seconds each).' };
 }
 
 /** The drill settings for one forging. */
 export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings {
   const m = metal(choice.metal);
   const b = blueprint(choice.blueprint);
-  if (!m.notes || !b.shapes) throw new Error(`${m.name} ${b.name} can't be forged yet.`);
   const style = choice.hot ? DRILL_STYLES.speed : DRILL_STYLES.accuracy;
+  // Armour is played to a steady beat: a row read ahead and played straight through.
+  const beat = choice.hot && b.kind === 'armour';
+  let timing: DrillSettings['timing'] = beat ? ARMOUR_BEAT : style.timing;
+  if (choice.hot && timing.mode === 'adaptive') {
+    const quick = m.quick ? 0.75 : 1;
+    timing = { ...timing, start: timing.start * quick, min: timing.min * quick, max: timing.max * quick };
+  }
   return {
     ...style,
+    timing,
     pool: m.notes(),
     shapes: b.shapes,
     selection: 'adaptive',
     stats,
     end: { items: b.strikes },
+    ...(beat ? { beat: true } : {}),
   };
 }
+
+/** The beat for hot-forging armour: seconds a note, starting steady and following the learner. */
+export const ARMOUR_BEAT = { mode: 'adaptive', start: 2.4, min: 0.9, max: 3, factor: 1.2 } as const;
+
+/** Whether the landmark lines show while forging: not for a dark quench, or the darkest metals. */
+export const forgeLandmarks = (choice: ForgeChoice): boolean => !choice.darkQuench && !metal(choice.metal).dark;
 
 export type Quality = 'cracked' | 'crude' | 'tempered' | 'fine' | 'flawless';
 export type Edge = 'balanced' | 'razor-honed' | 'masterwork';
@@ -161,7 +275,8 @@ export function scoreForging(results: readonly ItemResult[]): ForgingScore {
       notes++;
       const wrong = r.wrong.some((w) => w.noteIndex === i);
       if (wrong) cracks++;
-      else if (n.timedOut) cooled++;
+      // Missed its beat, or never reached because time ran out: cooled, not cracked.
+      else if (n.timedOut || !n.correct) cooled++;
       if (n.correct && n.reaction !== null) reactions.push(n.reaction);
     });
   }
@@ -227,9 +342,9 @@ export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], m
   const b = blueprint(choice.blueprint);
   const power = Math.max(
     1,
-    Math.round(b.power * metal(choice.metal).strength * QUALITY_POWER[quality] * (edge ? EDGE_POWER[edge] : 1) * (choice.darkQuench ? 1.1 : 1)),
+    Math.round(b.power * metal(choice.metal).strength * QUALITY_POWER[quality] * (edge ? EDGE_POWER[edge] : 1) * (choice.darkQuench || metal(choice.metal).dark ? 1.1 : 1)),
   );
-  const base = { blueprint: choice.blueprint, metal: choice.metal, quality, edge, darkQuench: choice.darkQuench };
+  const base = { blueprint: choice.blueprint, metal: choice.metal, quality, edge, darkQuench: choice.darkQuench || !!metal(choice.metal).dark };
   return {
     id: `${made.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     ...base,
@@ -240,4 +355,88 @@ export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], m
     accuracy: score.accuracy,
     typicalReaction: score.typicalReaction,
   };
+}
+
+// ---- What's open ----
+
+/** Fine or better: the standard that opens the next blueprint and the next metal. */
+export const opensNext = (q: Quality): boolean => q === 'fine' || q === 'flawless';
+
+interface Progress {
+  inventory: readonly Pick<Item, 'blueprint' | 'metal' | 'quality'>[];
+  /** Blueprints pieced together from scraps found in Defend the Village. */
+  opened?: readonly BlueprintId[];
+}
+
+/** Metals open to forge: Copper, and each one above a metal something was forged Fine or better in. */
+export function openMetals(p: Progress): Set<MetalId> {
+  const good = new Set(p.inventory.filter((i) => opensNext(i.quality)).map((i) => i.metal));
+  const out = new Set<MetalId>([METALS[0]!.id]);
+  METALS.forEach((m, i) => {
+    if (i > 0 && good.has(METALS[i - 1]!.id)) out.add(m.id);
+  });
+  return out;
+}
+
+const listOf = (b: Blueprint) => (b.kind === 'weapon' ? WEAPONS : ARMOURS);
+const TIER_ORDER: Record<ItemKind, readonly TierId[]> = { weapon: ['light', 'sidearm', 'onehand', 'heavy', 'twohand'], armour: ['hide', 'mail', 'guard', 'plate', 'harness'] };
+
+/** Scraps that piece a blueprint together: more for the heavier tiers. */
+export function scrapCost(id: BlueprintId): number {
+  const b = blueprint(id);
+  return [2, 2, 3, 4, 5][TIER_ORDER[b.kind].indexOf(b.tier)] ?? 5;
+}
+
+/** Blueprints in hand: the first of each kind, any pieced together from scraps, and any already forged. */
+export function heldBlueprints(p: Progress): Set<BlueprintId> {
+  return new Set<BlueprintId>([WEAPONS[0]!.id, ARMOURS[0]!.id, ...(p.opened ?? []), ...p.inventory.map((i) => i.blueprint)]);
+}
+
+/** Whether the skill is there for a blueprint: the one before it forged Fine or better. */
+export function skilledFor(p: Progress, id: BlueprintId): boolean {
+  const list = listOf(blueprint(id));
+  const i = list.findIndex((b) => b.id === id);
+  return i <= 0 || p.inventory.some((x) => x.blueprint === list[i - 1]!.id && opensNext(x.quality));
+}
+
+/**
+ * Blueprints open to forge. It takes both the skill (the one before forged Fine or better) and the
+ * blueprint itself (pieced together from scraps). Anything already forged stays open.
+ */
+export function openBlueprints(p: Progress): Set<BlueprintId> {
+  const held = heldBlueprints(p);
+  const owned = new Set(p.inventory.map((i) => i.blueprint));
+  return new Set(BLUEPRINTS.filter((b) => owned.has(b.id) || (held.has(b.id) && skilledFor(p, b.id))).map((b) => b.id));
+}
+
+/** The first blueprint of a kind not open yet, or null when every one is. */
+export function nextLocked(p: Progress, kind: ItemKind): Blueprint | null {
+  const open = openBlueprints(p);
+  return (kind === 'weapon' ? WEAPONS : ARMOURS).find((b) => !open.has(b.id)) ?? null;
+}
+
+/** The next blueprint of a kind still to piece together from scraps, or null when all are in hand. */
+export function nextToPiece(p: Progress, kind: ItemKind): Blueprint | null {
+  const held = heldBlueprints(p);
+  return (kind === 'weapon' ? WEAPONS : ARMOURS).find((b) => !held.has(b.id)) ?? null;
+}
+
+/** How to open a locked metal or blueprint, in plain words. */
+export function howToOpen(what: { metal: MetalId } | { blueprint: BlueprintId }, p?: Progress & { scraps?: number }): string {
+  if ('metal' in what) {
+    const i = METALS.findIndex((m) => m.id === what.metal);
+    return i <= 0 ? '' : `Hot-forge anything in ${METALS[i - 1]!.name.toLowerCase()}, Fine or better, to open.`;
+  }
+  const b = blueprint(what.blueprint);
+  const list = listOf(b);
+  const i = list.findIndex((x) => x.id === b.id);
+  if (i <= 0) return '';
+  const skill = `a Fine ${list[i - 1]!.name.toLowerCase()}`;
+  const scraps = `the blueprint (${scrapCost(b.id)} scraps from Defend the Village)`;
+  if (!p) return `Needs ${skill}, and ${scraps}.`;
+  const skilled = skilledFor(p, b.id);
+  const held = heldBlueprints(p).has(b.id);
+  if (skilled && !held) return `Skill: done. Still needs ${scraps}${p.scraps !== undefined ? `: you have ${p.scraps}` : ''}.`;
+  if (held && !skilled) return `Blueprint: in hand. Still needs ${skill}, hot-forged.`;
+  return `Needs ${skill}, hot-forged, and ${scraps}.`;
 }

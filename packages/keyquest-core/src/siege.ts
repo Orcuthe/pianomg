@@ -121,14 +121,9 @@ export interface SiegeRewards {
   held: boolean;
   defeated: number;
   gold: number;
-  /** Blueprint scraps found, by the blueprint they belong to. */
-  scraps: Partial<Record<BlueprintId, number>>;
+  /** Blueprint scraps found. */
+  scraps: number;
 }
-
-/** Blueprints whose scraps raiders carry: the ones not yet in the player's hands at the start. */
-export const SCRAP_BLUEPRINTS: readonly BlueprintId[] = ['plate', 'greatsword'];
-/** Scraps that make a whole blueprint. */
-export const SCRAPS_NEEDED = 5;
 
 /**
  * What a defence earned: gold for every ogre stopped (half, if the village fell), a bonus for
@@ -139,13 +134,8 @@ export function siegeRewards(kindsDefeated: readonly OgreKind[], breaches: numbe
   let gold = kindsDefeated.reduce((sum, k) => sum + OGRES[k].gold, 0);
   if (!held) gold = Math.floor(gold / 2);
   else if (breaches === 0) gold += 5;
-  const scraps: Partial<Record<BlueprintId, number>> = {};
-  for (const kind of kindsDefeated) {
-    if (kind === 'chieftain' || random() < 0.25) {
-      const b = SCRAP_BLUEPRINTS[Math.floor(random() * SCRAP_BLUEPRINTS.length)]!;
-      scraps[b] = (scraps[b] ?? 0) + 1;
-    }
-  }
+  let scraps = 0;
+  for (const kind of kindsDefeated) if (kind === 'chieftain' || random() < 0.25) scraps++;
   return { held, defeated: kindsDefeated.length, gold, scraps };
 }
 
@@ -156,11 +146,6 @@ export function siegeAccuracy(results: readonly ItemResult[]): { asked: number; 
     firstTry: results.filter((r) => r.outcome === 'clean').length,
     reached: results.filter((r) => r.outcome === 'timeout').length,
   };
-}
-
-/** Whether a blueprint has been pieced together from scraps. */
-export function blueprintComplete(scraps: Partial<Record<BlueprintId, number>>, id: BlueprintId): boolean {
-  return (scraps[id] ?? 0) >= SCRAPS_NEEDED;
 }
 
 export const blueprintName = (id: BlueprintId): string => BLUEPRINTS.find((b) => b.id === id)!.name;

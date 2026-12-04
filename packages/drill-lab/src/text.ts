@@ -86,7 +86,7 @@ export function mistakePattern(distances: Record<number, number>): string | null
 
 /** The lines under a freshly forged item: how it went, what made the grade, and what's next. */
 export function forgedLines(
-  item: { quality: string; edge: string | null; hot: boolean; darkQuench: boolean; metal: string },
+  item: { quality: string; edge: string | null; hot: boolean; darkQuench: boolean; metal: string; armour?: boolean },
   score: { notes: number; cracks: number; cooled: number; typicalReaction: number | null; accuracy: number },
   summary: DrillSummary,
   heat: { open: boolean; reason: string },
@@ -95,12 +95,17 @@ export function forgedLines(
   const judged = score.notes - score.cooled;
   const right = judged - score.cracks;
   if (judged > 0) lines.push(`${right} of ${judged} notes struck true first time (${percent(score.accuracy)}).`);
-  if (score.cracks) lines.push(`The steel cracked ${times(score.cracks)}: a wrong key costs quality.`);
-  if (score.cooled) lines.push(`The metal cooled ${times(score.cooled)}. It only needed reheating, so the quality is untouched.`);
+  if (score.cracks) lines.push(item.armour ? `Dented ${times(score.cracks)}: a wrong key costs quality.` : `The steel cracked ${times(score.cracks)}: a wrong key costs quality.`);
+  if (score.cooled)
+    lines.push(
+      item.armour
+        ? `${score.cooled === 1 ? 'A ring' : `${score.cooled} rings`} missed the beat. That doesn't cost quality, but too many cost the edge.`
+        : `The metal cooled ${times(score.cooled)}. It only needed reheating, so the quality is untouched.`,
+    );
   if (score.typicalReaction !== null) lines.push(`Typical strike ${seconds(score.typicalReaction)}.`);
   if (item.hot && !item.edge) {
     if (score.accuracy < 0.85) lines.push('No edge this time: an edge needs at least 85% struck true.');
-    else if (score.cooled > score.notes * 0.2) lines.push('No edge this time: too many notes cooled.');
+    else if (score.cooled > score.notes * 0.2) lines.push(item.armour ? 'No edge this time: too many rings missed the beat.' : 'No edge this time: too many notes cooled.');
     else lines.push('No edge this time: edges come with strikes quicker than 2 seconds.');
   }
   if (item.darkQuench) lines.push('Dark-quenched: forged without the landmark lines, for extra power.');

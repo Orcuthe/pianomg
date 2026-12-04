@@ -74,6 +74,12 @@ export interface DrillSettings {
   selection?: Selection;
   focus?: number;
   timing?: Timing;
+  /**
+   * Runs are played to a steady beat, the time limit apart: each note of a run falls due a beat
+   * after the one before was due, however early it was played, so the learner reads ahead and
+   * keeps going. A note that misses its beat is passed over (a `lapse`) and the run carries on.
+   */
+  beat?: boolean;
   judge?: Partial<JudgeSettings>;
   end?: EndCondition;
   /** The learner's record. Updated as the drill goes, and used to pick weak notes. */
@@ -147,6 +153,8 @@ export interface DrillEvents {
   hit: { item: DrillItem; noteIndex: number; note: DrillNote; reaction: number; octaveSlip: boolean; firstTry: boolean };
   /** A wrong key. `retriesLeft` is Infinity when there is no limit. */
   wrong: WrongKey & { item: DrillItem; retriesLeft: number };
+  /** On the beat (`DrillSettings.beat`): a note of a run missed its beat and was passed over. */
+  lapse: { item: DrillItem; noteIndex: number; note: DrillNote };
   /** Too many wrong keys too quickly: keys are ignored until `until`. */
   fizzle: { until: number };
   /** A key that was not judged, and why. */
@@ -198,6 +206,8 @@ export class DrillSession {
     limit: number | null;
     noteIndex: number;
     dueFrom: number;
+    /** When the last note was played (or the prompt), for the time each note took on the beat. */
+    lastPlayed: number;
     wrongForNote: number;
     notes: NoteOutcome[];
     wrong: WrongKey[];
@@ -215,6 +225,7 @@ export class DrillSession {
       timing: settings.timing ?? { mode: 'untimed' },
       judge: { ...DEFAULT_JUDGE, ...settings.judge },
       end: settings.end ?? {},
+      beat: settings.beat ?? false,
     };
     this.stats = settings.stats ?? new StatsBook();
     this.clock = settings.clock ?? Date.now;
@@ -292,6 +303,7 @@ export class DrillSession {
       limit,
       noteIndex: 0,
       dueFrom: now,
+      lastPlayed: now,
       wrongForNote: 0,
       notes: item.notes.map((note) => ({ note, firstTry: true, correct: false, timedOut: false, reaction: null, octaveSlip: false })),
       wrong: [],
@@ -323,6 +335,19 @@ export class DrillSession {
   tick(now: number): void {
     const c = this.current;
     if (this._state !== 'asking' || !c || !this.timedOut(now)) return;
+    // On the beat, a late note is passed over and the run carries on with the next.
+    if (this.settings.beat && c.item.shape !== 'chord' && c.limit !== null && c.noteIndex < c.item.notes.length - 1) {
+      const outcome = c.notes[c.noteIndex]!;
+      outcome.timedOut = true;
+      outcome.firstTry = false;
+      this.recentReactions.push(c.limit * 1.3);
+      this.mistakes++;
+      this.emit('lapse', { item: c.item, noteIndex: c.noteIndex, note: outcome.note });
+      c.noteIndex++;
+      c.dueFrom += c.limit;
+      c.wrongForNote = 0;
+      return this.tick(now);
+    }
     const due = c.item.shape === 'chord' ? c.notes.filter((n) => !n.correct) : [c.notes[c.noteIndex]!];
     for (const outcome of due) {
       outcome.timedOut = true;
@@ -392,11 +417,13 @@ export class DrillSession {
     const outcome = c.notes[c.noteIndex]!;
     outcome.correct = true;
     outcome.octaveSlip = match === 'octave';
-    outcome.reaction = Math.max(0, played.time - c.dueFrom);
+    // On the beat, a note's time is since the last one played: reading ahead counts as quick.
+    outcome.reaction = Math.max(0, played.time - (this.settings.beat ? c.lastPlayed : c.dueFrom));
     this.recentReactions.push(outcome.reaction);
     this.emit('hit', { item: c.item, noteIndex: c.noteIndex, note: expected, reaction: outcome.reaction, octaveSlip: outcome.octaveSlip, firstTry: outcome.firstTry });
     c.noteIndex++;
-    c.dueFrom = played.time;
+    c.lastPlayed = played.time;
+    c.dueFrom = this.settings.beat && c.limit !== null ? c.dueFrom + c.limit : played.time;
     c.wrongForNote = 0;
     if (c.noteIndex >= c.item.notes.length) this.endItem(c.notes.every((n) => n.firstTry) ? 'clean' : 'recovered', played.time);
   }
