@@ -57,6 +57,23 @@ describe('several notes at once', () => {
     expect(hits[1]!.defeated).toBe(true);
   });
 
+  it('keeps a tough target’s next note near the last, on the same stave, when asked', async () => {
+    const { staffPosition } = await import('../src/index.js');
+    for (let seed = 1; seed <= 30; seed++) {
+      const { s } = siege({ pool: NOTE_SETS.grandStaff(), concurrent: 1, toughness: () => 3, nextNear: 3, random: seededRandom(seed), travel: { start: 10, min: 10, max: 10, factor: 1 } });
+      s.start(0);
+      const t = s.live[0]!;
+      for (let hit = 0; hit < 2; hit++) {
+        const before = t.note;
+        s.heard({ midi: before.pitch.midi, time: 1 + hit });
+        expect(t.note.clef).toBe(before.clef);
+        const steps = Math.abs(staffPosition(t.note.pitch) - staffPosition(before.pitch));
+        expect(steps).toBeGreaterThan(0);
+        expect(steps).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
   it('makes a tough target need a different note for each hit, and pushes it back', () => {
     const { s, events } = siege({ concurrent: 1, toughness: () => 3, travel: { start: 10, min: 10, max: 10, factor: 1 } });
     s.start(0);

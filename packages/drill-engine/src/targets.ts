@@ -1,5 +1,5 @@
 import { ItemGenerator, type Selection } from './generator.js';
-import { distance, nameOfPlayed, type DrillNote } from './notes.js';
+import { distance, nameOfPlayed, staffPosition, type DrillNote } from './notes.js';
 import { percentile, type Random } from './random.js';
 import { DEFAULT_JUDGE, type IgnoreReason, type ItemResult, type JudgeSettings, type OctaveRule, type PlayedNote, type WrongKey } from './session.js';
 import { StatsBook } from './stats.js';
@@ -76,6 +76,11 @@ export interface TargetSettings {
    * reading time counts, from the end. Default 0.
    */
   recover?: number;
+  /**
+   * After a hit it survives, a tough target's next note is on the same stave and at most this many
+   * steps (lines and spaces) from the last, so it never jumps across the field. Default: any note.
+   */
+  nextNear?: number;
   judge?: Partial<Pick<JudgeSettings, 'octave' | 'micOctave' | 'minConfidence' | 'fizzle'>>;
   selection?: Selection;
   stats?: StatsBook;
@@ -258,9 +263,15 @@ export class TargetSession {
   private freshNote(avoid?: DrillNote): DrillNote {
     const taken = new Set(this._live.map((t) => t.note.pitch.midi));
     if (avoid) taken.add(avoid.pitch.midi);
+    const near = avoid && this.settings.nextNear !== undefined ? this.settings.nextNear : null;
+    const ok = (n: DrillNote) =>
+      !taken.has(n.pitch.midi) && (near === null || (n.clef === avoid!.clef && Math.abs(staffPosition(n.pitch) - staffPosition(avoid!.pitch)) <= near));
+    // The generator favours the notes the learner finds hardest: ask it first.
     let note = this.generator.next().notes[0]!;
-    for (let i = 0; i < 20 && taken.has(note.pitch.midi); i++) note = this.generator.next().notes[0]!;
-    return note;
+    for (let i = 0; i < 40 && !ok(note); i++) note = this.generator.next().notes[0]!;
+    if (ok(note)) return note;
+    const nearby = this.settings.pool.filter(ok);
+    return nearby.length ? nearby[Math.floor(this.random() * nearby.length)]! : note;
   }
 
   private octaveRule(source: string | undefined): OctaveRule {

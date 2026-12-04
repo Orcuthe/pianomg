@@ -103,6 +103,8 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
     // A tough ogre drops its boulder when hit and picks it up again: the arrow's flight and that
     // take about this long, and meanwhile it stands still and its new note isn't showing yet.
     recover: OGRE_RECOVERY,
+    // …onto a note close by on the same stave, so it shifts its boulder rather than leaping.
+    nextNear: 3,
     stats,
   };
 }
