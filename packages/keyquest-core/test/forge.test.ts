@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { DrillSession, StatsBook, seededRandom, simulate, type PupilModel } from '@pianomg/drill-engine';
 import {
+  ARMOURS,
   BLUEPRINTS,
   METALS,
+  WEAPONS,
+  blueprint,
+  forgeLandmarks,
+  howToOpen,
+  metal,
+  nextLocked,
+  openBlueprints,
+  openMetals,
+  useScraps,
   addPlayer,
   bestGear,
   currentPlayer,
@@ -25,25 +35,46 @@ function forge(choice: ForgeChoice, pupil: PupilModel, stats = new StatsBook(), 
 }
 
 const cold = (metal: ForgeChoice['metal'], blueprint: ForgeChoice['blueprint']): ForgeChoice => ({ metal, blueprint, hot: false, darkQuench: false });
+const hot = (metal: ForgeChoice['metal'], blueprint: ForgeChoice['blueprint']): ForgeChoice => ({ metal, blueprint, hot: true, darkQuench: false });
 
 describe('the Forge', () => {
-  it('forges every available metal and blueprint, with the right number of strikes', () => {
-    for (const m of METALS.filter((x) => x.notes)) {
-      for (const b of BLUEPRINTS.filter((x) => x.shapes)) {
-        const { drill } = forge(cold(m.id, b.id), { accuracy: 1, reaction: 1 });
-        expect(drill.results).toHaveLength(b.strikes);
-        const pool = new Set(m.notes!().map((n) => n.key));
-        // Runs may pass through notes between the set's own, but stay on its stave and range.
-        for (const r of drill.results) expect(pool.has(r.item.notes[0]!.key)).toBe(true);
-        // Buckler and longsword ask runs, not single notes, even from the sparse iron set.
-        if (b.id !== 'dagger') expect(drill.results.filter((r) => r.item.notes.length > 1).length).toBeGreaterThanOrEqual(b.strikes - 1);
-      }
-    }
+  it('has fourteen metals in five tiers, and long ladders of weapons and armour', () => {
+    expect(METALS.map((m) => m.name)).toEqual([
+      'Copper', 'Soft iron', 'Bronze', 'Wrought iron', 'Mild steel', 'High-carbon steel', 'Damascus steel',
+      'Silver', 'Cold iron', 'Orichalcum', 'Mithril', 'Star-metal', 'Sunsteel', 'Adamantine',
+    ]);
+    expect(WEAPONS).toHaveLength(27);
+    expect(ARMOURS).toHaveLength(26);
+    expect(new Set(BLUEPRINTS.map((b) => b.id)).size).toBe(BLUEPRINTS.length);
+    // Each step up is at least as strong.
+    for (const list of [WEAPONS, ARMOURS]) for (let i = 1; i < list.length; i++) expect(list[i]!.power).toBeGreaterThanOrEqual(list[i - 1]!.power);
+    for (let i = 1; i < METALS.length; i++) expect(METALS[i]!.strength).toBeGreaterThan(METALS[i - 1]!.strength);
+    expect(blueprint('executionersaxe')).toMatchObject({ name: "Executioner's axe", axe: true, tier: 'twohand' });
+    expect(blueprint('kiteshield')).toMatchObject({ kind: 'armour', form: 'shield' });
   });
 
-  it("won't forge what isn't in the game yet", () => {
-    expect(() => forgeDrill(cold('obsidian', 'dagger'), new StatsBook())).toThrow(/can't be forged yet/);
-    expect(() => forgeDrill(cold('iron', 'greatsword'), new StatsBook())).toThrow(/can't be forged yet/);
+  it('spells sharps and flats on the right stave', () => {
+    const sharps = metal('silver').notes();
+    expect(sharps.every((n) => n.pitch.alter === 1)).toBe(true);
+    expect(sharps.every((n) => (n.pitch.midi < 60 ? n.clef === 'bass' : n.clef === 'treble'))).toBe(true);
+    expect(metal('coldiron').notes().every((n) => n.pitch.alter === -1)).toBe(true);
+    expect(metal('mithril').notes().map((n) => n.pitch.name)).toEqual(expect.arrayContaining(['A1', 'E6']));
+  });
+
+  it('forges a blueprint of every tier in every metal, with the right number of strikes', () => {
+    const tiers = new Map(BLUEPRINTS.map((b) => [b.tier, b]));
+    for (const m of METALS) {
+      for (const b of tiers.values()) {
+        const { drill } = forge(cold(m.id, b.id), { accuracy: 1, reaction: 1 });
+        expect(drill.results).toHaveLength(b.strikes);
+        const pool = new Set(m.notes().map((n) => n.key));
+        for (const r of drill.results) expect(pool.has(r.item.notes[0]!.key)).toBe(true);
+      }
+    }
+    // Armour asks rows; the heavier the tier, the longer the row (where the notes allow).
+    const rows = (id: string) => Math.max(...forge(cold('highcarbon', id), { accuracy: 1, reaction: 1 }).drill.results.map((r) => r.item.notes.length));
+    expect(rows('leathercap')).toBe(3);
+    expect(rows('fullplate')).toBe(8);
   });
 
   it('grades quality from first-try accuracy', () => {
@@ -52,8 +83,8 @@ describe('the Forge', () => {
     expect(qualityFor(0.85)).toBe('tempered');
     expect(qualityFor(0.7)).toBe('crude');
     expect(qualityFor(0.4)).toBe('cracked');
-    expect(forge(cold('iron', 'dagger'), { accuracy: 1, reaction: 1.5 }).item.quality).toBe('flawless');
-    expect(forge(cold('iron', 'dagger'), { accuracy: 0.3, reaction: 1.5 }).item.quality).toBe('cracked');
+    expect(forge(hot('softiron', 'dagger'), { accuracy: 1, reaction: 1.5 }).item.quality).toBe('flawless');
+    expect(forge(hot('softiron', 'dagger'), { accuracy: 0.3, reaction: 1.5 }).item.quality).toBe('cracked');
   });
 
   it('gives an edge only for hot forging that is accurate, quick and rarely cooled', () => {
@@ -68,31 +99,68 @@ describe('the Forge', () => {
 
   it('lets a cooled note cost the edge, not the quality', () => {
     const stats = new StatsBook();
-    const hot: ForgeChoice = { metal: 'iron', blueprint: 'dagger', hot: true, darkQuench: false };
     // Always right, but often too slow for the clock.
-    const { item, score } = forge(hot, { accuracy: 1, reaction: 2.8, spread: 0.4 }, stats, 3);
+    const { item, score } = forge(hot('softiron', 'dagger'), { accuracy: 1, reaction: 2.8, spread: 0.4 }, stats, 3);
     expect(score.cooled).toBeGreaterThan(0);
     expect(score.cracks).toBe(0);
     expect(item.quality).toBe('flawless');
     expect(item.edge).toBeNull();
   });
 
+  it('gives the quickest metals a quicker heat, and the darkest no landmark lines', () => {
+    const limit = (id: ForgeChoice['metal']) => (forgeDrill(hot(id, 'dagger'), new StatsBook()).timing as { start: number }).start;
+    expect(limit('sunsteel')).toBeCloseTo(limit('starmetal') * 0.75);
+    expect(forgeLandmarks(hot('starmetal', 'dagger'))).toBe(false);
+    expect(forgeLandmarks(hot('sunsteel', 'dagger'))).toBe(true);
+    expect(forgeLandmarks({ ...hot('sunsteel', 'dagger'), darkQuench: true })).toBe(false);
+    expect(forge(hot('adamantine', 'dagger'), { accuracy: 1, reaction: 1 }).item.name).toMatch(/^Dark-quenched/);
+  });
+
   it('names and powers items', () => {
     expect(itemName({ blueprint: 'longsword', metal: 'silver', quality: 'fine', edge: 'razor-honed', darkQuench: true })).toBe(
       'Dark-quenched Razor-honed Fine Silver longsword',
     );
-    const crude = forge(cold('iron', 'dagger'), { accuracy: 0.7, reaction: 1.5 }, new StatsBook(), 5).item;
-    const flawless = forge(cold('silver', 'dagger'), { accuracy: 1, reaction: 1.5 }).item;
+    const crude = forge(hot('softiron', 'dagger'), { accuracy: 0.7, reaction: 1.5 }, new StatsBook(), 5).item;
+    const flawless = forge(hot('silver', 'dagger'), { accuracy: 1, reaction: 1.5 }).item;
     expect(flawless.power).toBeGreaterThan(crude.power);
-    expect(flawless.name).toBe('Flawless Silver dagger');
+    expect(flawless.name).toMatch(/Flawless Silver dagger$/);
   });
 
   it('opens hot forging only once the metal is known', () => {
     const stats = new StatsBook();
-    expect(heatAvailable(stats.readiness(METALS[0]!.notes!())).open).toBe(false);
-    for (let i = 0; i < 6; i++) forge(cold('iron', 'dagger'), { accuracy: 0.99, reaction: 1.2 }, stats, 10 + i);
-    expect(heatAvailable(stats.readiness(METALS[0]!.notes!()))).toMatchObject({ open: true });
-    expect(heatAvailable(stats.readiness(METALS[1]!.notes!())).reason).toMatch(/every note/);
+    expect(heatAvailable(stats.readiness(metal('softiron').notes())).open).toBe(false);
+    for (let i = 0; i < 6; i++) forge(cold('softiron', 'dagger'), { accuracy: 0.99, reaction: 1.2 }, stats, 10 + i);
+    expect(heatAvailable(stats.readiness(metal('softiron').notes()))).toMatchObject({ open: true });
+    expect(heatAvailable(stats.readiness(metal('bronze').notes())).reason).toMatch(/every note/);
+  });
+
+  it('opens the next blueprint and metal for an item forged Fine or better', () => {
+    const save = emptySave();
+    const p = addPlayer(save, 'Ted', 1);
+    expect([...openMetals(p)]).toEqual(['copper']);
+    expect([...openBlueprints(p)].sort()).toEqual(['leathercap', 'shiv']);
+    expect(howToOpen({ blueprint: 'utilityknife' })).toBe('Hot-forge a shiv, Fine or better, to open.');
+    expect(howToOpen({ metal: 'softiron' })).toBe('Hot-forge anything in copper, Fine or better, to open.');
+    p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 0.7, reaction: 1 }, new StatsBook(), 5).item);
+    expect(openBlueprints(p).has('utilityknife')).toBe(false);
+    p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 1, reaction: 1 }).item);
+    expect(openBlueprints(p).has('utilityknife')).toBe(true);
+    expect(openMetals(p).has('softiron')).toBe(true);
+    expect(openMetals(p).has('bronze')).toBe(false);
+    expect(openBlueprints(p).has('dagger')).toBe(false);
+  });
+
+  it('opens the next blueprint early for five scraps', () => {
+    const save = emptySave();
+    const p = addPlayer(save, 'Ted', 1);
+    p.scraps = 4;
+    expect(useScraps(p, 'weapon')).toBeNull();
+    p.scraps = 7;
+    expect(useScraps(p, 'weapon')).toBe('utilityknife');
+    expect(p.scraps).toBe(2);
+    expect(openBlueprints(p).has('utilityknife')).toBe(true);
+    expect(nextLocked(p, 'weapon')?.id).toBe('dagger');
+    expect(parseSave(JSON.parse(JSON.stringify(save))).players[0]!.opened).toEqual(['utilityknife']);
   });
 });
 
@@ -110,7 +178,7 @@ describe('players', () => {
   it('reads saves back safely, dropping anything broken', () => {
     const save = emptySave();
     const p = addPlayer(save, 'Ted', 1);
-    p.inventory.push(forge(cold('iron', 'dagger'), { accuracy: 1, reaction: 1 }).item);
+    p.inventory.push(forge(hot('softiron', 'dagger'), { accuracy: 1, reaction: 1 }).item);
     p.inventory.push({ nonsense: true } as never);
     const back = parseSave(JSON.parse(JSON.stringify(save)));
     expect(back.players[0]!.inventory).toHaveLength(1);
@@ -119,12 +187,26 @@ describe('players', () => {
     expect(parseSave({ players: [{ id: 'x', name: 'Ann' }], current: 'nobody' }).current).toBeNull();
   });
 
+  it('brings version 1 saves up to date: the old metals renamed, scraps in one pile', () => {
+    const item = (metalId: string) => ({ id: metalId, blueprint: 'dagger', metal: metalId, quality: 'fine', edge: null, darkQuench: false, hot: false, name: 'old', power: 4, made: 1, accuracy: 1, typicalReaction: 1 });
+    const old = { version: 1, current: 'a', players: [{ id: 'a', name: 'Ted', inventory: [item('iron'), item('silver'), item('bronze')], scraps: { plate: 2 } }] };
+    const p = parseSave(old).players[0]!;
+    expect(p.inventory.map((i) => i.metal)).toEqual(['softiron', 'bronze', 'wroughtiron']);
+    expect(p.inventory.map((i) => i.name)).toEqual(['Fine Soft iron dagger', 'Fine Bronze dagger', 'Fine Wrought iron dagger']);
+    expect(p.scraps).toBe(2);
+    // Things made before still count: a Fine dagger in soft iron opens the stiletto and bronze.
+    expect(openBlueprints(p).has('stiletto')).toBe(true);
+    expect(openMetals(p).has('bronze')).toBe(true);
+    // In a version 2 save, silver and bronze are themselves (iron isn't a metal any more).
+    expect(parseSave({ ...old, version: 2 }).players[0]!.inventory.map((i) => i.metal)).toEqual(['silver', 'bronze']);
+  });
+
   it('finds the best weapon and armour', () => {
     const save = emptySave();
     const p = addPlayer(save, 'Ted', 1);
-    p.inventory.push(forge(cold('iron', 'dagger'), { accuracy: 0.7, reaction: 1 }, new StatsBook(), 7).item);
-    p.inventory.push(forge(cold('silver', 'longsword'), { accuracy: 1, reaction: 1 }).item);
-    p.inventory.push(forge(cold('iron', 'buckler'), { accuracy: 1, reaction: 1 }).item);
+    p.inventory.push(forge(hot('softiron', 'dagger'), { accuracy: 0.7, reaction: 1 }, new StatsBook(), 7).item);
+    p.inventory.push(forge(hot('silver', 'longsword'), { accuracy: 1, reaction: 1 }).item);
+    p.inventory.push(forge(hot('softiron', 'buckler'), { accuracy: 1, reaction: 1 }).item);
     const gear = bestGear(p);
     expect(gear.weapon?.blueprint).toBe('longsword');
     expect(gear.armour?.blueprint).toBe('buckler');

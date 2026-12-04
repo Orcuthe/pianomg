@@ -1,4 +1,4 @@
-import { blueprint as blueprintOf, metal as metalOf, type BlueprintId, type Item, type MetalId, type Quality } from '@pianomg/keyquest-core';
+import { blueprint as blueprintOf, metal as metalOf, type Blueprint, type BlueprintId, type Item, type MetalId, type Quality, type TierId } from '@pianomg/keyquest-core';
 
 /**
  * The Forge's pictures, drawn as SVG in code: the item taking shape on the anvil, strike by strike,
@@ -10,16 +10,39 @@ export type SegmentState = 'todo' | 'forging' | 'done' | 'cracked' | 'cooled';
 interface Shape {
   /** One path per segment, in a 200 x 100 drawing space. */
   segments: string[];
-  /** Parts that aren't forged (hilt, grip, rim). */
+  /** Parts that aren't forged (hilt, grip, rim), drawn under the segments. */
   fixtures: string;
+  /** Drawn over the segments (a helm's eye slit). */
+  over?: string;
 }
 
-/** A weapon lies along the anvil, point to the right; armour (a buckler) is a round shield in wedges. */
-function shape(id: BlueprintId, count: number): Shape {
-  if (blueprintOf(id).kind === 'armour') {
+/**
+ * Bands across an outline, top to bottom: `half(y)` is the outline's half-width at height y. Each
+ * band follows the outline's curve. `apart` draws a pair (bracers, greaves) side by side.
+ */
+function bands(count: number, top: number, bottom: number, half: (y: number) => number, apart = 0): string[] {
+  const out: string[] = [];
+  const pt = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  for (let i = 0; i < count; i++) {
+    const y0 = top + ((bottom - top) * i) / count;
+    const y1 = top + ((bottom - top) * (i + 1)) / count;
+    const ys = [0, 0.25, 0.5, 0.75, 1].map((t) => y0 + (y1 - y0) * t);
+    const piece = (cx: number) =>
+      `M${ys.map((y) => pt(cx + half(y), y)).join(' L')} L${[...ys].reverse().map((y) => pt(cx - half(y), y)).join(' L')} Z`;
+    out.push(apart ? piece(100 - apart) + piece(100 + apart) : piece(100));
+  }
+  return out;
+}
+
+const dome = (r: number, top: number, bottom: number) => (y: number) => (y > bottom - r * 0.2 ? r : r * Math.sqrt(Math.max(0.02, 1 - ((bottom - r * 0.2 - y) / (bottom - r * 0.2 - top)) ** 2)));
+
+/** Armour by its form: shields, helms, body armour, and pairs for arms and legs. */
+function armourShape(b: Blueprint, count: number): Shape {
+  const name = b.id;
+  if (b.form === 'shield' && (name === 'buckler' || name === 'roundshield')) {
     const cx = 100;
     const cy = 50;
-    const r = 40;
+    const r = name === 'buckler' ? 36 : 44;
     const segments: string[] = [];
     for (let i = 0; i < count; i++) {
       const a0 = (i / count) * Math.PI * 2 - Math.PI / 2;
@@ -29,10 +52,55 @@ function shape(id: BlueprintId, count: number): Shape {
     }
     return { segments, fixtures: `<circle cx="${cx}" cy="${cy}" r="9" fill="#3d434d"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#3d434d" stroke-width="3"/>` };
   }
-  const long = id === 'longsword';
-  const x0 = long ? 52 : 74;
-  const x1 = long ? 182 : 160;
-  const half = long ? 9 : 12;
+  if (b.form === 'shield') {
+    const outline: Record<string, (y: number) => number> = {
+      heatershield: (y) => (y < 45 ? 38 : 38 * Math.sqrt(Math.max(0, 1 - ((y - 45) / 52) ** 2))),
+      kiteshield: (y) => (y < 30 ? 22 + y * 0.6 : 40 * Math.max(0.02, 1 - (y - 30) / 68)),
+      towershield: (y) => (y < 8 ? 30 + y : 38),
+    };
+    return { segments: bands(count, 4, 97, outline[name] ?? outline.heatershield!), fixtures: '' };
+  }
+  if (b.form === 'helm') {
+    const great = name === 'greathelm' || name === 'fullhelm';
+    const segments = bands(count, 8, great ? 94 : 78, great ? (y) => (y < 22 ? 26 + y * 0.5 : 36) : dome(name === 'chaincoif' ? 34 : 38, 8, 78));
+    const slit = great ? `<rect x="72" y="44" width="56" height="5" rx="2" fill="#16161d"/><rect x="98" y="49" width="4" height="22" fill="#16161d"/>` : '';
+    // The slit is drawn over the plates, so it goes in last: returned as a fixture after the segments.
+    return { segments, fixtures: '', over: slit };
+  }
+  if (b.form === 'limbs') {
+    const segments = bands(count, 10, 92, (y) => 13 + (y - 10) * 0.05, 26);
+    return { segments, fixtures: '' };
+  }
+  // Body armour: shoulders, a chest, and a waist.
+  const segments = bands(count, 8, 94, (y) => (y < 14 ? 34 + (y - 8) * 2 : y < 30 ? 46 : 46 - (y - 30) * 0.22));
+  return { segments, fixtures: `<path d="M82 8 Q100 22 118 8" fill="none" stroke="#3d434d" stroke-width="3"/>` };
+}
+
+/** A weapon lies along the anvil, point or head to the right; longer and broader up the ladder. */
+function shape(id: BlueprintId, count: number): Shape {
+  const b = blueprintOf(id);
+  if (b.kind === 'armour') return armourShape(b, count);
+  const tier = TIER_ORDER.indexOf(b.tier);
+  if (b.axe) {
+    // A haft, and a head that widens to its edge, forged in slices.
+    const haft = 70 + tier * 22;
+    const x0 = 184 - 38;
+    const reach = 14 + tier * 4;
+    const segments: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = x0 + (38 * i) / count;
+      const c = x0 + (38 * (i + 1)) / count;
+      const h = (x: number) => 7 + (reach - 7) * ((x - x0) / 38) ** 1.4;
+      segments.push(`M${a.toFixed(1)} ${(50 - h(a) - 4).toFixed(1)} L${c.toFixed(1)} ${(50 - h(c) - 4).toFixed(1)} L${c.toFixed(1)} ${(50 + h(c)).toFixed(1)} L${a.toFixed(1)} ${(50 + h(a)).toFixed(1)} Z`);
+    }
+    const fixtures = `<rect x="${x0 - haft + 10}" y="46" width="${haft}" height="8" rx="3" fill="#5b3a24"/>`;
+    return { segments, fixtures };
+  }
+  const len = [62, 80, 100, 116, 128][tier] ?? 100;
+  const half = [9, 11, 9, 11, 12][tier] ?? 10;
+  const grip = tier === 4 ? 32 : 22;
+  const x1 = 186;
+  const x0 = x1 - len;
   const step = (x1 - 14 - x0) / Math.max(1, count - 1);
   const segments: string[] = [];
   for (let i = 0; i < count; i++) {
@@ -42,10 +110,12 @@ function shape(id: BlueprintId, count: number): Shape {
   }
   const fixtures =
     `<rect x="${x0 - 6}" y="${50 - half - 8}" width="6" height="${2 * half + 16}" rx="2" fill="#3d434d"/>` +
-    `<rect x="${x0 - 28}" y="45" width="22" height="10" rx="3" fill="#5b3a24"/>` +
-    `<circle cx="${x0 - 31}" cy="50" r="6" fill="#3d434d"/>`;
+    `<rect x="${x0 - 6 - grip}" y="45" width="${grip}" height="10" rx="3" fill="#5b3a24"/>` +
+    `<circle cx="${x0 - 9 - grip}" cy="50" r="6" fill="#3d434d"/>`;
   return { segments, fixtures };
 }
+
+const TIER_ORDER: readonly TierId[] = ['light', 'sidearm', 'onehand', 'heavy', 'twohand'];
 
 const lerp = (a: string, b: string, t: number) => {
   const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
@@ -59,8 +129,8 @@ const lerp = (a: string, b: string, t: number) => {
  */
 export class ForgeScene {
   private states: SegmentState[] = [];
-  private blueprint: BlueprintId = 'dagger';
-  private metal: MetalId = 'iron';
+  private blueprint: BlueprintId = 'shiv';
+  private metal: MetalId = 'copper';
   /** Heat of the segment being forged: 1 white-hot, 0 cold. */
   heat = 1;
 
@@ -84,7 +154,7 @@ export class ForgeScene {
 
   draw(): void {
     const m = metalOf(this.metal);
-    const { segments, fixtures } = shape(this.blueprint, this.states.length);
+    const { segments, fixtures, over = '' } = shape(this.blueprint, this.states.length);
     const hot = lerp(m.colour, m.glow, Math.max(0, Math.min(1, this.heat)));
     const parts = segments.map((d, i) => {
       const s = this.states[i];
@@ -102,7 +172,7 @@ export class ForgeScene {
 <path d="M24 98 Q28 80 34 74 Q40 80 44 98 Z" fill="#ffd27a"/>
 <path d="M78 74 H266 Q262 84 246 86 H222 V96 H236 V104 H122 V96 H136 V86 H110 Q86 84 78 74 Z" fill="#4a4e57"/>
 <rect x="78" y="68" width="188" height="8" rx="2" fill="#6d727d"/>
-<g transform="${blueprintOf(this.blueprint).kind === 'armour' ? 'translate(118 2) scale(0.56)' : 'translate(72 4)'}">${fixtures}${parts.join('')}</g>
+<g transform="${blueprintOf(this.blueprint).kind === 'armour' ? 'translate(116 6) scale(0.6)' : 'translate(72 4)'}">${fixtures}${parts.join('')}${over}</g>
 <g class="hammer"><rect x="268" y="18" width="8" height="52" rx="3" fill="#5b3a24" transform="rotate(-35 272 66)"/><rect x="252" y="10" width="34" height="18" rx="3" fill="#3d434d" transform="rotate(-35 272 66)"/></g>
 <g class="sparks"></g>
 </svg>`;
@@ -156,12 +226,12 @@ const QUALITY_PIPS: Record<Quality, number> = { cracked: 1, crude: 2, tempered: 
 /** A small picture of a finished item, with its quality as pips underneath. */
 export function itemPicture(item: Pick<Item, 'blueprint' | 'metal' | 'quality' | 'edge'>): string {
   const m = metalOf(item.metal);
-  const { segments, fixtures } = shape(item.blueprint, 6);
+  const { segments, fixtures, over = '' } = shape(item.blueprint, 6);
   // Finished: the segments join up, with only faint lines where the strikes fell.
   const seam = lerp(m.colour, '#2a2e35', 0.35);
   const body = segments.map((d) => `<path d="${d}" fill="${m.colour}" stroke="${seam}" stroke-width="0.7"/>`).join('');
   const cracks = item.quality === 'cracked' ? segments.slice(1, 4).map((d) => `<path d="${crackOver(d)}" fill="none" stroke="#1b1d22" stroke-width="1.6"/>`).join('') : '';
   const glint = item.edge ? `<path d="M150 40 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3 Z" fill="#fff6c8"/>` : '';
   const pips = Array.from({ length: 5 }, (_, i) => `<circle cx="${76 + i * 12}" cy="104" r="4" fill="${i < QUALITY_PIPS[item.quality] ? '#f0c14b' : '#4a4e57'}"/>`).join('');
-  return `<svg viewBox="0 0 200 112" role="img" aria-hidden="true">${fixtures}${body}${cracks}${glint}${pips}</svg>`;
+  return `<svg viewBox="0 0 200 112" role="img" aria-hidden="true">${fixtures}${body}${over}${cracks}${glint}${pips}</svg>`;
 }

@@ -65,6 +65,12 @@ button:disabled{opacity:.45;cursor:default}
 .choice strong{font-size:19px}
 .choice span{font-size:15px;color:var(--muted)}
 .choice[aria-pressed=true]{border-color:var(--gold);background:light-dark(#fff6df,#2a2418)}
+.forgegrid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.forgegrid .choice{min-height:84px}
+.forgegrid .tier{grid-column:1/-1;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 0 -4px}
+.forgegrid .choice.locked{border-style:dashed;opacity:.75}
+.forgegrid .choice.locked strong::before{content:"🔒 ";font-size:15px}
+.forgegrid .more{grid-column:1/-1;font-size:15px;color:var(--muted);margin:0}
 .swatch{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0003}
 /* Drill */
 #stave{width:100%;margin-top:4px}
@@ -224,17 +230,20 @@ button:disabled{opacity:.45;cursor:default}
   <section id="forgeScreen" aria-label="The Forge">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Forge</h2><button class="small back">Back to the village</button></div>
     <h3>Metal: which notes</h3>
-    <div id="metals" class="choices"></div>
-    <h3>Blueprint: what you'll read</h3>
-    <div id="blueprints" class="choices"></div>
+    <div id="metals" class="choices forgegrid"></div>
+    <h3>Weapons: speed, a note or a short run at a time</h3>
+    <div id="weapons" class="choices forgegrid"></div>
+    <h3>Armour: steady reading, rows of notes played straight through</h3>
+    <div id="armours" class="choices forgegrid"></div>
+    <p id="scrapLine" class="note" hidden></p>
     <h3>Heat</h3>
     <div class="choices" id="heats">
-      <button class="choice" id="cold"><strong>Cold forging</strong><span>No clock. Take your time.</span></button>
+      <button class="choice" id="cold"><strong>Cold forging</strong><span>Practice. No clock. Take your time.</span></button>
       <button class="choice" id="hot"><strong>Hot forging</strong><span id="hotWhy">Strike while the iron's hot.</span></button>
     </div>
     <label class="check" style="margin-top:14px"><input type="checkbox" id="darkQuench"> Dark quench: no landmark lines, for a stronger item</label>
     <p id="forgeReady" class="note"></p>
-    <div class="row"><button id="startForge" class="go">Start forging</button></div>
+    <div class="row"><button id="startForge" class="go">Start practising</button></div>
   </section>
 
   <section id="drillScreen" aria-label="Drill">
@@ -265,7 +274,7 @@ button:disabled{opacity:.45;cursor:default}
 
   <section id="forgedScreen" aria-label="Forged">
     <h2 id="forgedTitle">Forged!</h2>
-    <div class="itemcard"><div id="forgedPicture"></div><div><strong id="forgedName"></strong><span id="forgedPower"></span></div></div>
+    <div class="itemcard" id="forgedCard"><div id="forgedPicture"></div><div><strong id="forgedName"></strong><span id="forgedPower"></span></div></div>
     <ul id="forgedLines"></ul>
     <div class="row">
       <button id="forgeAgain" class="go">Forge another</button>
