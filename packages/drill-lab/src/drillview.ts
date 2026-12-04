@@ -14,6 +14,8 @@ export interface DrillTheme {
   hit?(noteIndex: number, item: DrillItem): void;
   wrong?(w: WrongKey & { retriesLeft: number }): string | undefined;
   fizzle?(): string | undefined;
+  /** On the beat: a note of a run missed its beat and was passed over. */
+  lapse?(noteIndex: number, item: DrillItem): string | undefined;
   itemDone?(r: ItemResult): string | undefined;
   /** Each frame while asking: how much of the time limit is left, 0 to 1, or null when untimed. */
   tick?(share: number | null): void;
@@ -55,7 +57,8 @@ export class DrillView {
         s.tick(now());
         const left = s.timeLeft(now());
         const limit = s.asking?.limit;
-        const share = left !== null && limit ? left / limit : null;
+        // On the beat a note can be played early, before its time has started: keep to 0 to 1.
+        const share = left !== null && limit ? Math.min(1, left / limit) : null;
         if (share !== null) {
           this.el.heatFill.style.width = `${share * 100}%`;
           this.el.heatFill.dataset.cool = share < 0.33 ? '1' : '';
@@ -131,6 +134,14 @@ export class DrillView {
       this.view.wrong = parseNote(w.played);
       this.draw();
       this.say(theme.wrong?.(w) ?? (w.retriesLeft > 0 ? `That was ${w.played}. Try again.` : `That was ${w.played}.`), 'bad');
+    });
+    s.on('lapse', ({ item, noteIndex, note }) => {
+      this.strip.mark(note.pitch.midi, 'answer');
+      this.view.wrong = null;
+      this.view.noteIndex = noteIndex + 1;
+      this.draw();
+      this.say(theme.lapse?.(noteIndex, item) ?? `Missed the beat: that was ${note.pitch.name}. Keep going!`, 'bad');
+      if (this.view.noteIndex < item.notes.length) this.inputs.expect([item.notes[this.view.noteIndex]!.pitch.midi]);
     });
     s.on('fizzle', () => this.say(theme.fizzle?.() ?? 'Too quick! Read the note first, then play.', 'bad'));
     s.on('itemDone', (r) => {

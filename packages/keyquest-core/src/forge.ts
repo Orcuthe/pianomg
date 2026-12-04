@@ -214,7 +214,9 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
   const m = metal(choice.metal);
   const b = blueprint(choice.blueprint);
   const style = choice.hot ? DRILL_STYLES.speed : DRILL_STYLES.accuracy;
-  let timing: DrillSettings['timing'] = style.timing;
+  // Armour is played to a steady beat: a row read ahead and played straight through.
+  const beat = choice.hot && b.kind === 'armour';
+  let timing: DrillSettings['timing'] = beat ? ARMOUR_BEAT : style.timing;
   if (choice.hot && timing.mode === 'adaptive') {
     const quick = m.quick ? 0.75 : 1;
     timing = { ...timing, start: timing.start * quick, min: timing.min * quick, max: timing.max * quick };
@@ -227,8 +229,12 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
     selection: 'adaptive',
     stats,
     end: { items: b.strikes },
+    ...(beat ? { beat: true } : {}),
   };
 }
+
+/** The beat for hot-forging armour: seconds a note, starting steady and following the learner. */
+export const ARMOUR_BEAT = { mode: 'adaptive', start: 2.4, min: 0.9, max: 3, factor: 1.2 } as const;
 
 /** Whether the landmark lines show while forging: not for a dark quench, or the darkest metals. */
 export const forgeLandmarks = (choice: ForgeChoice): boolean => !choice.darkQuench && !metal(choice.metal).dark;
@@ -269,7 +275,8 @@ export function scoreForging(results: readonly ItemResult[]): ForgingScore {
       notes++;
       const wrong = r.wrong.some((w) => w.noteIndex === i);
       if (wrong) cracks++;
-      else if (n.timedOut) cooled++;
+      // Missed its beat, or never reached because time ran out: cooled, not cracked.
+      else if (n.timedOut || !n.correct) cooled++;
       if (n.correct && n.reaction !== null) reactions.push(n.reaction);
     });
   }

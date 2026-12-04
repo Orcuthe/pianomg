@@ -232,3 +232,28 @@ describe('players', () => {
     expect(gear.armour?.blueprint).toBe('buckler');
   });
 });
+
+describe('armour on the beat', () => {
+  it('plays hot armour to a steady beat, and weapons and practice without one', () => {
+    expect(forgeDrill(hot('softiron', 'leathercap'), new StatsBook())).toMatchObject({ beat: true, timing: { mode: 'adaptive', start: 2.4 } });
+    expect(forgeDrill(hot('softiron', 'shiv'), new StatsBook()).beat).toBeUndefined();
+    expect(forgeDrill(cold('softiron', 'leathercap'), new StatsBook()).beat).toBeUndefined();
+  });
+
+  it('counts a note that missed its beat as cooled, not cracked', () => {
+    const drill = new DrillSession({ ...forgeDrill(hot('highcarbon', 'leathercap'), new StatsBook()), random: seededRandom(2), clock: () => 0 });
+    let t = 0;
+    drill.on('prompt', ({ item }) => {
+      // Play the first and last of each row, letting the middle one miss its beat.
+      drill.heard({ midi: item.notes[0]!.pitch.midi, time: t + 0.5 });
+      drill.tick(t + 5);
+      drill.heard({ midi: item.notes[2]!.pitch.midi, time: t + 5.1 });
+    });
+    drill.on('itemDone', () => drill.next((t += 10)));
+    drill.start(0);
+    const score = scoreForging(drill.results);
+    expect(score.cooled).toBe(drill.results.length);
+    expect(score.cracks).toBe(0);
+    expect(score.accuracy).toBe(1);
+  });
+});

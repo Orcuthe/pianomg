@@ -156,12 +156,15 @@ export class ForgeScene {
     const m = metalOf(this.metal);
     const { segments, fixtures, over = '' } = shape(this.blueprint, this.states.length);
     const hot = lerp(m.colour, m.glow, Math.max(0, Math.min(1, this.heat)));
+    const armour = blueprintOf(this.blueprint).kind === 'armour';
     const parts = segments.map((d, i) => {
       const s = this.states[i];
-      const fill = s === 'todo' ? 'none' : s === 'forging' ? hot : s === 'cooled' ? lerp(m.colour, '#3a3f47', 0.35) : m.colour;
-      const stroke = s === 'todo' ? '#6d727d' : '#2a2e35';
-      const dash = s === 'todo' ? ' stroke-dasharray="3 3"' : '';
-      const crack = s === 'cracked' ? `<path d="${crackOver(d)}" fill="none" stroke="#1b1d22" stroke-width="1.6" stroke-linejoin="round"/>` : '';
+      // Armour that missed the beat has rings missing: shown as a gap, outlined, not filled.
+      const gap = armour && s === 'cooled';
+      const fill = s === 'todo' || gap ? 'none' : s === 'forging' ? hot : s === 'cooled' ? lerp(m.colour, '#3a3f47', 0.35) : m.colour;
+      const stroke = s === 'todo' ? '#6d727d' : gap ? m.colour : '#2a2e35';
+      const dash = s === 'todo' || gap ? ' stroke-dasharray="3 3"' : '';
+      const crack = s === 'cracked' ? (armour ? dentOver(d) : `<path d="${crackOver(d)}" fill="none" stroke="#1b1d22" stroke-width="1.6" stroke-linejoin="round"/>`) : '';
       const mark = s === 'forging' ? ' class="forging"' : '';
       return `<path d="${d}"${mark} fill="${fill}" stroke="${stroke}" stroke-width="1.2"${dash}/>${crack}`;
     });
@@ -211,6 +214,16 @@ export class ForgeScene {
       setTimeout(() => c.remove(), 600);
     }
   }
+}
+
+/** A dent in a plate: a dark hollow with a bright rim, in the middle of the segment. */
+function dentOver(d: string): string {
+  const nums = d.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [0, 0];
+  const xs = nums.filter((_, i) => i % 2 === 0);
+  const ys = nums.filter((_, i) => i % 2 === 1);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="7" ry="3.2" fill="#1b1d22" opacity=".55"/><path d="M${(x - 7).toFixed(1)} ${(y + 1).toFixed(1)} Q${x.toFixed(1)} ${(y + 5).toFixed(1)} ${(x + 7).toFixed(1)} ${(y + 1).toFixed(1)}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.2"/>`;
 }
 
 /** A zigzag crack across a segment, from the path's first point. */

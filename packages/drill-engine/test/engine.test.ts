@@ -218,6 +218,34 @@ describe('judging', () => {
     expect(done.notes.map((n) => n.reaction)).toEqual([1, 0.5, 0.5]);
   });
 
+  it('plays runs to a steady beat when asked: early notes don\'t pull the next forward, late ones are passed over', () => {
+    const { s, events } = session({
+      pool: notes('C4', 'D4', 'E4', 'F4', 'G4', 'A4'),
+      shapes: [{ shape: { kind: 'pattern', steps: [1, 1, 1] } }],
+      timing: { mode: 'limit', seconds: 1 },
+      beat: true,
+    });
+    const lapses: number[] = [];
+    s.on('lapse', ({ noteIndex }) => lapses.push(noteIndex));
+    s.start(0);
+    const item = s.asking!.item;
+    // Beats fall due at 1, 2, 3 and 4. The first two are played early, quickly in turn.
+    s.heard({ midi: item.notes[0]!.pitch.midi, time: 0.6 });
+    s.heard({ midi: item.notes[1]!.pitch.midi, time: 0.9 });
+    // Still time for the third until its beat at 3...
+    s.tick(2.9);
+    expect(lapses).toEqual([]);
+    // ...but it's missed, so it is passed over and the fourth is due at 4.
+    s.tick(3.05);
+    expect(lapses).toEqual([2]);
+    expect(s.asking!.noteIndex).toBe(3);
+    s.heard({ midi: item.notes[3]!.pitch.midi, time: 3.5 });
+    const done = events.find(([n]) => n === 'itemDone')![1] as DrillEvents['itemDone'];
+    expect(done.outcome).toBe('recovered');
+    expect(done.notes.map((n) => n.timedOut)).toEqual([false, false, true, false]);
+    expect(done.notes[1]!.reaction).toBeCloseTo(0.3);
+  });
+
   it('needs a chord’s notes together', () => {
     const pool = notes('C4', 'D4', 'E4', 'F4', 'G4');
     const shapes = [{ shape: { kind: 'chord' as const, steps: [2, 2] } }];

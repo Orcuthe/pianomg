@@ -633,25 +633,34 @@ $<HTMLInputElement>('darkQuench').addEventListener('change', (e) => {
   saveForgeChoice();
 });
 
-/** Smithing words and pictures for a forging: strikes, cracks, cooling and sparks. */
-function forgeTheme(): DrillTheme {
+/** Smithing words and pictures for a forging: strikes, cracks or dents, cooling and sparks. */
+function forgeTheme(armour: boolean, beat: boolean): DrillTheme {
   let cracked = false;
+  let lapsed = false;
   return {
     prompt: (item) => {
       cracked = false;
-      return item.notes.length > 1 ? 'Strike these left to right.' : undefined;
+      lapsed = false;
+      if (item.notes.length === 1) return undefined;
+      return beat ? `Read ahead and play straight through, on the beat.` : armour ? 'Link these rings, left to right.' : 'Strike these left to right.';
     },
     hit: () => scene.strike(),
     wrong: (w) => {
       cracked = true;
-      return `That was ${w.played}: the steel cracked. Try again.`;
+      return armour ? `That was ${w.played}: a dent in the plate. Try again.` : `That was ${w.played}: the steel cracked. Try again.`;
+    },
+    lapse: () => {
+      lapsed = true;
+      return 'A ring missed the beat. Keep going!';
     },
     fizzle: () => 'Too much hammering! Let the metal settle, then read the note.',
     itemDone: (r) => {
-      scene.finish(r.index, cracked ? 'cracked' : r.outcome === 'timeout' ? 'cooled' : 'done');
-      if (r.outcome === 'timeout') return 'The metal cooled. Here it is, in green: reheat and carry on.';
-      if (r.outcome === 'recovered') return 'Found it. On to the next.';
+      scene.finish(r.index, cracked ? 'cracked' : r.outcome === 'timeout' || lapsed ? 'cooled' : 'done');
+      if (r.outcome === 'timeout') return armour ? 'Out of time for that row. Here it is, in green.' : 'The metal cooled. Here it is, in green: reheat and carry on.';
+      if (lapsed && !cracked) return 'Row done, with a gap: keep to the beat.';
+      if (r.outcome === 'recovered') return armour ? 'Row done, with a dent.' : 'Found it. On to the next.';
       const reaction = r.notes[r.notes.length - 1]?.reaction;
+      if (armour) return r.notes.length > 1 ? 'Row linked!' : 'Clang!';
       return r.notes.length === 1 && reaction != null ? `Clang! ${reaction.toFixed(1)} s` : 'Clang!';
     },
     tick: (share) => {
@@ -673,7 +682,7 @@ $('startForge').addEventListener('click', async () => {
     title: `${choice.hot ? 'Hot forging' : 'Practice'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
     landmarks: forgeLandmarks(choice),
-    theme: forgeTheme(),
+    theme: forgeTheme(b.kind === 'armour', b.kind === 'armour' && choice.hot),
     onFinished: (summary, results) => {
       store.persist();
       // Stopped part-way: nothing made, but the notes played still count in the record.
@@ -685,7 +694,7 @@ $('startForge').addEventListener('click', async () => {
         // Cold forging is practice: it makes nothing, and opens the heat.
         $('forgedCard').hidden = true;
         $('forgedTitle').textContent = heat.open ? 'Practice done: ready for the heat!' : 'Practice done';
-        const lines = forgedLines({ quality: qualityFor(score.accuracy), edge: null, hot: false, darkQuench: !forgeLandmarks(choice), metal: m.id }, score, summary, heat);
+        const lines = forgedLines({ quality: qualityFor(score.accuracy), edge: null, hot: false, darkQuench: !forgeLandmarks(choice), metal: m.id, armour: b.kind === 'armour' }, score, summary, heat);
         const gold = practiceGold(score.notes - score.cooled - score.cracks);
         player.gold += gold;
         store.persist();
@@ -707,7 +716,7 @@ $('startForge').addEventListener('click', async () => {
       $('forgedPicture').innerHTML = itemPicture(item);
       $('forgedName').textContent = item.name;
       $('forgedPower').textContent = `${b.kind === 'weapon' ? 'Attack' : 'Defence'} ${item.power}`;
-      const lines = forgedLines(item, score, summary, heat);
+      const lines = forgedLines({ ...item, armour: b.kind === 'armour' }, score, summary, heat);
       const newMetals = METALS.filter((x) => openMetals(player).has(x.id) && !before.metals.has(x.id));
       const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
       for (const x of newBlueprints) lines.push(`New blueprint: the ${x.name.toLowerCase()}!`);
