@@ -251,6 +251,25 @@ describe('books, suggestions and reports', () => {
   });
 });
 
+describe('ratings, likes and thanks', () => {
+  it('rates, likes and thanks, and reads the totals', async () => {
+    const { client, calls } = await signedIn([
+      [/rpc\/library_(rate|like|thank)$/, () => ({ status: 204, body: null })],
+      [/rpc\/library_scores/, () => ({ body: [{ piece_id: 'p1', rating: '4.5', ratings: 2, likes: 3, thanks: 1, my_stars: 4, my_like: true, my_thanks: false }] })],
+      [/rpc\/library_thanks_received/, () => ({ body: [{ piece_id: 'p1', title: 'Jingle Bells', from_name: 'Ben', note: 'Lovely!', at: 'now' }] })],
+    ]);
+    await client.rate('p1', 4);
+    await client.like('p1', false);
+    await client.thank('p1', '  Lovely! ');
+    expect(calls.map((c) => c.body)).toEqual([{ piece: 'p1', stars: 4 }, { piece: 'p1', liked: false }, { piece: 'p1', note: 'Lovely!' }]);
+    await expect(client.rate('p1', 6)).rejects.toMatchObject({ code: 'bad_input' });
+    expect((await client.scores(['p1', 'p1'])).get('p1')).toEqual({ rating: 4.5, ratings: 2, likes: 3, thanks: 1, myStars: 4, myLike: true, myThanks: false });
+    expect(calls[3]!.body).toEqual({ pieces: ['p1'] });
+    expect(await client.scores([])).toEqual(new Map());
+    expect(await client.thanksReceived()).toEqual([{ pieceId: 'p1', title: 'Jingle Bells', from: 'Ben', note: 'Lovely!', at: 'now' }]);
+  });
+});
+
 describe('keeping the library', () => {
   it('adds a piece with its file, tidying the details', async () => {
     const { client, calls } = await signedIn([

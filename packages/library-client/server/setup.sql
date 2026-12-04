@@ -1,5 +1,6 @@
 -- PianOMG shared library: the database (step 6.1: members, invite codes, folders, pieces, search;
--- step 6.2: password-locked book areas, pieces suggested by members, and reports).
+-- step 6.2: password-locked book areas, pieces suggested by members, and reports;
+-- step 6.3: star ratings, likes and thank-yous).
 --
 -- To set up: open your Supabase project, go to SQL Editor, paste ALL of this file, and press Run.
 -- It is safe to run again: it keeps everything already in the library and only updates the rules.
@@ -13,6 +14,8 @@
 --   * Members can suggest pieces for folders that aren't locked. A suggestion is seen only by
 --     them and the keepers until a keeper approves it.
 --   * Any member can report a piece. It's hidden at once until a keeper looks at it.
+--   * Members rate pieces (1 to 5 stars), like them, and thank whoever shared them, with a note.
+--     Everyone sees the totals; only the sharer sees who thanked them and what they wrote.
 --   * Row level security (the policies below) enforces all of this on the server, so the app's
 --     public code and public key don't open anything up.
 
@@ -265,7 +268,8 @@ grant select on public.library_book_codes, public.library_unlocks, public.librar
 
 -- ---- actions the app calls -----------------------------------------------------------------
 
--- Who am I here? { member, keeper, name, empty, toCheck } where empty means nobody has joined yet
+-- Who am I here? { member, keeper, name, empty, me, toCheck } where empty means nobody has joined yet,
+-- me is my user id
 -- and toCheck (keepers only, otherwise 0) counts suggested and reported pieces waiting for a look.
 create or replace function public.library_status() returns json
 language sql stable security definer set search_path = '' as $$
@@ -274,6 +278,7 @@ language sql stable security definer set search_path = '' as $$
     'keeper', coalesce(m.keeper, false),
     'name', m.name,
     'empty', not exists (select 1 from public.library_members),
+    'me', auth.uid(),
     'toCheck', case when coalesce(m.keeper, false)
       then (select count(*) from public.library_pieces where status = 'waiting' or hidden) else 0 end
   )
@@ -439,3 +444,124 @@ grant execute on function public.library_is_member(), public.library_is_keeper()
   public.library_folder_and_above(uuid), public.library_can_open(uuid), public.library_in_locked(uuid),
   public.library_unlock(uuid, text), public.library_set_password(uuid, text), public.library_report(uuid, text),
   public.library_approve(uuid) to authenticated;
+
+-- ---- step 6.3: ratings, likes and thank-yous -------------------------------------------------
+-- Nobody reads these tables directly: the actions below write them and give back totals.
+
+create table if not exists public.library_ratings (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  piece_id uuid not null references public.library_pieces (id) on delete cascade,
+  stars int not null check (stars between 1 and 5),
+  at timestamptz not null default now(),
+  primary key (user_id, piece_id)
+);
+create table if not exists public.library_likes (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  piece_id uuid not null references public.library_pieces (id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (user_id, piece_id)
+);
+create table if not exists public.library_thanks (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  piece_id uuid not null references public.library_pieces (id) on delete cascade,
+  note text not null default '' check (char_length(note) <= 300),
+  at timestamptz not null default now(),
+  primary key (user_id, piece_id)
+);
+create index if not exists library_ratings_piece on public.library_ratings (piece_id);
+create index if not exists library_likes_piece on public.library_likes (piece_id);
+create index if not exists library_thanks_piece on public.library_thanks (piece_id);
+
+alter table public.library_ratings enable row level security;
+alter table public.library_likes enable row level security;
+alter table public.library_thanks enable row level security;
+revoke all on public.library_ratings, public.library_likes, public.library_thanks from anon, authenticated, public;
+
+-- Can I see this piece in the library (shared, not hidden, and not in a book I haven't opened)?
+create or replace function public.library_can_see_piece(piece uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.library_pieces p
+    where p.id = piece and p.status = 'shared' and not p.hidden and public.library_can_open(p.folder_id)
+  );
+$$;
+
+-- Rate a piece 1 to 5 stars, or 0 (or null) to take my rating away.
+create or replace function public.library_rate(piece uuid, stars int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.library_can_see_piece(piece) then
+    raise exception 'That piece can''t be rated.' using errcode = '22023';
+  end if;
+  if coalesce(stars, 0) = 0 then
+    delete from public.library_ratings where user_id = auth.uid() and piece_id = piece;
+  elsif stars between 1 and 5 then
+    insert into public.library_ratings (user_id, piece_id, stars) values (auth.uid(), piece, stars)
+      on conflict (user_id, piece_id) do update set stars = excluded.stars, at = now();
+  else
+    raise exception 'Stars go from 1 to 5.' using errcode = '22023';
+  end if;
+end $$;
+
+-- Like a piece, or (liked false) stop liking it.
+create or replace function public.library_like(piece uuid, liked boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.library_can_see_piece(piece) then
+    raise exception 'That piece can''t be liked.' using errcode = '22023';
+  end if;
+  if liked then
+    insert into public.library_likes (user_id, piece_id) values (auth.uid(), piece) on conflict do nothing;
+  else
+    delete from public.library_likes where user_id = auth.uid() and piece_id = piece;
+  end if;
+end $$;
+
+-- Thank whoever shared a piece, with an optional note only they will see. Thanking again changes the note.
+create or replace function public.library_thank(piece uuid, note text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.library_can_see_piece(piece) then
+    raise exception 'That piece can''t be thanked for.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.library_pieces where id = piece and added_by = auth.uid()) then
+    raise exception 'That''s your own piece, so there''s nobody to thank.' using errcode = '22023';
+  end if;
+  insert into public.library_thanks (user_id, piece_id, note) values (auth.uid(), piece, left(coalesce(trim(note), ''), 300))
+    on conflict (user_id, piece_id) do update set note = excluded.note, at = now();
+end $$;
+
+-- Totals for pieces I can see, and what I've given each one.
+create or replace function public.library_scores(pieces uuid[])
+returns table (piece_id uuid, rating numeric, ratings int, likes int, thanks int, my_stars int, my_like boolean, my_thanks boolean)
+language sql stable security definer set search_path = '' as $$
+  select p.id,
+    (select round(avg(r.stars), 1) from public.library_ratings r where r.piece_id = p.id),
+    (select count(*)::int from public.library_ratings r where r.piece_id = p.id),
+    (select count(*)::int from public.library_likes l where l.piece_id = p.id),
+    (select count(*)::int from public.library_thanks t where t.piece_id = p.id),
+    (select r.stars from public.library_ratings r where r.piece_id = p.id and r.user_id = auth.uid()),
+    exists (select 1 from public.library_likes l where l.piece_id = p.id and l.user_id = auth.uid()),
+    exists (select 1 from public.library_thanks t where t.piece_id = p.id and t.user_id = auth.uid())
+  from public.library_pieces p
+  where p.id = any (pieces)
+    and (public.library_can_see_piece(p.id) or (public.library_is_keeper() and public.library_is_member()));
+$$;
+
+-- Thank-yous for pieces I shared, newest first, with who sent them.
+create or replace function public.library_thanks_received()
+returns table (piece_id uuid, title text, from_name text, note text, at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.title, coalesce(m.name, 'A former member'), t.note, t.at
+  from public.library_thanks t
+  join public.library_pieces p on p.id = t.piece_id
+  left join public.library_members m on m.user_id = t.user_id
+  where p.added_by = auth.uid() and public.library_is_member()
+  order by t.at desc
+  limit 100;
+$$;
+
+revoke all on function public.library_can_see_piece(uuid), public.library_rate(uuid, int), public.library_like(uuid, boolean),
+  public.library_thank(uuid, text), public.library_scores(uuid[]), public.library_thanks_received() from anon, public;
+grant execute on function public.library_can_see_piece(uuid), public.library_rate(uuid, int), public.library_like(uuid, boolean),
+  public.library_thank(uuid, text), public.library_scores(uuid[]), public.library_thanks_received() to authenticated;

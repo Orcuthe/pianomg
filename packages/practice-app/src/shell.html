@@ -232,6 +232,18 @@ input:not([type=checkbox]):not([type=range]):not([type=file]){font:inherit;color
 .badge.bad{color:var(--err);border-color:var(--err)}
 .checkBanner{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;border-color:var(--rh)}
 .checkBanner button{margin-left:auto}
+.social{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.social .rate{font-size:0;margin-left:-6px}
+.social .yours{font-size:14px;font-weight:600;flex-basis:100%;margin-bottom:-6px}
+.social .star{min-height:40px;min-width:34px;padding:0 4px;border:0;background:none;font-size:24px;line-height:1;color:light-dark(#d6d6de,#45455a)}
+.social .star.on{color:var(--star)}
+.social .like,.social .thank{min-height:40px;padding:0 12px;font-size:15px}
+.social .like[aria-pressed=true]{color:var(--rh);border-color:var(--rh)}
+.social .thanked{font-size:14px;font-weight:600;color:var(--ok)}
+.social .totals{flex-basis:100%;font-size:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sortRow{display:flex;align-items:center;gap:10px;justify-content:flex-end;font-size:15px;font-weight:600}
+.thanksCard summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;min-height:40px}
 .notice{margin:0;padding:10px 14px;border-radius:12px;border:1px solid var(--ok);color:var(--ok);font-size:15px}
 .keeper h3{margin-top:8px}
 .codes{list-style:none;padding:0;margin:10px 0 16px;display:grid;gap:8px}

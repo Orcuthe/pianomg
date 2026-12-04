@@ -8,6 +8,8 @@ export interface Status {
   name: string | null;
   /** Nobody has joined yet: the next person to join needs no code and becomes the keeper. */
   empty: boolean;
+  /** This person's user id (to tell their own pieces apart), or null from an older server. */
+  me?: string | null;
   /** Keepers only (0 for others): suggested and reported pieces waiting for a look. */
   toCheck: number;
 }
@@ -81,4 +83,26 @@ export interface Member {
   name: string;
   keeper: boolean;
   joinedAt: string;
+}
+
+/** What a piece's members think of it, and what this person gave it. */
+export interface Scores {
+  /** Average stars, to one decimal place, or null before anyone has rated it. */
+  rating: number | null;
+  ratings: number;
+  likes: number;
+  thanks: number;
+  /** This person's own stars (1 to 5), or null. */
+  myStars: number | null;
+  myLike: boolean;
+  myThanks: boolean;
+}
+
+/** A thank-you for a piece this person shared. */
+export interface ThankYou {
+  pieceId: string;
+  title: string;
+  from: string;
+  note: string;
+  at: string;
 }

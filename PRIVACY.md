@@ -15,6 +15,7 @@ The Shared screen connects to a private, invite-only library run by the person w
 - your **email address** and **password** (stored as a secure hash), used only to sign you in;
 - the **name you joined with**, which the library's keeper can see;
 - which locked books you've opened with their password;
+- your star ratings and likes (others see only the totals) and thank-yous (only the person you thank sees your name and note);
 - pieces you suggest or add, and reports you make (the keeper sees who suggested a piece, but not who reported one);
 - for keepers, the folders, book passwords and invite codes they make.
 
