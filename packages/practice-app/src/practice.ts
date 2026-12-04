@@ -6,7 +6,7 @@ import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { suggestFingering, type FingeringResult } from '@pianomg/fingering';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import { audio } from './audio.js';
-import { barProgress, nextSection, runSections, sectionProgress, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type ViewMode } from './library.js';
+import { barProgress, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
@@ -39,7 +39,7 @@ const PRACTICE_HINTS: Record<PracticeMode, string> = {
   wait: 'The music waits on each note until you play it.',
   along: 'The music keeps going and PianOMG plays the other hand. Press Play to start.',
 };
-const VIEW_NAMES: Record<ViewMode, string> = { sheet: 'Sheet music', both: 'Both', falling: 'Falling notes' };
+const PART_NAMES: Record<keyof Shown, string> = { sheet: 'Sheet music', falling: 'Falling notes', keys: 'Keyboard' };
 const BACKING_NAMES: Record<Backing, string> = { off: 'Off', drums: 'Drums', bass: 'Bass and drums', band: 'Full band' };
 
 /** Which parts of the band play for each backing choice. */
@@ -72,6 +72,9 @@ export class PracticeScreen {
   private saveTimer = 0;
   /** The wrong note on show, and until when (performance.now() ms). */
   private wrongNote: { note: WrongNote; until: number } | null = null;
+  /** Which parts of the screen are open. */
+  private shown: Shown = { sheet: true, falling: true, keys: true };
+  private isMidi = false;
 
   constructor(
     private readonly library: Library,
@@ -117,6 +120,8 @@ export class PracticeScreen {
     this.prefs = prefs;
     this.listening.keySound = prefs.keySound;
     $<ViewModeElement>('keySound').value = prefs.keySound;
+    $<ViewModeElement>('countIn').value = String(prefs.countIn);
+    this.player?.setCountIn(prefs.countIn);
     this.summarise();
     if (!showsWrongNotes(prefs.wrongNotes, this.mode)) this.clearWrong();
     this.restyle();
@@ -141,12 +146,13 @@ export class PracticeScreen {
     for (const hand of s.mutedHands) this.player.setHandMuted(hand, true);
     if (s.loopBars) this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
     this.player.setMetronome(s.metronome);
+    this.player.setCountIn(this.prefs.countIn);
     this.backing = new Accompaniment(score, { instrument: audio.band });
     this.player.addTrack(this.backing);
     this.setBacking(s.backing, false);
     this.setBackingVolume(s.backingVolume, false);
     this.showChord();
-    for (const id of ['tempo', 'loop', 'click']) $<PlayerControl>(id).player = this.player;
+    for (const id of ['tempo', 'loop']) $<PlayerControl>(id).player = this.player;
     // Remember speed, loop, hands and metronome as they change.
     this.player.on('change', () => {
       this.rememberPlayer();
@@ -154,24 +160,29 @@ export class PracticeScreen {
       this.showTransport();
       this.summarise();
     });
-    this.player.on('statechange', () => this.showTransport());
+    this.player.on('statechange', () => {
+      this.showTransport();
+      this.showCountdown();
+    });
     this.showTransport();
 
     const look = this.prefs.look;
+    const isMidi = score.source === 'midi';
+    this.isMidi = isMidi;
+    this.shown = shownFor(s);
     this.roll = new PianoRoll($<HTMLCanvasElement>('roll'), score, {
       colors: this.rollColours(),
       showFingering: look.fingering,
       suggestedFingering: this.suggested('all'),
       showNoteNames: look.noteNames,
-      mode: s.view === 'sheet' ? 'keyboard' : 'falling',
+      mode: this.rollMode(),
     });
 
     $('pieceTitle').textContent = piece.title;
     $('composer').textContent = piece.composer ? `by ${piece.composer}` : '';
-    const isMidi = score.source === 'midi';
     $('sheetNote').hidden = !isMidi;
-    $('viewMode').toggleAttribute('hidden', isMidi);
-    this.setView(isMidi ? 'falling' : s.view, false);
+    $('foldSheet').hidden = isMidi;
+    this.showParts();
     this.setPractice(this.listening.judging ? s.practice : 'listen', false);
     this.hideReport();
     void this.showHistory();
@@ -207,6 +218,7 @@ export class PracticeScreen {
     this.wait = null;
     this.scorer = null;
     this.wrongNote = null;
+    this.showCountdown();
     window.clearTimeout(this.saveTimer);
   }
 
@@ -513,17 +525,58 @@ export class PracticeScreen {
 
   // ---- views and saving ------------------------------------------------------------
 
-  setView(view: ViewMode, save = true): void {
-    $('views').dataset.mode = view;
-    const control = $<ViewModeElement>('viewMode');
-    if (control.value !== view) control.value = view;
-    this.roll?.setOptions({ mode: view === 'sheet' ? 'keyboard' : 'falling' });
-    requestAnimationFrame(() => this.roll?.render(this.player?.position ?? 0));
-    if (save && this.settings) {
-      this.settings.view = view;
-      this.save({ view });
+  /** Open or fold away the sheet music, the falling notes or the keyboard, and remember it for the piece. */
+  setShown(part: keyof Shown, open: boolean): void {
+    this.shown = { ...this.shown, [part]: open };
+    if (this.settings) {
+      this.settings.shown = { ...this.shown };
+      this.save({ shown: this.settings.shown });
     }
+    this.showParts();
+  }
+
+  /** The roll draws falling notes, the keyboard, or both, as the folds say. */
+  private rollMode(): 'falling' | 'keyboard' | 'notes' {
+    return !this.shown.falling ? 'keyboard' : this.shown.keys ? 'falling' : 'notes';
+  }
+
+  private showParts() {
+    const shown = { ...this.shown, sheet: this.shown.sheet && !this.isMidi };
+    const views = $('views');
+    for (const part of ['sheet', 'falling', 'keys'] as const) {
+      views.dataset[part] = String(shown[part]);
+      const fold = views.querySelector<HTMLElement>(`.fold[data-part=${part}]`)!;
+      fold.setAttribute('aria-expanded', String(shown[part]));
+      fold.setAttribute('aria-label', `${PART_NAMES[part]}: ${shown[part] ? 'shown. Tap to fold away.' : 'folded away. Tap to show.'}`);
+    }
+    this.roll?.setOptions({ mode: this.rollMode() });
+    requestAnimationFrame(() => this.roll?.render(this.wait?.position ?? this.player?.position ?? 0));
     this.summarise();
+  }
+
+  /** While the count-in clicks, a big countdown over the music: 4, 3, 2, 1. */
+  private showCountdown() {
+    const box = $('countdown');
+    const step = () => {
+      const c = this.player?.countIn;
+      box.hidden = !c;
+      if (!c) return;
+      const num = String(c.left);
+      if ($('countNum').textContent !== num) {
+        $('countNum').textContent = num;
+        $('countDots').innerHTML = Array.from({ length: c.perBar }, (_, i) => `<i class="${i < c.beat ? 'on' : ''}"></i>`).join('');
+        $('countWhat').textContent = c.bars > 1 ? `Count-in bar ${c.bar} of ${c.bars}` : 'Get ready';
+        box.setAttribute('aria-label', `Counting in: ${num}`);
+      }
+      requestAnimationFrame(step);
+    };
+    $('countNum').textContent = '';
+    step();
+  }
+
+  /** Stop the music for a moment, such as while Options is open. Play carries on from here. */
+  pause(): void {
+    if (this.player?.isPlaying) this.player.pause();
   }
 
   restyle(): void {
@@ -598,10 +651,13 @@ export class PracticeScreen {
     $('sumListening').textContent = judging ? `${LISTENING_NAMES[this.listening.mode]} · ${PRACTICE_NAMES[this.mode]}` : LISTENING_NAMES.off;
     const look = this.prefs.look;
     const extras = [look.fingering && 'fingers', look.colorByHand && 'colours', look.noteNames && 'names'].filter(Boolean).join(', ');
-    const view = $('views').dataset.mode as ViewMode | undefined;
-    $('sumLook').textContent = [view ? VIEW_NAMES[view] : '', extras].filter(Boolean).join(' · ');
+    const parts = (['sheet', 'falling', 'keys'] as const).filter((p) => this.shown[p] && !(p === 'sheet' && this.isMidi));
+    const view = parts.length === 3 ? 'All shown' : parts.length ? parts.map((p) => PART_NAMES[p]).join(', ') : 'All folded away';
+    $('sumLook').textContent = [view, extras].filter(Boolean).join(' · ');
     const keys = this.prefs.keySound === 'auto' ? 'Key sound automatic' : `Key sound ${this.prefs.keySound}`;
-    const click = p ? [p.metronomeOn && 'metronome', p.countInBars > 0 && 'count-in'].filter(Boolean).join(', ') : '';
+    const count = this.prefs.countIn ? `count-in ${this.prefs.countIn} bar${this.prefs.countIn === 1 ? '' : 's'}` : '';
+    const click = [p?.metronomeOn && 'metronome', count].filter(Boolean).join(', ');
+    if (p) $<HTMLInputElement>('metronome').checked = p.metronomeOn;
     $('sumSounds').textContent = click ? `${keys} · ${click}` : keys;
     $('sumBand').textContent = s ? BACKING_NAMES[s.backing] : '';
   }
@@ -709,7 +765,17 @@ export class PracticeScreen {
     $('hearMyPart').addEventListener('change', (e) => this.setHearMyPart((e.target as HTMLInputElement).checked));
     $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
-    $('viewMode').addEventListener('change', (e) => this.setView((e as CustomEvent).detail.value));
+    for (const fold of document.querySelectorAll<HTMLElement>('#views .fold')) {
+      fold.addEventListener('click', () => {
+        const part = fold.dataset.part as keyof Shown;
+        this.setShown(part, !this.shown[part]);
+      });
+    }
+    $('metronome').addEventListener('change', (e) => this.player?.setMetronome((e.target as HTMLInputElement).checked));
+    $('countIn').addEventListener('change', async (e) => {
+      const countIn = Number((e as CustomEvent).detail.value);
+      this.setPrefs(await this.library.savePrefs({ countIn }));
+    });
     $('practiceMode').addEventListener('change', (e) => this.setPractice((e as CustomEvent).detail.value));
     // One hands row: in Hear it it picks the hands you hear; in Wait for me and Play along, the hands you play.
     $('youPlay').addEventListener('change', (e) => {
@@ -733,6 +799,8 @@ export class PracticeScreen {
     $('restart').addEventListener('click', () => this.player?.stop());
     const options = $<HTMLDialogElement>('options');
     $('openOptions').addEventListener('click', () => {
+      // The music waits while choices are made; Play carries on from the same place.
+      this.pause();
       this.summarise();
       options.showModal();
     });
@@ -757,6 +825,10 @@ export class PracticeScreen {
       this.player.setLoopBars(r.suggestedLoop.from, r.suggestedLoop.to);
       this.setPractice(this.mode);
       $('views').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    // The music stops when the app goes into the background, such as for a phone call.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
     });
     // Space bar plays and pauses, unless typing or on a control that uses it.
     document.addEventListener('keydown', (e) => {

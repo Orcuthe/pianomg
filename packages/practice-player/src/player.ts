@@ -1,5 +1,6 @@
 import { beatAt, bpmAt, secondsAt, type Hand, type Measure, type Score } from '@pianomg/score-model';
 import type {
+  CountInProgress,
   AudioClock,
   BeatTrack,
   Instrument,
@@ -54,6 +55,8 @@ export class PracticePlayer {
   private _speed = 1;
   private _metronomeOn = false;
   private _countInBars = 0;
+  /** The count-in under way: when its first click sounds, seconds between clicks, clicks in all and in a bar. */
+  private counting: { at: number; seconds: number; total: number; perBar: number } | null = null;
   private _loop: { start: number; end: number } | null = null;
   private readonly muted = new Set<Hand>();
   private readonly tracks = new Set<BeatTrack>();
@@ -130,6 +133,18 @@ export class PracticePlayer {
 
   get countInBars(): number {
     return this._countInBars;
+  }
+
+  /**
+   * While counting in, where the count has got to, so a screen can show a countdown: `left` is the clicks
+   * still to come counting the one sounding now (4, 3, 2, 1 for a bar of 4/4), `beat` the beat of the bar
+   * (1 to `perBar`) and `bar` the bar of the count-in (1 to `bars`). Null when not counting in.
+   */
+  get countIn(): CountInProgress | null {
+    const c = this.counting;
+    if (this._state !== 'counting-in' || !c) return null;
+    const i = Math.min(c.total - 1, Math.max(0, Math.floor((this.clock.currentTime - c.at) / c.seconds + 1e-6)));
+    return { left: c.total - i, beat: (i % c.perBar) + 1, perBar: c.perBar, bar: Math.floor(i / c.perBar) + 1, bars: c.total / c.perBar };
   }
 
   /** All the practice settings at once. */
@@ -385,6 +400,7 @@ export class PracticePlayer {
     const step = 4 / (m?.timeSignature.beatType ?? 4);
     const clickSeconds = (step * 60) / bpmAt(this.score, this.restBeat) / this._speed;
     const total = this._countInBars * beats;
+    this.counting = { at, seconds: clickSeconds, total, perBar: beats };
     for (let i = 0; i < total; i++) this.metronome!.click(at + i * clickSeconds, i % beats === 0);
     return at + total * clickSeconds;
   }

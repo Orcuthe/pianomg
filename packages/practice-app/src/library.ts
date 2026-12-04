@@ -46,6 +46,18 @@ export type Listening = 'off' | 'piano' | 'mic' | 'keys';
 export type PracticeMode = 'listen' | 'wait' | 'along';
 export type HandChoice = 'right' | 'left' | 'both';
 export type ViewMode = 'sheet' | 'both' | 'falling';
+/** Which parts of the practice screen are open; each folds away on its own. */
+export interface Shown {
+  sheet: boolean;
+  falling: boolean;
+  keys: boolean;
+}
+
+/** The parts shown for a piece, from its own choice or else the older one-of-three view. */
+export function shownFor(settings: Pick<PieceSettings, 'view' | 'shown'>): Shown {
+  if (settings.shown) return { ...settings.shown };
+  return { sheet: settings.view !== 'falling', falling: settings.view !== 'sheet', keys: true };
+}
 /** The backing band: off, drums only, bass and drums, or the full band with chords too. */
 export type Backing = 'off' | 'drums' | 'bass' | 'band';
 
@@ -67,7 +79,10 @@ export interface PieceSettings {
   mutedHands: Hand[];
   practice: PracticeMode;
   youPlay: HandChoice;
+  /** The older choice of view, kept to read pieces saved before `shown`. */
   view: ViewMode;
+  /** Which of sheet music, falling notes and keyboard are open. Unset: worked out from `view`. */
+  shown?: Shown;
   metronome: boolean;
   backing: Backing;
   /** In Play along, also play the learner's own part, quietly, as a guide. */
@@ -119,6 +134,8 @@ export interface Prefs {
   micCheck: MicCheck | null;
   /** Whether tapping the drawn keyboard (or the letter keys) makes a sound. */
   keySound: KeySound;
+  /** Bars of clicks before the music starts after Play: 0 (off), 1 or 2. */
+  countIn: number;
 }
 
 /** The microphone check's findings, used whenever the microphone listens. */
@@ -140,6 +157,7 @@ export const DEFAULT_PREFS: Prefs = {
   wrongNotes: 'wait',
   micCheck: null,
   keySound: 'auto',
+  countIn: 1,
 };
 
 /** A piece with what the library knows about practising it. */

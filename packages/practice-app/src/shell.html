@@ -103,10 +103,28 @@ pianomg-view-mode{max-width:100%}
 #sheetScroll{max-height:clamp(220px,36vh,380px);overflow:auto;border-radius:10px;cursor:pointer;-webkit-overflow-scrolling:touch}
 .rollBox{position:relative;height:clamp(240px,42vh,440px)}
 .rollBox canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;touch-action:none}
-#views{display:grid;gap:12px}
-#views[data-mode=sheet] #sheetScroll{max-height:clamp(260px,56vh,620px)}
-#views[data-mode=sheet] .rollBox{height:clamp(64px,9vw,96px)}
-#views[data-mode=falling] #sheetScroll{display:none}
+#views{display:grid;gap:4px;position:relative}
+/* Sheet music, falling notes and keyboard each fold away under their own header. */
+.foldRow{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between}
+button.fold{justify-self:start;justify-content:flex-start;min-height:40px;padding:0 12px 0 10px;border:1px solid transparent;background:none;color:var(--muted);font-size:14px;font-weight:600;border-radius:10px;gap:10px}
+button.fold::before{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-4px;transition:transform .15s}
+button.fold[aria-expanded=false]{border:1px dashed var(--edge);background:var(--panel)}
+button.fold[aria-expanded=false]::before{transform:rotate(-45deg);margin:0 2px 0 -2px}
+button.fold[aria-expanded=false]::after{content:"Show";font-weight:500;font-size:13px}
+button.fold[hidden]{display:none}
+#views[data-sheet=false] #sheetScroll{display:none}
+#views[data-sheet=false] .rollBox{height:clamp(300px,60vh,640px)}
+#views[data-falling=false] #sheetScroll{max-height:clamp(260px,56vh,620px)}
+#views[data-falling=false] .rollBox{height:clamp(64px,9vw,96px)}
+#views[data-falling=false][data-keys=false] .rollBox{display:none}
+/* The count-in: a big countdown over the music. */
+#countdown{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);width:148px;height:148px;border-radius:50%;display:grid;place-content:center;justify-items:center;gap:4px;background:color-mix(in srgb,var(--bg) 90%,transparent);border:4px solid var(--rh);box-shadow:0 8px 30px rgba(0,0,0,.18);pointer-events:none}
+#countdown[hidden]{display:none}
+#countNum{font-size:66px;font-weight:800;line-height:1;color:var(--rh);font-variant-numeric:tabular-nums}
+#countDots{display:flex;gap:6px}
+#countDots i{width:10px;height:10px;border-radius:50%;border:2px solid var(--rh)}
+#countDots i.on{background:var(--rh)}
+#countWhat{font-size:13px;font-weight:600;color:var(--muted)}
 #sheetNote{color:var(--muted);font-size:15px;margin:0 4px 8px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);padding:8px 4px 0}
 .legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
@@ -140,8 +158,6 @@ details.group[open] summary::after{transform:rotate(-135deg);margin-top:4px}
 body[data-listening=off] .groupBody .judged{display:none}
 .sub{font-size:13px;font-weight:600;color:var(--muted);margin:6px 0 -2px;text-transform:uppercase;letter-spacing:.04em}
 .more{font-weight:600;text-decoration:none}
-#click::part(panel){border:0;padding:0;background:none}
-#click::part(heading){display:none}
 pianomg-view-mode::part(choice){box-shadow:inset 0 0 0 1px var(--edge)}
 #practiceHint:empty{display:none}
 .hearMyPart .check{font-size:15px;font-weight:600}
@@ -330,9 +346,15 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <p id="feedback" aria-live="polite" data-tone=""></p>
         </div>
         <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
-        <div id="views" data-mode="both">
+        <div id="views" data-sheet="true" data-falling="true" data-keys="true">
+          <button type="button" class="fold" id="foldSheet" data-part="sheet" aria-expanded="true" aria-controls="sheetScroll">Sheet music</button>
           <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
+          <div class="foldRow">
+            <button type="button" class="fold" data-part="falling" aria-expanded="true" aria-controls="roll">Falling notes</button>
+            <button type="button" class="fold" data-part="keys" aria-expanded="true" aria-controls="roll">Keyboard</button>
+          </div>
           <div class="rollBox"><canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard. Tap a key to play it."></canvas></div>
+          <div id="countdown" role="status" hidden><b id="countNum"></b><span id="countDots" aria-hidden="true"></span><span id="countWhat"></span></div>
         </div>
         <div class="legend"><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers; slanted grey ones are suggestions. Tap a bar to jump there. Space bar plays and pauses.</span></div>
       </div>
@@ -384,7 +406,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <details class="group">
           <summary>What you see<span class="val" id="sumLook"></span></summary>
           <div class="groupBody">
-            <pianomg-view-mode id="viewMode" value="both" label="Show"></pianomg-view-mode>
+            <p class="muted">Fold away the sheet music, falling notes or keyboard with their headers on the practice screen.</p>
             <div class="looks">
               <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
               <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>
@@ -399,8 +421,11 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <h4 class="sub">Keyboard sound</h4>
             <pianomg-view-mode id="keySound" value="auto" label="Keyboard sound" options="auto:Automatic,on:On,off:Off"></pianomg-view-mode>
             <p class="muted">Automatic: tapping the keyboard on screen (or the letter keys) makes a sound with Screen keys, and stays quiet otherwise.</p>
+            <h4 class="sub">Count-in</h4>
+            <pianomg-view-mode id="countIn" value="1" label="Count-in" options="0:Off,1:1 bar,2:2 bars"></pianomg-view-mode>
+            <p class="muted">Clicks before the music starts, each time you press Play, with a countdown on screen.</p>
             <h4 class="sub">Click</h4>
-            <pianomg-click id="click"></pianomg-click>
+            <label class="check"><input type="checkbox" id="metronome">Metronome while the music plays</label>
           </div>
         </details>
         <details class="group">

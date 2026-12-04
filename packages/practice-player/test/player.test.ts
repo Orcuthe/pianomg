@@ -263,6 +263,18 @@ describe('metronome and count-in', () => {
     ]);
   });
 
+  it('says how far the count-in has got, for a countdown', () => {
+    player.setCountIn(2);
+    player.play();
+    expect(player.countIn).toEqual({ left: 8, beat: 1, perBar: 4, bar: 1, bars: 2 });
+    advanceTo(0.6);
+    expect(player.countIn).toEqual({ left: 7, beat: 2, perBar: 4, bar: 1, bars: 2 });
+    advanceTo(2.1);
+    expect(player.countIn).toEqual({ left: 4, beat: 1, perBar: 4, bar: 2, bars: 2 });
+    advanceTo(4.1);
+    expect(player.countIn).toBeNull();
+  });
+
   it('counts in at the practice speed', () => {
     player.setCountIn(1);
     player.setSpeed(0.5);

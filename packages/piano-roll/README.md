@@ -35,7 +35,7 @@ Size the canvas with CSS; the roll matches its pixels to the screen on every fra
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `mode` | `'falling'` | `'falling'` notes onto the keyboard, or `'keyboard'` for just the lit keyboard strip |
+| `mode` | `'falling'` | `'falling'` notes onto the keyboard, `'keyboard'` for just the lit keyboard strip, or `'notes'` for the falling notes alone |
 | `range` | `'fit'` | Keys to draw: `'fit'` the piece (at least two octaves), `'full'` all 88, or `[low, high]` MIDI numbers |
 | `beatsVisible` | `8` | Beats of music above the keyboard. Notes fall at the same spacing at any practice speed |
 | `keyboardHeight` | a fifth of the canvas | Keyboard height in CSS pixels |

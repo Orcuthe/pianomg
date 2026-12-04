@@ -2,10 +2,13 @@ import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
 import { DEFAULT_COLORS, type RollColors } from './colors.js';
 import { FULL_RANGE, fitRange, keyboardLayout, type KeyRect } from './keyboard.js';
 
-export type RollMode = 'falling' | 'keyboard';
+export type RollMode = 'falling' | 'keyboard' | 'notes';
 
 export interface PianoRollOptions {
-  /** `falling` (default) shows notes falling onto the keyboard; `keyboard` draws only the keyboard strip. */
+  /**
+   * `falling` (default) shows notes falling onto the keyboard; `keyboard` draws only the keyboard strip;
+   * `notes` draws only the falling notes, which then fall to the bottom edge.
+   */
   mode?: RollMode;
   /** Which keys to draw: `fit` (default) the piece's range, `full` all 88, or `[low, high]` MIDI numbers. */
   range?: 'fit' | 'full' | readonly [number, number];
@@ -182,7 +185,7 @@ export class PianoRoll {
     const { width, height } = this.measure();
     const kbH = this.keyboardHeight(height);
     const kbTop = height - kbH;
-    if (y < kbTop || y > height || x < 0 || x > width) return null;
+    if (kbH <= 0 || y < kbTop || y > height || x < 0 || x > width) return null;
     const keys = keyboardLayout(this.range[0], this.range[1], width);
     if (y <= kbTop + kbH * 0.62) {
       const black = keys.find((k) => k.black && x >= k.x && x < k.x + k.width);
@@ -193,6 +196,7 @@ export class PianoRoll {
 
   private keyboardHeight(height: number): number {
     const o = this.options;
+    if (o.mode === 'notes') return 0;
     return o.mode === 'keyboard' ? height : Math.min(height, o.keyboardHeight || clamp(height / 5, 48, 140));
   }
 
@@ -217,7 +221,7 @@ export class PianoRoll {
     const muted = new Set(f.mutedHands ?? []);
     const pos = f.beat;
 
-    if (o.mode === 'falling' && kbTop > 0) {
+    if (o.mode !== 'keyboard' && kbTop > 0) {
       const pxPerBeat = kbTop / Math.max(0.5, o.beatsVisible);
       const y = (beat: number) => kbTop - (beat - pos) * pxPerBeat;
       const windowEnd = pos + kbTop / pxPerBeat;
@@ -277,6 +281,7 @@ export class PianoRoll {
       g.globalAlpha = 1;
     }
 
+    if (kbH <= 0) return;
     // Keyboard.
     const sounding = this.blink(soundingKeys(this.score.notes, pos));
     const pressed = new Set(f.pressed ?? []);
