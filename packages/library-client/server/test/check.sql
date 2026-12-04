@@ -158,6 +158,63 @@ select library_set_password('10000000-0000-0000-0000-000000000003', null);
 select pg_temp.act('00000000-0000-0000-0000-00000000000d');
 select pg_temp.expect(exists (select 1 from library_pieces where title = 'Jumping Jacks'), 'an unlocked book is open to all members');
 
+-- ---- step 6.3 --------------------------------------------------------------------------------
+
+-- Ben rates, likes and thanks Gran for her piece; Sam rates it too.
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select library_rate('20000000-0000-0000-0000-000000000003', 4);
+select library_like('20000000-0000-0000-0000-000000000003', true);
+select library_like('20000000-0000-0000-0000-000000000003', true);
+select library_thank('20000000-0000-0000-0000-000000000003', ' Lovely! ');
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+select library_rate('20000000-0000-0000-0000-000000000003', 5);
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect((select (rating, ratings, likes, thanks, my_stars, my_like, my_thanks)::text from library_scores(array['20000000-0000-0000-0000-000000000003']::uuid[]))
+  = '(4.5,2,1,1,4,t,t)', 'totals add up, and show what Ben gave');
+do $$ begin
+  perform library_rate('20000000-0000-0000-0000-000000000003', 6);
+  raise exception 'FAILED: 6 stars accepted';
+exception when sqlstate '22023' then raise notice 'ok: stars go from 1 to 5';
+end $$;
+do $$ begin
+  perform count(*) from library_ratings;
+  raise exception 'FAILED: Ben read the ratings table';
+exception when insufficient_privilege then raise notice 'ok: nobody reads who rated what';
+end $$;
+select library_like('20000000-0000-0000-0000-000000000003', false);
+select library_rate('20000000-0000-0000-0000-000000000003', 0);
+select pg_temp.expect((select (rating, ratings, likes, my_stars, my_like)::text from library_scores(array['20000000-0000-0000-0000-000000000003']::uuid[]))
+  = '(5.0,1,0,,f)', 'a like and a rating can be taken back');
+select pg_temp.expect((select count(*) from library_thanks_received()) = 0, 'Ben has no thanks of his own');
+
+-- Gran sees who thanked her, and can't thank herself.
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+select pg_temp.expect((select from_name || ': ' || note || ' for ' || title from library_thanks_received()) = 'Ben: Lovely! for Jingle Bells', 'Gran sees Ben''s thank-you note');
+do $$ begin
+  perform library_thank('20000000-0000-0000-0000-000000000003', 'Me!');
+  raise exception 'FAILED: Gran thanked herself';
+exception when sqlstate '22023' then raise notice 'ok: nobody thanks themselves';
+end $$;
+
+-- Pieces in a book Ben hasn't opened can't be rated, and give no totals.
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+select library_set_password('10000000-0000-0000-0000-000000000003', 'Treble42');
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+do $$ begin
+  perform library_rate('20000000-0000-0000-0000-000000000002', 5);
+  raise exception 'FAILED: Ben rated a piece in a locked book';
+exception when sqlstate '22023' then raise notice 'ok: pieces in an unopened book cannot be rated';
+end $$;
+select pg_temp.expect((select count(*) from library_scores(array['20000000-0000-0000-0000-000000000002']::uuid[])) = 0, 'and give no totals');
+
+-- Someone who isn't a member can't rate anything.
+select pg_temp.act('00000000-0000-0000-0000-00000000000c');
+do $$ begin
+  perform library_rate('20000000-0000-0000-0000-000000000003', 5);
+  raise exception 'FAILED: a stranger rated a piece';
+exception when sqlstate '22023' then raise notice 'ok: strangers cannot rate';
+end $$;
+
 -- Sam sees everyone, and the code is used up.
 select pg_temp.act('00000000-0000-0000-0000-00000000000a');
 select pg_temp.expect((select count(*) from library_members) = 3, 'keeper sees all members');

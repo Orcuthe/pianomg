@@ -25,6 +25,10 @@ function fakeClient() {
     unlocked: new Set<string>(),
     passwords: new Map<string, string>(),
     reports: [] as Array<[string, string]>,
+    ratings: new Map<string, number>(),
+    likes: new Set<string>(),
+    thanked: [] as Array<[string, string]>,
+    thanksIn: [] as Array<{ pieceId: string; title: string; from: string; note: string; at: string }>,
     approved: [] as string[],
   };
   /** What a member can see: nothing inside a locked folder they haven't opened. */
@@ -57,6 +61,20 @@ function fakeClient() {
     folders: async () => state.folders.filter((f) => open(f.parentId)),
     pieces: async (folderId: string | null) => (open(folderId) ? state.pieces.filter((p) => p.folderId === folderId && (state.status.keeper || !p.hidden)) : []),
     unlocked: async () => state.unlocked,
+    scores: async (ids: string[]) =>
+      new Map(ids.map((id) => [id, { rating: state.ratings.has(id) ? state.ratings.get(id)! : null, ratings: state.ratings.has(id) ? 1 : 0, likes: state.likes.has(id) ? 1 : 0, thanks: state.thanked.filter(([p]) => p === id).length, myStars: state.ratings.get(id) ?? null, myLike: state.likes.has(id), myThanks: state.thanked.some(([p]) => p === id) }])),
+    thanksReceived: async () => state.thanksIn,
+    rate: async (id: string, stars: number) => {
+      if (stars) state.ratings.set(id, stars);
+      else state.ratings.delete(id);
+    },
+    like: async (id: string, liked: boolean) => {
+      if (liked) state.likes.add(id);
+      else state.likes.delete(id);
+    },
+    thank: async (id: string, note: string) => {
+      state.thanked.push([id, note]);
+    },
     passwords: async () => state.passwords,
     unlock: async (folderId: string, password: string) => {
       if (state.passwords.get(folderId) !== password) throw new LibraryError('bad_code', 'That password isn’t right.');
@@ -310,5 +328,40 @@ describe('shared library screen', () => {
     await click('Put it in the library');
     expect(state.approved).toEqual(['p2']);
     expect(text()).toContain('All done');
+  });
+
+  it('rates, likes and thanks, sorts by most liked, and shows thanks received', async () => {
+    const { client, state } = fakeClient();
+    state.signedIn = true;
+    state.status = { member: true, keeper: false, name: 'Gran', empty: false, toCheck: 0, me: 'gran' };
+    state.pieces.push({ ...state.pieces[0]!, id: 'p2', title: 'Aardvark March' });
+    state.thanksIn = [{ pieceId: 'p9', title: 'Jingle Bells', from: 'Ben', note: 'Lovely!', at: '' }];
+    const store = new MemoryStore();
+    const screen = new SharedScreen(store, new Library(store), () => {}, client);
+    await screen.open();
+    expect(text()).toContain('You’ve been thanked once');
+    await click('Books');
+    await click('Piano Book 1');
+    const titles = () => [...document.querySelectorAll('#shared .piece strong')].map((e) => e.textContent);
+    expect(titles()).toEqual(['Aardvark March', 'Twinkle']);
+    document.querySelector<HTMLButtonElement>('[data-act=rate][data-id="p1:4"]')!.click();
+    await flush();
+    await flush();
+    expect(state.ratings.get('p1')).toBe(4);
+    expect(text()).toContain('4.0 from 1 rating');
+    document.querySelector<HTMLButtonElement>('[data-act=like][data-id="p1"]')!.click();
+    await flush();
+    await flush();
+    expect(state.likes.has('p1')).toBe(true);
+    const sort = document.getElementById('sharedSort') as HTMLSelectElement;
+    sort.value = 'liked';
+    sort.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(titles()).toEqual(['Twinkle', 'Aardvark March']);
+    document.querySelector<HTMLButtonElement>('[data-act=thank][data-id="p1"]')!.click();
+    await flush();
+    fill({ note: 'Thank you!' });
+    await submit();
+    expect(state.thanked).toEqual([['p1', 'Thank you!']]);
+    expect(text()).toContain('Thanked');
   });
 });

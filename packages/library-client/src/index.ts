@@ -5,7 +5,8 @@
  * dependencies). People sign in with an email and password, join with an invite code, then
  * browse folders and subfolders of pieces, search them, and download them. Keepers also make
  * folders, add and remove pieces, lock folders (books) with a password, and make invite codes.
- * Members can suggest pieces for a keeper to approve, and report pieces. The database's own
+ * Members can suggest pieces for a keeper to approve, report pieces, rate them, like them and
+ * thank whoever shared them. The database's own
  * rules enforce who can do what, so the project's public key can ship inside an open-source app.
  */
 
@@ -20,4 +21,4 @@ export {
   makeInviteCode,
   normaliseTags,
 } from './helpers.js';
-export type { Folder, Invite, Member, NewPiece, PieceFile, PieceFormat, PieceSummary, Status, ToCheck } from './types.js';
+export type { Folder, Invite, Member, NewPiece, PieceFile, PieceFormat, PieceSummary, Scores, Status, ThankYou, ToCheck } from './types.js';

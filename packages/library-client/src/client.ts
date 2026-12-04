@@ -1,5 +1,5 @@
 import { decodeFile, encodeFile, fileFormat, normaliseTags } from './helpers.js';
-import type { Folder, Invite, Member, NewPiece, PieceFile, PieceFormat, PieceSummary, Status, ToCheck } from './types.js';
+import type { Folder, Invite, Member, NewPiece, PieceFile, PieceFormat, PieceSummary, Scores, Status, ThankYou, ToCheck } from './types.js';
 
 export interface LibraryConfig {
   /** The Supabase project's URL, like https://abcd.supabase.co */
@@ -211,6 +211,42 @@ export class LibraryClient {
   /** Report a piece (wrong notes, or it shouldn't be shared). It's hidden until a keeper looks at it. */
   async report(pieceId: string, reason: string): Promise<void> {
     await this.rpc('library_report', { piece: pieceId, reason: reason.trim().slice(0, 500) });
+  }
+
+  // ---- ratings, likes and thanks ---------------------------------------------------------
+
+  /** Rate a piece 1 to 5 stars, or 0 to take the rating away. */
+  async rate(pieceId: string, stars: number): Promise<void> {
+    const whole = Math.round(stars);
+    if (whole < 0 || whole > 5) throw new LibraryError('bad_input', 'Stars go from 1 to 5.');
+    await this.rpc('library_rate', { piece: pieceId, stars: whole });
+  }
+
+  async like(pieceId: string, liked = true): Promise<void> {
+    await this.rpc('library_like', { piece: pieceId, liked });
+  }
+
+  /** Thank whoever shared a piece. The note is seen only by them. Thanking again changes the note. */
+  async thank(pieceId: string, note = ''): Promise<void> {
+    await this.rpc('library_thank', { piece: pieceId, note: note.trim().slice(0, 300) });
+  }
+
+  /** Totals for these pieces, by id. Pieces this person can't see are left out. */
+  async scores(pieceIds: readonly string[]): Promise<Map<string, Scores>> {
+    if (!pieceIds.length) return new Map();
+    const rows = await this.rpc<Array<{ piece_id: string; rating: number | string | null; ratings: number; likes: number; thanks: number; my_stars: number | null; my_like: boolean; my_thanks: boolean }>>('library_scores', { pieces: [...new Set(pieceIds)] });
+    return new Map(
+      rows.map((r) => [
+        r.piece_id,
+        { rating: r.rating === null ? null : Number(r.rating), ratings: r.ratings, likes: r.likes, thanks: r.thanks, myStars: r.my_stars, myLike: r.my_like, myThanks: r.my_thanks },
+      ]),
+    );
+  }
+
+  /** Thank-yous for pieces this person shared, newest first. */
+  async thanksReceived(): Promise<ThankYou[]> {
+    const rows = await this.rpc<Array<{ piece_id: string; title: string; from_name: string; note: string; at: string }>>('library_thanks_received', {});
+    return rows.map((r) => ({ pieceId: r.piece_id, title: r.title, from: r.from_name, note: r.note, at: r.at }));
   }
 
   async download(piece: Pick<PieceSummary, 'id' | 'fileName' | 'format'>): Promise<PieceFile> {

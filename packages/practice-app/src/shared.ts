@@ -1,7 +1,8 @@
 // The shared library screen: sign in, join with an invite code, then browse folders and
 // subfolders, open locked books with their password, search, add pieces to your own, suggest
 // free-to-share pieces and report pieces. Keepers also make folders, add pieces, lock books with
-// a password, check suggestions and reports, and make invite codes. Everything it shows comes
+// a password, check suggestions and reports, and make invite codes. Members rate pieces, like
+// them, thank whoever shared them, and sort by most liked, best rated or newest. Everything it shows comes
 // from @pianomg/library-client.
 import {
   LibraryClient,
@@ -16,7 +17,9 @@ import {
   type PieceSummary as SharedPiece,
   type Session,
   type SessionStore,
+  type Scores,
   type Status,
+  type ThankYou,
   type ToCheck,
 } from '@pianomg/library-client';
 import { loadScore } from '@pianomg/score-model';
@@ -38,6 +41,7 @@ class StoreSessions implements SessionStore {
 }
 
 type AccountMode = 'signIn' | 'signUp';
+type SortBy = 'title' | 'liked' | 'rated' | 'new';
 
 /** A file someone has chosen, waiting for its details before it goes into the library. */
 interface Pending {
@@ -71,6 +75,10 @@ export class SharedScreen {
   private reporting: string | null = null;
   private checking: ToCheck[] | null = null;
   private notice = '';
+  private scores = new Map<string, Scores>();
+  private sortBy: SortBy = 'title';
+  private thanking: string | null = null;
+  private thanksIn: ThankYou[] = [];
   private busy = false;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -99,6 +107,10 @@ export class SharedScreen {
     });
     root.addEventListener('change', (e) => {
       const input = e.target as HTMLInputElement;
+      if (input.id === 'sharedSort') {
+        this.sortBy = input.value as SortBy;
+        return this.paint();
+      }
       if (input.id === 'sharedFile' && input.files?.[0]) {
         const file = input.files[0];
         input.value = '';
@@ -141,10 +153,17 @@ export class SharedScreen {
     } else this.pieces = pieces;
     this.mine = new Map(mine.filter((p) => p.piece.sharedId).map((p) => [p.piece.sharedId!, p.piece]));
     if (this.query) this.results = await this.client.search(this.query);
+    [this.thanksIn] = await Promise.all([this.client.thanksReceived(), this.loadScores()]);
     if (keeper) {
       this.status = await this.client.status();
       if (this.checking) this.checking = await this.client.toCheck();
     }
+  }
+
+  /** Ratings, likes and thanks for the pieces on screen. */
+  private async loadScores() {
+    const ids = [...this.pieces, ...(this.results ?? [])].filter((p) => p.status === 'shared' && !p.hidden).map((p) => p.id);
+    this.scores = await this.client.scores(ids);
   }
 
   private async search(words: string) {
@@ -155,6 +174,7 @@ export class SharedScreen {
     }
     await this.attempt(async () => {
       this.results = await this.client.search(this.query);
+      await this.loadScores();
     });
   }
 
@@ -232,6 +252,14 @@ export class SharedScreen {
           await this.refresh();
         });
         return;
+      case 'thank':
+        await this.attempt(async () => {
+          await this.client.thank(this.thanking!, value('note'));
+          this.thanking = null;
+          await this.loadScores();
+          this.notice = 'Thank-you sent.';
+        });
+        return;
       case 'report':
         await this.attempt(async () => {
           await this.client.report(this.reporting!, value('reason'));
@@ -288,6 +316,7 @@ export class SharedScreen {
         await this.attempt(async () => {
           this.folderId = id || null;
           this.pieces = await this.client.pieces(this.folderId);
+          await this.loadScores();
         });
         window.scrollTo({ top: 0 });
         return;
@@ -303,6 +332,7 @@ export class SharedScreen {
         this.pending = null;
         this.settingPassword = null;
         this.reporting = null;
+        this.thanking = null;
         return this.paint();
       case 'setPassword':
         this.settingPassword = id;
@@ -317,6 +347,25 @@ export class SharedScreen {
       case 'report':
         this.reporting = id;
         return this.paint();
+      case 'thank':
+        this.thanking = id;
+        return this.paint();
+      case 'rate': {
+        const [pieceId, stars] = id.split(':');
+        const mine = this.scores.get(pieceId!)?.myStars;
+        await this.attempt(async () => {
+          // Tapping your own rating again takes it away.
+          await this.client.rate(pieceId!, mine === Number(stars) ? 0 : Number(stars));
+          await this.loadScores();
+        });
+        return;
+      }
+      case 'like':
+        await this.attempt(async () => {
+          await this.client.like(id, !this.scores.get(id)?.myLike);
+          await this.loadScores();
+        });
+        return;
       case 'toCheck':
         await this.attempt(async () => {
           [this.checking, this.members] = await Promise.all([this.client.toCheck(), this.client.members()]);
@@ -463,11 +512,12 @@ export class SharedScreen {
 
     const body = searching
       ? `<p class="muted">${this.results!.length ? `${this.results!.length} piece${this.results!.length === 1 ? '' : 's'} found` : 'Nothing found. Try fewer words.'}</p>
-         <ul class="sharedList">${this.results!.map((p) => this.pieceItem(p, true, keeper)).join('')}</ul>`
+         ${this.sortRow(this.results!.length)}
+         <ul class="sharedList">${this.sorted(this.results!).map((p) => this.pieceItem(p, true, keeper)).join('')}</ul>`
       : `<nav class="crumbs" aria-label="Folders">${crumbs}</nav>
          ${shut ? this.unlockForm(here!) : `
          ${subfolders.length ? `<ul class="sharedList folders">${subfolders.map((f) => this.folderItem(f, keeper)).join('')}</ul>` : ''}
-         ${this.pieces.length ? `<ul class="sharedList">${this.pieces.map((p) => this.pieceItem(p, false, keeper)).join('')}</ul>` : ''}
+         ${this.pieces.length ? `${this.sortRow(this.pieces.length)}<ul class="sharedList">${this.sorted(this.pieces).map((p) => this.pieceItem(p, false, keeper)).join('')}</ul>` : ''}
          ${!subfolders.length && !this.pieces.length ? `<p class="muted">${here ? 'This folder is empty.' : keeper ? 'The library is empty. Make a folder or add a piece to start it.' : 'The library is empty for now.'}</p>` : ''}
          ${keeper ? this.keeperHere(here) : inLocked ? '' : this.suggestHere(here)}`}`;
 
@@ -476,8 +526,32 @@ export class SharedScreen {
       ${this.notice ? `<p class="notice" role="status">${esc(this.notice)}</p>` : ''}
       <div class="searchRow"><input id="sharedSearch" type="search" placeholder="Search titles, composers, tags and folders" value="${esc(this.query)}" aria-label="Search the shared library" autocomplete="off"></div>
       ${body}
+      ${this.thanksCard()}
       ${keeper ? this.keeperTools() : ''}
       ${this.accountLine(status)}`;
+  }
+
+  private sorted(pieces: readonly SharedPiece[]): SharedPiece[] {
+    const score = (p: SharedPiece) => this.scores.get(p.id);
+    const byTitle = (a: SharedPiece, b: SharedPiece) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
+    const list = [...pieces];
+    if (this.sortBy === 'liked') return list.sort((a, b) => (score(b)?.likes ?? 0) - (score(a)?.likes ?? 0) || byTitle(a, b));
+    if (this.sortBy === 'rated') return list.sort((a, b) => (score(b)?.rating ?? 0) - (score(a)?.rating ?? 0) || (score(b)?.ratings ?? 0) - (score(a)?.ratings ?? 0) || byTitle(a, b));
+    if (this.sortBy === 'new') return list.sort((a, b) => b.addedAt.localeCompare(a.addedAt) || byTitle(a, b));
+    return list.sort(byTitle);
+  }
+
+  private sortRow(count: number) {
+    if (count < 2) return '';
+    const option = (value: SortBy, label: string) => `<option value="${value}"${this.sortBy === value ? ' selected' : ''}>${label}</option>`;
+    return `<div class="sortRow"><label for="sharedSort">Sort</label><select id="sharedSort">${option('title', 'A to Z')}${option('liked', 'Most liked')}${option('rated', 'Best rated')}${option('new', 'Newest')}</select></div>`;
+  }
+
+  private thanksCard() {
+    if (!this.thanksIn.length) return '';
+    const n = this.thanksIn.length;
+    return `<details class="card thanksCard"><summary><b>You’ve been thanked ${n === 1 ? 'once' : `${n} times`}</b><span class="muted">for pieces you shared</span></summary>
+      <ul class="codes">${this.thanksIn.map((t) => `<li><b>${esc(t.from)}</b><span>for ${esc(t.title)}${t.note ? `: “${esc(t.note)}”` : ''}</span></li>`).join('')}</ul></details>`;
   }
 
   private folderItem(f: Folder, keeper: boolean) {
@@ -506,6 +580,11 @@ export class SharedScreen {
     const facts = [p.composer, p.bars ? `${p.bars} bars` : '', where].filter(Boolean);
     const badges = [p.status === 'waiting' ? `<em class="badge">${keeper ? 'Suggested' : 'Waiting for the keeper'}</em>` : '', p.hidden ? '<em class="badge bad">Reported</em>' : ''].join('');
     const mineToRemove = !keeper && p.status === 'waiting';
+    if (this.thanking === p.id) {
+      return `<li class="piece shared"><div><strong>Thank the person who shared “${esc(p.title)}”</strong><span class="muted">Only they will see your note.</span></div>
+        <form data-form="thank" class="form"><label>A note, if you like<input name="note" maxlength="300" placeholder="My daughter loves this one!"></label>
+        <div class="row"><button class="primary" type="submit">Send thanks</button><button type="button" data-act="cancel">Cancel</button></div></form></li>`;
+    }
     if (this.reporting === p.id) {
       return `<li class="piece shared"><div><strong>Report “${esc(p.title)}”</strong><span class="muted">It will be hidden until the keeper has looked at it.</span></div>
         <form data-form="report" class="form"><label>What’s wrong?<input name="reason" maxlength="500" placeholder="Wrong notes in bar 3, or it shouldn’t be shared" required></label>
@@ -513,11 +592,32 @@ export class SharedScreen {
     }
     return `<li class="piece shared">
       <div><strong>${esc(p.title)}</strong>${badges}<span class="muted">${esc(facts.join(' · '))}</span>${p.tags.length ? `<span class="tags">${p.tags.map((t) => `<i>${esc(t)}</i>`).join('')}</span>` : ''}</div>
+      ${this.social(p)}
       <div class="pieceActions">
         ${have ? `<button type="button" data-act="open" data-id="${esc(have.id)}">In your pieces: open</button>` : `<button type="button" class="primary" data-act="get" data-id="${esc(p.id)}">Add to my pieces</button>`}
         ${keeper || mineToRemove ? `<button type="button" data-act="deletePiece" data-id="${esc(p.id)}" data-label="Delete">Delete</button>` : `<button type="button" data-act="report" data-id="${esc(p.id)}">Report</button>`}
       </div>
     </li>`;
+  }
+
+  /** Stars to rate with, the like button, totals, and Say thanks, for a piece in the library. */
+  private social(p: SharedPiece) {
+    const score = this.scores.get(p.id);
+    if (!score || p.status !== 'shared' || p.hidden) return '';
+    const own = !!this.status?.me && p.addedBy === this.status.me;
+    const stars = [1, 2, 3, 4, 5]
+      .map((n) => `<button type="button" class="star${(score.myStars ?? 0) >= n ? ' on' : ''}" data-act="rate" data-id="${esc(p.id)}:${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${score.myStars === n}">★</button>`)
+      .join('');
+    const totals = [
+      score.ratings ? `${score.rating!.toFixed(1)} from ${score.ratings} rating${score.ratings === 1 ? '' : 's'}` : 'Not rated yet',
+      score.thanks ? `${score.thanks} thank-you${score.thanks === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(' · ');
+    return `<div class="social">
+      <span class="yours muted">Your stars</span><span class="stars rate" role="group" aria-label="Your rating">${stars}</span>
+      <button type="button" class="like" data-act="like" data-id="${esc(p.id)}" aria-pressed="${score.myLike}">${score.myLike ? '♥' : '♡'} ${score.likes || ''}<span class="sr">${score.myLike ? 'Liked' : 'Like'}</span></button>
+      ${own ? '' : score.myThanks ? '<span class="thanked">Thanked</span>' : `<button type="button" class="thank" data-act="thank" data-id="${esc(p.id)}">Say thanks</button>`}
+      <span class="muted totals">${totals}</span>
+    </div>`;
   }
 
   private unlockForm(folder: Folder) {
