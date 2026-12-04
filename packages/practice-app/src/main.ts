@@ -24,6 +24,7 @@ import { PracticeScreen } from './practice.js';
 import { SharedScreen } from './shared.js';
 import { IdbStore } from './store.js';
 import { $, esc, noteName, timeAgo } from './ui.js';
+import { currentDevice, deviceKey, savedDevices, shouldOfferCheck, timingFor, type TimingDevice } from './device-timing.js';
 
 defineControls();
 defineScoreDoctor();
@@ -113,6 +114,65 @@ async function start() {
     showIndicator();
   }
   showInputParts();
+
+  // ---- timing for each piano and microphone ----------------------------------------------
+  /** True while a timing or microphone check is measuring, so nothing changes the delay under it. */
+  let timingBusy = false;
+  const nowDevice = () => currentDevice(listening.mode, listening.devices.map((d) => d.name), listening.micLabel);
+  const deviceWords = (d: TimingDevice) => (d.kind === 'piano' ? d.name : `the microphone (${d.name})`);
+
+  /** Use the timing of the piano or microphone listened to now, and offer a check if it has never had one. */
+  function applyDeviceTiming() {
+    if (timingBusy) return;
+    const device = nowDevice();
+    if (device) listening.setLatency(device.kind, timingFor(device, prefs.deviceTimings, prefs.latency));
+    const offer = shouldOfferCheck(device, prefs.deviceTimings, prefs.timingDeclined);
+    $('timingAsk').hidden = !offer;
+    if (offer)
+      $('timingAskText').textContent =
+        device.kind === 'piano'
+          ? `New piano: ${device.name}. A 20-second timing check helps Play along judge your timing fairly.`
+          : `New microphone: ${device.name}. The microphone check (about 20 seconds) helps the app hear you and judge your timing fairly.`;
+  }
+  listening.onDevices(() => applyDeviceTiming());
+  listening.onStatus(() => applyDeviceTiming());
+
+  /** Keep what a check measured, for this device and as the fallback for unchecked ones. */
+  async function saveTiming(device: TimingDevice | null, kind: 'piano' | 'mic', seconds: number) {
+    const key = device ? deviceKey(device) : null;
+    prefs = await library.savePrefs({
+      latency: { ...prefs.latency, [kind]: seconds },
+      deviceTimings: key && device ? { ...prefs.deviceTimings, [key]: { ...device, seconds, at: Date.now() } } : prefs.deviceTimings,
+      timingDeclined: prefs.timingDeclined.filter((k) => k !== key),
+    });
+  }
+
+  $('timingAskNo').addEventListener('click', async () => {
+    const device = nowDevice();
+    $('timingAsk').hidden = true;
+    if (device) prefs = await library.savePrefs({ timingDeclined: [...new Set([...prefs.timingDeclined, deviceKey(device)])] });
+  });
+  $('timingAskYes').addEventListener('click', () => {
+    const device = nowDevice();
+    $('timingAsk').hidden = true;
+    go('settings');
+    // Once Settings is showing, start the right check: the microphone check measures the timing too.
+    requestAnimationFrame(() => {
+      const card = device?.kind === 'mic' ? 'micCheck' : 'timingCard';
+      $(card).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $(device?.kind === 'mic' ? 'micCheckStart' : 'checkTiming').click();
+    });
+  });
+
+  $('deviceTimings').addEventListener('click', async (e) => {
+    const button = (e.target as Element).closest<HTMLElement>('[data-forget]');
+    if (!button) return;
+    const key = button.dataset.forget!;
+    const { [key]: _gone, ...rest } = prefs.deviceTimings;
+    prefs = await library.savePrefs({ deviceTimings: rest, timingDeclined: prefs.timingDeclined.filter((k) => k !== key) });
+    applyDeviceTiming();
+    renderSettings();
+  });
 
   let reportText = '';
   $('makeReport').addEventListener('click', async () => {
@@ -251,7 +311,19 @@ async function start() {
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     showSuggestChoice();
-    $('latencyNow').textContent = `Digital piano: ${ms(prefs.latency.piano)}. Microphone: ${ms(prefs.latency.mic)}.`;
+    const device = nowDevice();
+    const own = device ? prefs.deviceTimings[deviceKey(device)] : undefined;
+    $('latencyNow').textContent = !device
+      ? 'Connect a digital piano or choose Microphone under Input, then check its timing.'
+      : own
+        ? `Listening to ${deviceWords(device)}: ${ms(own.seconds)} behind, checked ${timeAgo(own.at)}. Start checks it again.`
+        : `Listening to ${deviceWords(device)}, not checked yet. Start checks it.`;
+    $('deviceTimings').innerHTML = savedDevices(prefs.deviceTimings)
+      .map(
+        (t) => `<li><span><b>${esc(t.name)}</b><span class="muted">${t.kind === 'piano' ? 'Piano' : 'Microphone'}, ${ms(t.seconds)} behind, checked ${esc(timeAgo(t.at))}</span></span>
+          <button type="button" data-forget="${esc(t.key)}">Forget</button></li>`,
+      )
+      .join('');
     const check = prefs.micCheck;
     $('micCheckLast').textContent = check ? `Last checked ${timeAgo(check.at)} with ${check.micLabel}.` : 'Not checked yet.';
     $('micCheckReset').hidden = !check;
@@ -306,19 +378,23 @@ async function start() {
     button.disabled = true;
     $('micCheckResult').innerHTML = '';
     audio.ensure();
+    timingBusy = true;
     try {
       const result = await runMicCheck(listening, (p) => ($('micCheckStep').textContent = p.text));
       if ('error' in result) {
         $('micCheckStep').textContent = result.error;
         return;
       }
-      prefs = await library.savePrefs({ listening: 'mic', micCheck: result.check, latency: { ...prefs.latency, mic: listening.latency.mic } });
+      prefs = await library.savePrefs({ listening: 'mic', micCheck: result.check });
+      if (result.latency !== null) await saveTiming(nowDevice(), 'mic', result.latency);
       for (const id of ['listening', 'listeningSetting']) ($(id) as HTMLElement & { value: string }).value = 'mic';
       showInputParts();
       $('micCheckStep').textContent = 'Done. Here is what the app found:';
       $('micCheckResult').innerHTML = result.lines.map((line) => `<li>${esc(line)}</li>`).join('');
       renderSettings();
     } finally {
+      timingBusy = false;
+      applyDeviceTiming();
       checking = false;
       button.disabled = false;
       button.textContent = 'Check again';
@@ -340,24 +416,29 @@ async function start() {
       $('timingResult').textContent = 'Choose Digital piano (MIDI) or Microphone under Input first, then check the timing.';
       return;
     }
-    // Measure without the current correction, then save the new one.
-    const saved = listening.latency[input];
-    listening.latency[input] = 0;
-    await listening.set(input);
-    $('timingResult').textContent = 'Play any note on each click…';
-    const { taps } = await clickTest(listening);
-    const latency = estimateLatency(taps.clicks, taps.times);
-    if (latency === null) {
-      listening.latency[input] = saved;
+    if (timingBusy) return;
+    // Measure without the current correction, then save the new one for this piano or microphone.
+    const device = nowDevice();
+    timingBusy = true;
+    let value: number | null = null;
+    try {
       await listening.set(input);
+      listening.setLatency(input, 0);
+      $('timingResult').textContent = `Play any note on each click${device ? ` on ${deviceWords(device)}` : ''}…`;
+      const { taps } = await clickTest(listening);
+      const latency = estimateLatency(taps.clicks, taps.times);
+      if (latency !== null) value = Math.max(0, latency);
+    } finally {
+      timingBusy = false;
+    }
+    if (value === null) {
+      applyDeviceTiming();
       $('timingResult').textContent = 'Not enough notes were heard on the clicks. Try again, playing one note on each click.';
       return;
     }
-    const value = Math.max(0, latency);
-    listening.latency[input] = value;
-    await listening.set(input);
-    prefs = await library.savePrefs({ latency: { ...prefs.latency, [input]: value } });
-    $('timingResult').textContent = `Done. Your ${input === 'mic' ? 'microphone' : 'digital piano'} is ${ms(value)} behind, and the app now allows for it.`;
+    await saveTiming(device, input, value);
+    applyDeviceTiming();
+    $('timingResult').textContent = `Done. ${device ? (device.kind === 'piano' ? device.name : 'The microphone') : `Your ${input === 'mic' ? 'microphone' : 'digital piano'}`} is ${ms(value)} behind, and the app now allows for it.`;
     renderSettings();
   });
 

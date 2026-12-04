@@ -76,6 +76,13 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .plabel{font-size:14px;font-weight:600;color:var(--muted)}
 #listenStatus{margin:0;font-size:14px;color:var(--muted)}
 #listenStatus[data-problem=true]{color:var(--err)}
+.timingAsk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);font-size:15px}
+.timingAsk[hidden]{display:none}
+.timingAskButtons{display:flex;gap:8px;margin-left:auto}
+.deviceTimings{list-style:none;padding:0;margin:8px 0 0}
+.deviceTimings li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--edge)}
+.deviceTimings li>span{flex:1;min-width:0}
+.deviceTimings li .muted{display:block;font-size:14px}
 #listenAlert{margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--err);color:var(--err);font-size:15px}
 .topBar{justify-content:space-between;gap:10px;padding:10px 12px}
 .transport{display:flex;gap:8px}
@@ -280,6 +287,8 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
   </div>
 
   <main class="wrap">
+    <!-- Offered once for each new piano or microphone -->
+    <div id="timingAsk" class="timingAsk" role="status" hidden><span id="timingAskText"></span><span class="timingAskButtons"><button id="timingAskYes" type="button" class="primary">Check timing</button><button id="timingAskNo" type="button">Not now</button></span></div>
     <!-- Library -->
     <section id="libraryScreen" aria-labelledby="libTitle">
       <div class="libTop">
@@ -439,9 +448,10 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         </div>
         <div class="card" id="timingCard">
           <h3>Timing check</h3>
-          <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play along then allows for it.</p>
+          <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play along then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
           <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
           <p class="muted" id="latencyNow"></p>
+          <ul id="deviceTimings" class="deviceTimings"></ul>
         </div>
         <div class="card">
           <h3>Look</h3>

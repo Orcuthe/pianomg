@@ -1,3 +1,4 @@
+import type { DeviceTimings } from './device-timing.js';
 import { findSections, loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
 import { scoreSections, type Report, type Stars } from '@pianomg/performance-matcher';
 import type { MicCalibration } from '@pianomg/mic-input';
@@ -109,8 +110,12 @@ export interface Session {
 export interface Prefs {
   listening: Listening;
   theme: 'system' | 'light' | 'dark';
-  /** Seconds to take off note times, measured with the timing check, per input. */
+  /** Seconds to take off note times, per input: the last timing check, for devices not checked themselves. */
   latency: { piano: number; mic: number };
+  /** Each piano's and microphone's own timing check. */
+  deviceTimings: DeviceTimings;
+  /** Devices (by `deviceKey`) whose offer of a timing check was turned down with "Not now". */
+  timingDeclined: string[];
   /** `suggestFingers` fills in finger numbers the score leaves out (shown slanted), when `fingering` is on. */
   look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
@@ -136,6 +141,8 @@ export const DEFAULT_PREFS: Prefs = {
   listening: 'keys',
   theme: 'system',
   latency: { piano: 0, mic: 0 },
+  deviceTimings: {},
+  timingDeclined: [],
   look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false },
   wrongNotes: 'wait',
   micCheck: null,
