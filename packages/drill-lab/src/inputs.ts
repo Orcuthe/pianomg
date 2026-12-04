@@ -4,6 +4,7 @@ import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from '@p
 import type { KeyStrip } from './keys.js';
 import { KeySound } from './sound.js';
 import type { DeviceSettings, InputChoice } from './store.js';
+import { MicJudge } from './micjudge.js';
 
 export type PlayedKey = Pick<NoteEvent, 'type' | 'midi' | 'time' | 'source' | 'confidence'> & { velocity?: number };
 
@@ -24,9 +25,8 @@ export class Inputs {
   private midi: MidiInput | null = null;
   private nativeMidi: NativeMidiAccess | null = null;
   private readonly sound = new KeySound();
-  /** The notes the learner should play now, to choose between notes heard from one strike. */
-  private expected: number[] = [];
   private micBatch: PlayedKey[] = [];
+  private readonly judge = new MicJudge((note) => this.onNote(note));
 
   constructor(
     canvas: HTMLElement,
@@ -49,16 +49,11 @@ export class Inputs {
 
   /** The notes the learner should play next, so the microphone hears them more readily. */
   expect(midis: number[]): void {
-    this.expected = midis;
+    this.judge.expect(midis);
     this.mic?.expect(midis);
   }
 
-  /**
-   * The microphone can report more than one note from a single strike: the note and its octave or
-   * a strong overtone, or a note and some background sound. One strike is one key, so pass on just
-   * one: a note being asked for if there is one (in any octave), otherwise the one nearest a note
-   * being asked for, otherwise the surest.
-   */
+  /** Microphone notes, grouped into strikes (notes with the same time) for `MicJudge`. */
   private fromMic(note: PlayedKey): void {
     this.onRawMic?.(note);
     this.micBatch.push(note);
@@ -73,7 +68,7 @@ export class Inputs {
       const key = [...strikes.keys()].find((t) => Math.abs(t - n.time) < 0.03) ?? n.time;
       strikes.set(key, [...(strikes.get(key) ?? []), n]);
     }
-    for (const notes of strikes.values()) this.onNote(pickOne(notes, this.expected));
+    for (const notes of strikes.values()) this.judge.strike(notes);
   }
 
   async connect(choice: InputChoice = this.device.input): Promise<void> {
@@ -137,13 +132,4 @@ export class Inputs {
   }
 }
 
-/** Of several notes from one strike, the one to judge (see `Inputs.fromMic`). */
-export function pickOne(notes: readonly PlayedKey[], expected: readonly number[]): PlayedKey {
-  if (notes.length === 1 || expected.length === 0) return [...notes].sort((a, b) => b.confidence - a.confidence)[0]!;
-  const exact = notes.find((n) => expected.includes(n.midi));
-  if (exact) return exact;
-  const sameLetter = notes.find((n) => expected.some((e) => (n.midi - e) % 12 === 0));
-  if (sameLetter) return sameLetter;
-  const gap = (n: PlayedKey) => Math.min(...expected.map((e) => Math.abs(n.midi - e)));
-  return [...notes].sort((a, b) => gap(a) - gap(b) || b.confidence - a.confidence)[0]!;
-}
+export { pickOne } from './micjudge.js';
