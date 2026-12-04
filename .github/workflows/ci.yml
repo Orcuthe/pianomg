@@ -55,11 +55,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Keep Gradle's downloads between runs: fetching them fresh each time can hit
+          # Maven Central's rate limit (HTTP 429), which failed a build on 4 December.
+          cache: gradle
+          cache-dependency-path: |
+            packages/practice-app/android/**/*.gradle*
+            packages/practice-app/android/gradle/wrapper/gradle-wrapper.properties
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec cap sync android
         working-directory: packages/practice-app
-      - run: ./gradlew assembleDebug --no-daemon
+      # One retry, after a pause, if a download is refused.
+      - run: ./gradlew assembleDebug --no-daemon || (sleep 60 && ./gradlew assembleDebug --no-daemon)
         working-directory: packages/practice-app/android
       # Android names every app's build app-debug.apk; give it the app's own name.
       - run: cp app-debug.apk PianOMG-debug.apk
@@ -85,11 +92,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Keep Gradle's downloads between runs: fetching them fresh each time can hit
+          # Maven Central's rate limit (HTTP 429), which failed a build on 4 December.
+          cache: gradle
+          cache-dependency-path: |
+            packages/drill-lab/android/**/*.gradle*
+            packages/drill-lab/android/gradle/wrapper/gradle-wrapper.properties
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec cap sync android
         working-directory: packages/drill-lab
-      - run: ./gradlew assembleDebug --no-daemon
+      # One retry, after a pause, if a download is refused.
+      - run: ./gradlew assembleDebug --no-daemon || (sleep 60 && ./gradlew assembleDebug --no-daemon)
         working-directory: packages/drill-lab/android
       - run: cp app-debug.apk KeyQuest-debug.apk
         working-directory: packages/drill-lab/android/app/build/outputs/apk/debug
