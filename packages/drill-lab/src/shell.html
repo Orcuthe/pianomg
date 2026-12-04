@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -134,6 +134,39 @@ button:disabled{opacity:.45;cursor:default}
 .setblock .micbox{margin-top:6px}
 .playerrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .playerrow span{font-weight:700;min-width:120px}
+/* Key Dash */
+.place.dash{background:#1b2350;border-color:#1b2350;color:#e3e7ff}
+.place.dash strong{color:#ffd56a}
+.place.dash span{color:#b9c1f2}
+#dashLevels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
+#dashLevels .choice{min-height:96px}
+.levels .choice small{display:block;color:var(--gold);font-weight:700;font-size:15px}
+#dashHud{display:flex;align-items:center;gap:14px;margin:4px 0 0}
+#dashClock{font:800 34px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;min-width:4.2ch;text-align:right;color:var(--ink)}
+#dashClock::after{content:" s";font-size:18px;color:var(--muted)}
+#dashHud.noclock #dashClock{visibility:hidden}
+#dashTrack{position:relative;flex:1;height:44px;display:flex;align-items:flex-end;gap:3px;padding:0 0 4px;border-bottom:3px solid light-dark(#c9b994,#5c5240)}
+#dashTrack .stone{flex:1;height:8px;border-radius:4px;background:light-dark(#e4dccb,#3a352b);transition:background .2s}
+#dashTrack .stone[data-state=done]{background:var(--ok)}
+#dashTrack .stone[data-state=slip]{background:var(--gold)}
+#dashTrack .runner{position:absolute;bottom:8px;width:34px;height:40px;transition:left .25s ease-out}
+#dashTrack .runner svg{display:block;width:100%;height:100%}
+#dashTrack .runner .leg{transform-box:fill-box;transform-origin:top center}
+#dashTrack .runner.running .leg.a{animation:stride .3s ease-in-out infinite alternate}
+#dashTrack .runner.running .leg.b{animation:stride .3s ease-in-out infinite alternate-reverse}
+@keyframes stride{from{transform:rotate(-28deg)}to{transform:rotate(28deg)}}
+#stave.blink svg{animation:blink .18s steps(2) 3}
+@keyframes blink{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){#dashTrack .runner,#dashTrack .runner .leg{animation:none!important;transition:none}#stave.blink svg{animation:none}}
+.dashtime{font:800 52px/1.1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;margin:4px 0}
+.stars{font-size:46px;letter-spacing:6px;line-height:1.1;margin:4px 0 8px}
+.stars .on{color:var(--gold)}
+.stars .off{color:light-dark(#d8d8e0,#3a3a48)}
+.stars .bonus{color:#e8742a}
+.newbest{display:inline-block;background:var(--gold);color:#1a1400;font-weight:800;border-radius:999px;padding:2px 14px;font-size:17px;vertical-align:middle;margin-left:10px}
+#dashLines{font-size:21px;line-height:1.5;padding-left:1.2em}
+#dashLines li{margin:6px 0}
+@media (max-height:520px){#dashClock{font-size:26px}#dashTrack{height:34px}#dashTrack .runner{width:26px;height:31px}}
 </style>
 </head>
 <body data-screen="players">
@@ -161,6 +194,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="village">
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
+      <button class="place dash" id="toDash"><strong>Key Dash</strong><span id="dashSummary">Race through 20 notes. How fast can you read them?</span></button>
       <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
       <button class="place" id="toPractice"><strong>Practice room</strong><span>Plain note drills, any notes you like.</span></button>
     </div>
@@ -212,6 +246,7 @@ button:disabled{opacity:.45;cursor:default}
       <div>Wall <strong id="hudWall" class="walls"></strong></div>
     </div>
     <div id="battlefield" hidden></div>
+    <div id="dashHud" hidden><span id="dashClock" aria-label="Time">0.0</span><div id="dashTrack" aria-hidden="true"></div></div>
     <div id="heat" hidden><div id="heatFill"></div></div>
     <div id="stave"></div>
     <p id="feedback" aria-live="assertive"></p>
@@ -261,6 +296,29 @@ button:disabled{opacity:.45;cursor:default}
     <div class="row">
       <button id="siegeAgain" class="go">Next wave</button>
       <button id="siegeChange">Change roads</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
+  <section id="dashScreen" aria-label="Key Dash">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Key Dash</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:12px">Twenty notes, one at a time. Play each in the right place on the keyboard as quickly as you can. A wrong key adds a second. Stars come from your average time per note.</p>
+    <div id="dashLevels" class="choices levels"></div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="dashClockOn"> Show the clock</label>
+    <label class="check"><input type="checkbox" id="dashHints"> Landmark hints: show a nearby landmark if a note takes a while</label>
+    <p id="dashStarsAbout" class="note"></p>
+    <p id="dashError" class="err" role="alert"></p>
+    <div class="row"><button id="startDash" class="go">Dash!</button></div>
+  </section>
+
+  <section id="dashDoneScreen" aria-label="How the dash went">
+    <h2 id="dashTitle"></h2>
+    <div class="dashtime"><span id="dashTime"></span><span id="dashBest"></span></div>
+    <div class="stars" id="dashStars" role="img"></div>
+    <ul id="dashLines"></ul>
+    <div class="row">
+      <button id="dashAgain" class="go">Dash again</button>
+      <button id="dashChange">Choose a level</button>
       <button class="back">Back to the village</button>
     </div>
   </section>
