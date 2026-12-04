@@ -256,14 +256,14 @@ export class PianoConnectElement extends HTMLElement {
     } else if (searching) {
       bt.append(el('p', 'Searching… Switch the piano on and keep it close to the tablet.'));
       const list = el('div', undefined, 'pc-found');
-      for (const p of this.found) list.append(button(`Use ${p.name}`, () => this.choose(p), 'go'));
+      for (const p of this.found) list.append(button(`Use ${p.name}${p.connected ? ' (already connected)' : ''}`, () => this.choose(p), 'go'));
       bt.append(list);
       bt.append(button('Stop searching', () => this.plugin?.stopFinding()));
     } else {
       bt.append(el('p', 'Connect it once here and the app will reconnect it by itself whenever the piano is switched on.', 'pc-about'));
       if (this.found.length) {
         const list = el('div', undefined, 'pc-found');
-        for (const p of this.found) list.append(button(`Use ${p.name}`, () => this.choose(p), 'go'));
+        for (const p of this.found) list.append(button(`Use ${p.name}${p.connected ? ' (already connected)' : ''}`, () => this.choose(p), 'go'));
         bt.append(list);
       }
       const buttons = el('div', undefined, 'pc-buttons');

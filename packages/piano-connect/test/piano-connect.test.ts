@@ -154,6 +154,15 @@ describe('the piano panel', () => {
     expect(changes.length).toBeGreaterThan(0);
   });
 
+  it('offers a piano another app already has connected, to share it', async () => {
+    const tablet = fakeTablet();
+    const panel = await panelWith(tablet);
+    await click(panel, 'Find my piano');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: 0, connected: true });
+    await click(panel, 'Use FP-10 (already connected)');
+    expect(tablet.calls).toEqual(['find', 'use FP-10']);
+  });
+
   it('explains an empty search', async () => {
     const tablet = fakeTablet();
     const panel = await panelWith(tablet);
