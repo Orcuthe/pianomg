@@ -16,17 +16,29 @@ What is built, what comes next, and ideas parked for later. The original design 
 - **Microphone and MIDI**: room check, a confirm check that ignores knocks and voices, forgiving octaves on the microphone, and USB and Bluetooth MIDI in both Android apps (Bluetooth found and reconnected by the app itself, with plain help for each problem).
 - **Input settings, the same in both apps** (`@pianomg/piano-connect`): None (PianOMG only), Screen keys, Digital piano (MIDI), Microphone; checks shown only for the input they concern; an indicator on the main page; a compatibility report to send when something won't connect.
 - **KeyQuest app**: players, the village, a practice room.
-- **The Forge**: Iron, Silver and Deep-bronze; dagger, buckler and longsword; cold and hot forging; dark quench; item quality, edge and power; your gear.
-- **Defend the Village** (single player): ogres carry boulder-notes along the stave towards the wall from both sides. Tough ogres need several hits, each on a new note, so a weaker weapon means more reading. Waves, gold and blueprint scraps.
+- **The Forge**:
+  - fourteen metals in five tiers (Primitive to Mythic), each a stage of reading, from Copper (the landmarks) to Adamantine (everything, no landmark lines, a quicker heat);
+  - 27 weapons and 26 pieces of armour (all metal), five tiers each. Weapons train speed against a racing clock; armour trains steady reading, rows of notes on a steady beat (dents for wrong keys, missing rings for missed beats);
+  - cold forging is practice (no clock, makes nothing, a little gold) and opens hot forging, which makes the item and uses ingots;
+  - metal comes from raiders, finer metals rarer and later, and tougher and more exacting to forge;
+  - a new weapon or armour takes both the skill (the one before it forged Fine or better) and its blueprint, pieced together from scraps;
+  - item quality, edge, dark quench and power; your gear.
+- **Defend the Village** (single player): treble ogres from the right and bass vultures from the left carry boulder-notes towards the tower. Arrows smash armour or cut ropes, never creatures. Tough attackers need several hits, each on a new note a few steps away, so a weaker weapon means more reading. Vultures fly in a convoy. Waves, gold, metal and blueprint scraps.
+- **Key Dash**: a race through twenty notes, modelled on Note Rush's game. Six levels plus your own notes, stars by average time per note, best times per player, optional landmark hints, and a clock that can be hidden.
 
 ## Next
 
 1. **The Alchemy Lab**: calm, untimed practice of each child's weakest notes, brewed into potions. It is the place to "tend" familiars (below).
-2. **Forge, further**: plate armour (switching staves) and the greatsword (two notes together, digital piano), unlocked by blueprint scraps from Defend the Village; Obsidian (sharps and flats) and Star-metal (ledger lines).
-3. **Something to spend gold on**: potions, familiars' food, Forge upgrades.
-4. **Traversal**: fill in the missing note of each bar, in time, with the music playing. This reuses the practice app's play-along scoring and backing tracks, and brings KeyQuest the timing check (shown for Digital piano and Microphone, as in PianOMG).
-6. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
-5. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief.
+2. **Something to spend gold on**: potions, familiars' food, Forge upgrades.
+3. **Traversal**: fill in the missing note of each bar, in time, with the music playing. This reuses the practice app's play-along scoring and backing tracks, and brings KeyQuest the timing check (shown for Digital piano and Microphone, as in PianOMG).
+4. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief.
+5. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
+
+## To tune after play-testing
+
+- **Key Dash**: the one-second penalty per wrong key, and twenty notes a dash.
+- **The Forge**: how often raiders carry metal and scraps, ingot costs (1 to 6) and scrap costs (2 to 5), and how exacting the finer metals are.
+- **Microphone**: an occasional false note heard as a key is let go (parked until it recurs).
 
 ## Ideas, agreed in principle
 
