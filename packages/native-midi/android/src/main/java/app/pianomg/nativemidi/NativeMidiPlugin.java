@@ -222,7 +222,12 @@ public class NativeMidiPlugin extends Plugin {
             // time from here can confuse Android's Bluetooth MIDI service.
             if (bleDevice != null && bleDevice.getInfo().getId() == info.getId()) return;
             String address = bluetoothAddress(info);
-            if (address != null && (address.equals(connectingAddress) || address.equals(rememberedAddress()))) return;
+            if (address != null && address.equals(connectingAddress)) return;
+            if (address != null && address.equals(rememberedAddress())) {
+                // Our piano, connected by another app (PianOMG or KeyQuest): share it.
+                if (bleDevice == null) adoptShared(address);
+                return;
+            }
         }
         manager.openDevice(info, device -> {
             if (device == null) return;
@@ -406,6 +411,21 @@ public class NativeMidiPlugin extends Plugin {
         }
         found.clear();
         seenOthers.clear();
+        // Pianos already connected (by another app, or by this one) don't advertise, so a search
+        // can't see them: list them first.
+        for (MidiDeviceInfo info : manager.getDevices()) {
+            String address = info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH ? bluetoothAddress(info) : null;
+            if (address == null || found.containsKey(address)) continue;
+            String name = info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
+            JSObject piano = new JSObject();
+            piano.put("address", address);
+            piano.put("name", name != null && !name.isEmpty() ? name : "Bluetooth piano");
+            piano.put("signal", 0);
+            piano.put("connected", true);
+            found.put(address, piano);
+            note("Already connected: " + piano.getString("name") + ".");
+            notifyListeners("found", piano);
+        }
         if (!startScan(true, null)) {
             call.reject("scanFailed", "scanFailed");
             return;
@@ -524,6 +544,7 @@ public class NativeMidiPlugin extends Plugin {
             setState("waiting", b);
             return;
         }
+        if (adoptShared(address)) return;
         if (activeScan != null && !scanIsSearch) return; // already waiting
         stopScan();
         if (startScan(false, address)) {
@@ -540,6 +561,7 @@ public class NativeMidiPlugin extends Plugin {
             setState("waiting", b);
             return;
         }
+        if (adoptShared(address)) return;
         BluetoothDevice device;
         try {
             device = adapter.getRemoteDevice(address);
@@ -575,6 +597,48 @@ public class NativeMidiPlugin extends Plugin {
             return;
         }
         handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+    }
+
+    /**
+     * A Bluetooth piano holds one connection, and stops advertising while connected, so another app
+     * on the tablet (PianOMG and KeyQuest) can't find it by searching. But Android shares a connected
+     * piano with every app. So if this piano is already connected, hold a handle on it here too:
+     * Android keeps the link while any app holds one, so the piano stays connected when the other
+     * app closes. Returns false if it isn't connected.
+     */
+    private boolean adoptShared(String address) {
+        if (!ensureManager() || bleDevice != null) return bleDevice != null;
+        MidiDeviceInfo shared = sharedPiano(address);
+        if (shared == null) return false;
+        stopScan();
+        connectingAddress = address;
+        setState("connecting", null);
+        manager.openDevice(shared, midiDevice -> {
+            if (!address.equals(connectingAddress)) {
+                if (midiDevice != null) closeQuietly(midiDevice);
+                return;
+            }
+            connectingAddress = null;
+            if (midiDevice == null) {
+                note("Couldn't share the connection from the other app; will connect directly.");
+                handler.postDelayed(this::waitForPiano, 1000);
+                return;
+            }
+            bleDevice = midiDevice;
+            failedConnects = 0;
+            note("Using " + rememberedName() + ", already connected through another app.");
+            setState("connected", null);
+            attachBle();
+        }, handler);
+        return true;
+    }
+
+    /** The Bluetooth piano with this address, if some app on the tablet has it connected. */
+    private MidiDeviceInfo sharedPiano(String address) {
+        for (MidiDeviceInfo info : manager.getDevices()) {
+            if (info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH && address.equals(bluetoothAddress(info))) return info;
+        }
+        return null;
     }
 
     private final Runnable connectTimeout = () -> {

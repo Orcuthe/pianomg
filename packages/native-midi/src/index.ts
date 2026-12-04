@@ -56,8 +56,10 @@ export interface BluetoothStatus {
 export interface FoundPiano {
   address: string;
   name: string;
-  /** Signal strength in dBm: nearer zero is nearer. */
+  /** Signal strength in dBm: nearer zero is nearer (0 when already connected). */
   signal: number;
+  /** Already connected, by this app or another (PianOMG or KeyQuest): choosing it shares the connection. */
+  connected?: boolean;
 }
 
 export interface NativeMidiPlugin {

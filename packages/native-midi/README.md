@@ -26,6 +26,8 @@ piano.on('note', (note) => console.log(note.midi));
 
 Android's own Bluetooth settings can't pair a Bluetooth (BLE MIDI) piano, so the plug-in does it: `NativeMidi.findPianos()` searches for 15 seconds (sending `found` events), and `useBluetoothPiano({ address, name })` connects one and remembers it. From then on, whenever `start()` is running, it looks for that piano and reconnects as soon as it is switched on, and again if it drops. `bluetooth` events report each step (`off`, `searching`, `waiting`, `connecting`, `connected`) and any problem in the way (`permission`, `bluetoothOff`, `locationOff`, `unsupported`, `scanFailed`, `connectFailed`), each of which has a one-tap fix: `enableBluetooth()`, `openSettings()`, `reconnect()`. `capabilities()` says what the device can do, and `report()` returns a log of recent steps. [`@pianomg/piano-connect`](../piano-connect) puts all this on screen.
 
+A Bluetooth piano holds one connection and stops advertising while connected, so a second app on the tablet can't find it by searching. Android does share a connected piano with every app, though, so if the remembered piano is already connected (by PianOMG while KeyQuest starts, say), the plug-in takes a handle on that connection instead of searching, and a search lists it as already connected. Android keeps the link while any app holds a handle, so the piano stays connected when the first app closes.
+
 Permissions are declared by the plug-in: "Nearby devices" on Android 12 and later, location on older versions and Fire OS (which Android requires for Bluetooth searches there).
 
 Only messages from the keyboard to the app are passed on (notes, pedal and so on); system exclusive and timing messages are dropped.
