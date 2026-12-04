@@ -76,6 +76,9 @@ importers:
       '@pianomg/native-midi':
         specifier: workspace:^
         version: link:../native-midi
+      '@pianomg/piano-connect':
+        specifier: workspace:^
+        version: link:../piano-connect
       '@pianomg/piano-roll':
         specifier: workspace:^
         version: link:../piano-roll
@@ -213,6 +216,28 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
 
+  packages/piano-connect:
+    dependencies:
+      '@pianomg/native-midi':
+        specifier: workspace:^
+        version: link:../native-midi
+    devDependencies:
+      '@capacitor/core':
+        specifier: 8.6.2
+        version: 8.6.2
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
   packages/piano-roll:
     dependencies:
       '@pianomg/score-model':
@@ -252,9 +277,15 @@ importers:
       '@pianomg/midi-input':
         specifier: workspace:^
         version: link:../midi-input
+      '@pianomg/native-midi':
+        specifier: workspace:^
+        version: link:../native-midi
       '@pianomg/performance-matcher':
         specifier: workspace:^
         version: link:../performance-matcher
+      '@pianomg/piano-connect':
+        specifier: workspace:^
+        version: link:../piano-connect
       '@pianomg/piano-roll':
         specifier: workspace:^
         version: link:../piano-roll

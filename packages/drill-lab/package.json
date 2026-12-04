@@ -19,6 +19,7 @@
     "@pianomg/mic-input": "workspace:^",
     "@pianomg/midi-input": "workspace:^",
     "@pianomg/native-midi": "workspace:^",
+    "@pianomg/piano-connect": "workspace:^",
     "@pianomg/piano-roll": "workspace:^",
     "vexflow": "5.0.0"
   },

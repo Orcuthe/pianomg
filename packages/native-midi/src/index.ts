@@ -11,16 +11,81 @@ export interface NativeMidiDevice {
   id: string;
   name: string;
   manufacturer: string;
+  /** True for a Bluetooth piano. */
+  bluetooth?: boolean;
+}
+
+/** What this tablet can do, to decide what to offer and to explain what's missing. */
+export interface MidiCapabilities {
+  midi: boolean;
+  bluetoothLe: boolean;
+  /** Android's Bluetooth MIDI service is present: without it, Bluetooth pianos can't connect. */
+  bluetoothMidi: boolean;
+  bluetoothOn: boolean;
+  /** Which permission a Bluetooth search needs: "Nearby devices" (Android 12+) or location (older). */
+  permission: 'nearby' | 'location';
+  permissionGranted: boolean;
+  /** Location services are on (only needed for searching on Android 11 and earlier). */
+  locationOn: boolean;
+  maker: string;
+  model: string;
+  android: string;
+  sdk: number;
+}
+
+/**
+ * - `off`: no Bluetooth piano chosen, or not being looked for (MIDI isn't the input).
+ * - `searching`: looking for any Bluetooth piano (the "Find my piano" button).
+ * - `waiting`: looking for the remembered piano, to connect as soon as it's switched on.
+ * - `connecting`, `connected`: as they say.
+ */
+export type BluetoothState = 'off' | 'searching' | 'waiting' | 'connecting' | 'connected';
+
+/** What stands in the way, in the order the app checks: each has its own fix. */
+export type BluetoothProblem = 'unsupported' | 'permission' | 'bluetoothOff' | 'locationOff' | 'scanFailed' | 'connectFailed';
+
+export interface BluetoothStatus {
+  state: BluetoothState;
+  problem: BluetoothProblem | null;
+  /** The remembered piano, if one has been chosen. */
+  piano?: { address: string; name: string };
+  /** The piano is also paired in Android's Bluetooth settings, which often stops it connecting. */
+  pairedInSettings?: boolean;
+}
+
+export interface FoundPiano {
+  address: string;
+  name: string;
+  /** Signal strength in dBm: nearer zero is nearer. */
+  signal: number;
 }
 
 export interface NativeMidiPlugin {
   start(): Promise<{ devices: NativeMidiDevice[] }>;
   stop(): Promise<void>;
+  capabilities(): Promise<MidiCapabilities>;
+  /** Search for Bluetooth pianos for 15 seconds ("found" events, then "searchDone"). Rejects with the problem's name. */
+  findPianos(): Promise<void>;
+  stopFinding(): Promise<void>;
+  /** Connect this piano, remember it, and reconnect it whenever MIDI is the input and it's switched on. */
+  useBluetoothPiano(options: { address: string; name: string }): Promise<void>;
+  forgetBluetoothPiano(): Promise<void>;
+  reconnect(): Promise<void>;
+  bluetoothStatus(): Promise<BluetoothStatus>;
+  /** Ask Android to switch Bluetooth on. */
+  enableBluetooth(): Promise<{ on: boolean }>;
+  openSettings(options: { which: 'bluetooth' | 'location' | 'app' }): Promise<void>;
+  /** The status and a log of recent Bluetooth steps, for the compatibility report. */
+  report(): Promise<BluetoothStatus & { log: string[] }>;
   addListener(event: 'message', listener: (m: { deviceId: string; data: number[] }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'devices', listener: (d: { devices: NativeMidiDevice[] }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'bluetooth', listener: (s: BluetoothStatus) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'found', listener: (p: FoundPiano) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'searchDone', listener: (r: { pianos: number; others: number }) => void): Promise<PluginListenerHandle>;
 }
 
-const NativeMidi = registerPlugin<NativeMidiPlugin>('NativeMidi');
+/** The native plug-in itself (only usable where `nativeMidiAvailable()`). */
+export const NativeMidi = registerPlugin<NativeMidiPlugin>('NativeMidi');
 
 /** True inside the Android app, where the native MIDI plug-in is built in. */
 export function nativeMidiAvailable(): boolean {

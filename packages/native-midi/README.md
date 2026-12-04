@@ -1,6 +1,6 @@
 # @pianomg/native-midi
 
-Digital pianos inside a [Capacitor](https://capacitorjs.com/) Android app. Android's WebView has no Web MIDI, so this package adds a small native plug-in (over `android.media.midi`, Android 6 and later) and presents it to the page as a Web MIDI `MIDIAccess`. [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input) then treats a USB piano exactly as it does in Chrome.
+Digital pianos, by USB or Bluetooth, inside a [Capacitor](https://capacitorjs.com/) Android app. Android's WebView has no Web MIDI, so this package adds a small native plug-in (over `android.media.midi`, Android 6 and later) and presents it to the page as a Web MIDI `MIDIAccess`. [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input) then treats a USB piano exactly as it does in Chrome.
 
 Part of [PianOMG](https://github.com/Orcuthe/pianomg#readme). MIT licensed.
 
@@ -21,5 +21,11 @@ import { nativeMidiAccess, nativeMidiAvailable } from '@pianomg/native-midi';
 const piano = nativeMidiAvailable() ? MidiInput.fromAccess(await nativeMidiAccess()) : await MidiInput.request();
 piano.on('note', (note) => console.log(note.midi));
 ```
+
+## Bluetooth pianos
+
+Android's own Bluetooth settings can't pair a Bluetooth (BLE MIDI) piano, so the plug-in does it: `NativeMidi.findPianos()` searches for 15 seconds (sending `found` events), and `useBluetoothPiano({ address, name })` connects one and remembers it. From then on, whenever `start()` is running, it looks for that piano and reconnects as soon as it is switched on, and again if it drops. `bluetooth` events report each step (`off`, `searching`, `waiting`, `connecting`, `connected`) and any problem in the way (`permission`, `bluetoothOff`, `locationOff`, `unsupported`, `scanFailed`, `connectFailed`), each of which has a one-tap fix: `enableBluetooth()`, `openSettings()`, `reconnect()`. `capabilities()` says what the device can do, and `report()` returns a log of recent steps. [`@pianomg/piano-connect`](../piano-connect) puts all this on screen.
+
+Permissions are declared by the plug-in: "Nearby devices" on Android 12 and later, location on older versions and Fire OS (which Android requires for Bluetooth searches there).
 
 Only messages from the keyboard to the app are passed on (notes, pedal and so on); system exclusive and timing messages are dropped.

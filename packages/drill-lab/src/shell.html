@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -127,6 +127,18 @@ svg.shake{animation:shake .35s}
 .gear article.best{outline:3px solid var(--gold)}
 @media (max-width:600px){#siegeHud div{font-size:13px;flex-direction:column;align-items:center;gap:0}#siegeHud strong{font-size:20px}#feedback{font-size:21px;line-height:1.3;min-height:2.6em}}
 @media (max-height:520px){header{display:none}main{padding-top:6px;padding-bottom:4px}#feedback{font-size:20px;min-height:30px;margin:2px 0}#keys{height:84px;margin-top:4px}#forgeScene{height:62px}.status{min-height:0}.status button{min-height:40px;padding:4px 14px}}
+/* Input indicator and Settings */
+.homebar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.chip{min-height:44px;padding:6px 14px;font-size:16px;font-weight:600;border-radius:999px}
+.chip.warn{border-color:var(--heat);color:var(--heat)}
+.choices{display:flex;flex-wrap:wrap;gap:8px}
+.choices button{min-height:48px;font-size:17px}
+.choices button[aria-checked=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.setblock{background:var(--panel);border-radius:14px;padding:4px 16px 16px;margin-top:14px}
+.setblock h3{margin-top:12px}
+.setblock .micbox{margin-top:6px}
+.playerrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.playerrow span{font-weight:700;min-width:120px}
 </style>
 </head>
 <body data-screen="players">
@@ -157,22 +169,9 @@ svg.shake{animation:shake .35s}
       <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
       <button class="place" id="toPractice"><strong>Practice room</strong><span>Plain note drills, any notes you like.</span></button>
     </div>
-    <div class="panel">
-      <h3 style="margin-top:0">Your piano</h3>
-      <div class="grid">
-        <label>Play on<select id="input">
-          <option value="screen">The screen or computer keys</option>
-          <option value="midi">A digital piano (USB or Bluetooth MIDI)</option>
-          <option value="mic">A piano, through the microphone</option>
-        </select><span id="inputStatus" class="about"></span></label>
-        <div id="micRow" class="micbox">
-          <button id="roomCheck" type="button" class="small">Check the room</button>
-          <span id="roomStatus" class="about">Three seconds of quiet, so everyday noise isn't taken for notes.</span>
-          <label class="check"><input type="checkbox" id="micStrict"> The octave must be exact (the microphone sometimes hears a note an octave out)</label>
-          <button id="toDiag" type="button" class="small">Microphone check-up</button>
-          <span class="about">If notes are being misheard: play every white note in turn and share what the microphone heard.</span>
-        </div>
-      </div>
+    <div class="homebar">
+      <button id="inputChip" class="chip" aria-label="Input: open Settings"></button>
+      <button id="toSettings" class="small">Settings</button>
     </div>
   </section>
 
@@ -272,7 +271,7 @@ svg.shake{animation:shake .35s}
   </section>
 
   <section id="diagScreen" aria-label="Microphone check-up">
-    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Microphone check-up</h2><button class="small back" id="diagBack">Back to the village</button></div>
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Microphone check-up</h2><button class="small" id="diagBack">Back to Settings</button></div>
     <div id="diagSetup">
       <p class="about" style="margin-top:8px">This isn't a game: it's a test of the microphone. The app shows one note at a time, on the stave and lit on the keyboard. Play exactly that key, firmly, then wait for the next. It goes up the white keys and back down, a few times over, and records everything the microphone heard, with the sound itself, so you can share it.</p>
       <div class="grid" style="margin-top:12px">
@@ -298,6 +297,44 @@ svg.shake{animation:shake .35s}
       </div>
       <p id="diagShareStatus" class="about"></p>
       <label style="margin-top:14px">The report<textarea id="diagReport" readonly spellcheck="false" style="min-height:260px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace"></textarea></label>
+    </div>
+  </section>
+
+  <section id="settingsScreen" aria-label="Settings">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Settings</h2><button class="small back">Back to the village</button></div>
+    <div class="setblock">
+      <h3>Input</h3>
+      <div id="inputChoices" class="choices" role="radiogroup" aria-label="Input"></div>
+      <p id="inputAbout" class="about" style="margin-top:8px"></p>
+      <p id="inputStatus" class="about" aria-live="polite"></p>
+    </div>
+    <div id="midiBox" class="setblock">
+      <h3>Digital piano</h3>
+      <pianomg-piano-connect id="pianoConnect" button-class="small"></pianomg-piano-connect>
+    </div>
+    <div id="micBox" class="setblock">
+      <h3>Microphone check</h3>
+      <div class="micbox">
+        <button id="roomCheck" type="button" class="small">Check the room</button>
+        <span id="roomStatus" class="about">Three seconds of quiet, so everyday noise isn't taken for notes.</span>
+        <label class="check"><input type="checkbox" id="micStrict"> The octave must be exact (the microphone sometimes hears a note an octave out)</label>
+        <button id="toDiag" type="button" class="small">Microphone check-up</button>
+        <span class="about">If notes are being misheard: play every white note in turn and share what the microphone heard.</span>
+      </div>
+    </div>
+    <div class="setblock">
+      <h3>Players</h3>
+      <div id="playerAdmin"></div>
+    </div>
+    <div class="setblock">
+      <h3>Help</h3>
+      <p class="about">If the piano won't connect, or something else isn't working, make a report and send it: it says what this tablet can do and what happened, with nothing personal in it.</p>
+      <div class="row" style="margin-top:10px"><button id="makeReport" class="small">Make a compatibility report</button></div>
+      <div id="reportBox" hidden>
+        <textarea id="reportText" readonly spellcheck="false" aria-label="Compatibility report" style="width:100%;min-height:220px;margin-top:10px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace"></textarea>
+        <div class="row" style="margin-top:8px"><button id="shareReport" class="small go">Share</button><button id="copyReport" class="small">Copy</button></div>
+        <p id="reportStatus" class="about"></p>
+      </div>
     </div>
   </section>
 

@@ -253,6 +253,10 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
 #micCheckResult{margin:8px 0;padding-left:20px;display:grid;gap:6px}
 #micCheckStep:empty{display:none}
 .foot{color:var(--muted);font-size:14px;margin-top:24px}
+.inputLine{margin:4px 0 12px}
+.chip{display:inline-block;padding:6px 14px;border:1px solid var(--edge);border-radius:999px;background:var(--panel);color:var(--ink);font-weight:600;font-size:15px;text-decoration:none}
+.chip.warn{border-color:#c2410c;color:#c2410c}
+#reportText{width:100%;min-height:200px;margin-top:10px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--edge);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)}
 @media(max-width:560px){.runs .muted{margin-left:0}}
 </style>
 </head>
@@ -270,6 +274,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <div><h1 id="libTitle">Your pieces</h1><p class="muted">Add your own music as MusicXML (.musicxml or .mxl) or MIDI (.mid). Everything stays on this device.</p></div>
         <label class="button primary fileButton">Add a piece<input id="addFile" type="file"></label>
       </div>
+      <p class="inputLine"><a id="inputChip" class="chip" href="#/settings"></a></p>
       <p id="addError" class="err" hidden></p>
       <ul id="pieces"></ul>
       <p class="hint muted">Got printed music? Scan it with an app such as PlayScore 2 or MuseScore, save it as MusicXML, then add it here. PianOMG checks every new piece for bars a scan may have got wrong.</p>
@@ -343,7 +348,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <ol id="sectionList" class="sectionList" aria-label="Sections. Tap one to loop it."></ol>
         <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play along at 100% speed. Tap a section to loop it.</p>
         <div id="history"></div>
-        <p class="muted offNote">Listening is off, so new runs aren’t marked. Turn it on in Options to add them.</p>
+        <p class="muted offNote">The input is set to None, so new runs aren’t marked. Choose an input in Options to add them.</p>
       </section>
 
       <!-- Practice options: the choices usually set once a session, in groups that fold. -->
@@ -351,9 +356,9 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <div class="grab" aria-hidden="true"></div>
         <div class="sheetTop"><h2 id="optionsTitle">Practice options</h2><button id="closeOptions" type="button">Done</button></div>
         <details class="group" open>
-          <summary>Listening<span class="val" id="sumListening"></span></summary>
+          <summary>Input<span class="val" id="sumListening"></span></summary>
           <div class="groupBody">
-            <div class="row"><pianomg-view-mode id="listening" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
+            <div class="row"><pianomg-view-mode id="listening" value="off" label="Input" options="off:None,keys:Screen keys,piano:Digital piano (MIDI),mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
             <p id="listenStatus" aria-live="polite"></p>
             <div class="judged">
               <h4 class="sub">How to practise</h4>
@@ -361,7 +366,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
               <p id="practiceHint" class="muted"></p>
               <div class="hearMyPart"><label class="check"><input type="checkbox" id="hearMyPart">Hear my part</label> <span id="hearMyPartNote" class="muted"></span></div>
             </div>
-            <a class="more" href="#/settings">Microphone and timing checks ›</a>
+            <a class="more" href="#/settings">Input settings: connect a piano, microphone and timing checks ›</a>
           </div>
         </details>
         <details class="group">
@@ -402,23 +407,27 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
       <h1 id="setTitle">Settings</h1>
       <div class="settings">
         <div class="card">
-          <h3>Listening</h3>
-          <p class="muted">Off makes PianOMG a practice partner: it plays the music and you play along on your own piano. Turn listening on for Wait for me, Play along scoring and reports.</p>
-          <div class="row"><pianomg-view-mode id="listeningSetting" value="off" label="Listening" options="off:Off,keys:Screen keys,piano:Digital piano,mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
+          <h3>Input</h3>
+          <div class="row"><pianomg-view-mode id="listeningSetting" value="off" label="Input" options="off:None,keys:Screen keys,piano:Digital piano (MIDI),mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
+          <p class="muted" id="inputAbout"></p>
           <p>Heard: <span id="heard" aria-live="polite"></span></p>
-          <p class="muted">With the microphone, put the phone or tablet on the music stand. Headphones stop the app’s own sound being heard. A digital piano connects by USB or Bluetooth in Chrome or Edge.</p>
+        </div>
+        <div class="card" id="pianoCard">
+          <h3>Digital piano</h3>
+          <pianomg-piano-connect id="pianoConnect"></pianomg-piano-connect>
         </div>
         <div class="card" id="micCheck">
           <h3>Microphone check</h3>
+          <p class="muted">Put the phone or tablet on the music stand. Headphones stop the app’s own sound being heard.</p>
           <p class="muted">About 20 seconds that fit the microphone to your room, your phone and its speaker. Put the phone where you practise, with the volume where you like it. The app listens to the quiet, plays a few of its own sounds (so it can tell them from your piano, drums and all), then asks you to play middle C on eight clicks.</p>
           <div class="row"><button id="micCheckStart" type="button">Start</button><span class="meter" aria-hidden="true"><i></i></span><button id="micCheckReset" type="button" hidden>Forget the check</button></div>
           <p id="micCheckStep" aria-live="polite"></p>
           <ul id="micCheckResult" aria-live="polite"></ul>
           <p class="muted" id="micCheckLast"></p>
         </div>
-        <div class="card">
+        <div class="card" id="timingCard">
           <h3>Timing check</h3>
-          <p class="muted">Every piano and microphone has a small delay. Choose it under Listening, press Start, and play any note on each of the eight clicks.</p>
+          <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play along then allows for it.</p>
           <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
           <p class="muted" id="latencyNow"></p>
         </div>
@@ -433,6 +442,15 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           </div>
           <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="wait">In Wait for me</option><option value="both">In Wait for me and Play along</option><option value="off">Off</option></select></div>
           <p class="muted">A wrong note turns its key pink, with its name, and in Wait for me it appears in pink on the music beside the note you were looking for. In Play along the key just flashes, as the music moves on.</p>
+        </div>
+        <div class="card">
+          <h3>Help</h3>
+          <p class="muted">If the piano won’t connect, or something else isn’t working, make a report and send it: it says what this device can do and what happened, with nothing personal in it.</p>
+          <div class="row"><button id="makeReport" type="button">Make a compatibility report</button></div>
+          <div id="reportBox" hidden>
+            <textarea id="reportText" readonly spellcheck="false" aria-label="Compatibility report"></textarea>
+            <div class="row"><button id="copyReport" type="button">Copy</button><span id="reportStatus" class="muted" aria-live="polite"></span></div>
+          </div>
         </div>
         <div class="card">
           <h3>Your data</h3>

@@ -16,6 +16,8 @@ export class Inputs {
   onNote: (note: PlayedKey) => void = () => {};
   /** Text about the connection, for the screen. */
   onStatus: (text: string) => void = () => {};
+  /** The digital pianos connected now (empty when MIDI isn't the input). */
+  onDevices: (devices: Array<{ id: string; name: string; manufacturer: string }>) => void = () => {};
   /** Every note the microphone reports, before one is chosen per strike (for the check-up). */
   onRawMic: ((note: PlayedKey) => void) | null = null;
   mic: MicInput | null = null;
@@ -81,6 +83,7 @@ export class Inputs {
       this.midi = null;
       void this.nativeMidi?.close();
       this.nativeMidi = null;
+      this.onDevices([]);
     }
     if (choice !== 'mic' && this.mic) {
       this.mic.stop();
@@ -98,8 +101,9 @@ export class Inputs {
         const midi = this.midi;
         midi.on('note', (n) => this.onNote(n));
         const show = () => {
-          const names = midi.devices.filter((d) => d.connected).map((d) => d.name);
-          this.onStatus(names.length ? `Piano: ${names.join(', ')}` : 'No piano found yet. Plug it in by USB or pair it by Bluetooth.');
+          const connected = midi.devices.filter((d) => d.connected);
+          this.onDevices(connected.map(({ id, name, manufacturer }) => ({ id, name, manufacturer })));
+          this.onStatus(connected.length ? `Listening to ${connected.map((d) => d.name).join(', ')}.` : 'No piano connected yet: see below.');
         };
         midi.on('devicechange', show);
         show();

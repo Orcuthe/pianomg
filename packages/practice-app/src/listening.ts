@@ -2,7 +2,7 @@ import { ComputerKeyboard, MidiInput, ScreenKeyboard, type MidiDevice, type Note
 import { MicInput, type MicCalibration, type MicNote } from '@pianomg/mic-input';
 import { audio } from './audio.js';
 import { keyMakesSound, type KeySound, type Listening } from './library.js';
-import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from './native-midi.js';
+import { nativeMidiAccess, nativeMidiAvailable, type NativeMidiAccess } from '@pianomg/native-midi';
 
 export type HeardNote = NoteEvent | MicNote;
 
@@ -39,6 +39,9 @@ export class ListeningSwitch {
   private readonly noteListeners = new Set<(note: HeardNote) => void>();
   private readonly statusListeners = new Set<(status: ListeningStatus) => void>();
   private readonly levelListeners = new Set<(level: number) => void>();
+  private readonly deviceListeners = new Set<(devices: MidiDevice[]) => void>();
+  /** The digital pianos connected now. */
+  devices: MidiDevice[] = [];
   private status: ListeningStatus = { mode: 'off', text: '', problem: false };
   private expected: number[] = [];
 
@@ -58,6 +61,13 @@ export class ListeningSwitch {
     this.statusListeners.add(listener);
     listener(this.status);
     return () => this.statusListeners.delete(listener);
+  }
+
+  /** The digital pianos connected, whenever that changes (for Settings and the indicator). */
+  onDevices(listener: (devices: MidiDevice[]) => void): () => void {
+    this.deviceListeners.add(listener);
+    listener(this.devices);
+    return () => this.deviceListeners.delete(listener);
   }
 
   /** The microphone's loudness, for a meter, while listening by microphone. */
@@ -110,7 +120,7 @@ export class ListeningSwitch {
   async set(mode: Listening): Promise<ListeningStatus> {
     this.mode = mode;
     if (mode !== 'mic') this.stopMic();
-    if (mode === 'off') return this.report('Listening is off. The app plays and you play along on your own piano.', false);
+    if (mode === 'off') return this.report('Input: none. The app plays and you play along on your own piano, without marking.', false);
     if (mode === 'keys') return this.report('Play with the letter keys (A S D F G H J K are C to C) or tap the keyboard on screen.', false);
     if (mode === 'piano') return this.startPiano();
     return this.startMic();
@@ -172,27 +182,29 @@ export class ListeningSwitch {
             if (this.mode === 'piano') this.emit(n);
           }),
           this.midi.on('devicechange', (devices) => {
+            this.setDevices(devices);
             if (this.mode === 'piano') this.showDevices(devices);
           }),
         );
       }
       this.midi.latency = this.latency.piano;
+      this.setDevices(this.midi.devices);
       return this.showDevices(this.midi.devices);
     } catch (error) {
       return this.report((error as Error).message || 'The digital piano could not be connected.', true);
     }
   }
 
+  private setDevices(devices: MidiDevice[]) {
+    this.devices = devices.filter((d) => d.connected);
+    for (const listener of this.deviceListeners) listener(this.devices);
+  }
+
   private showDevices(devices: MidiDevice[]): ListeningStatus {
     const on = devices.filter((d) => d.connected);
     return on.length
       ? this.report(`Connected: ${on.map((d) => d.name).join(', ')}.`, false)
-      : this.report(
-          nativeMidiAvailable()
-            ? 'No digital piano found. Plug it into the phone with a USB cable (most phones need a USB-C to USB-B adapter cable).'
-            : 'No digital piano found. Plug one in by USB or pair it by Bluetooth.',
-          true,
-        );
+      : this.report('No digital piano connected yet. Connect one by USB cable or Bluetooth in Settings.', true);
   }
 
   private async startMic(): Promise<ListeningStatus> {

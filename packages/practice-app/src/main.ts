@@ -3,6 +3,16 @@ import { ScoreParseError, loadScore } from '@pianomg/score-model';
 import { defineControls } from '@pianomg/practice-controls';
 import { defineScoreDoctor, type BarRequest, type ScoreDoctorElement } from '@pianomg/score-doctor';
 import { estimateLatency } from '@pianomg/midi-input';
+import { nativeMidiAvailable, type NativeMidiDevice } from '@pianomg/native-midi';
+import {
+  INPUT_ABOUT,
+  INPUT_LABELS,
+  compatibilityReport,
+  definePianoConnect,
+  inputIndicator,
+  type InputKind,
+  type PianoConnectElement,
+} from '@pianomg/piano-connect';
 import { clickTest, runMicCheck } from './mic-check.js';
 import odeToJoy from './pieces/ode-to-joy.musicxml';
 import twinkle from './pieces/twinkle.musicxml';
@@ -46,9 +56,12 @@ async function start() {
   const practice = new PracticeScreen(library, listening, prefs);
   const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
   listening.attach(window, $('roll'), (x, y) => practice.keyAt(x, y));
-  // Microphone and piano need a tap to start, so the saved choice waits for one; keys and off start now.
-  await listening.set(prefs.listening === 'mic' || prefs.listening === 'piano' ? 'keys' : prefs.listening);
-  if (prefs.listening === 'mic' || prefs.listening === 'piano') {
+  // The microphone, and a piano in a browser, need a tap to start, so the saved choice waits for
+  // one. Keys and None start now, and so does a piano in the Android app, so a Bluetooth piano
+  // reconnects while you choose a piece.
+  const startsNow = prefs.listening === 'off' || prefs.listening === 'keys' || (prefs.listening === 'piano' && nativeMidiAvailable());
+  await listening.set(startsNow ? prefs.listening : 'keys');
+  if (!startsNow) {
     const wanted = prefs.listening;
     practice.alert(`Tap anywhere to start listening with the ${wanted === 'mic' ? 'microphone' : 'digital piano'}.`);
     document.addEventListener('pointerdown', () => void chooseListening(wanted), { once: true, capture: true });
@@ -60,13 +73,66 @@ async function start() {
     await listening.set(mode);
     prefs = await library.savePrefs({ listening: mode });
     for (const id of ['listening', 'listeningSetting']) ($(id) as HTMLElement & { value: string }).value = mode;
+    showInputParts();
   }
   for (const id of ['listening', 'listeningSetting']) {
     const control = $(id) as HTMLElement & { value: string };
     control.value = prefs.listening;
     control.addEventListener('change', (e) => void chooseListening((e as CustomEvent).detail.value));
   }
-  if (!ListeningSwitch.micSupported) $('listening').setAttribute('options', 'off:Off,keys:Screen keys,piano:Digital piano');
+  if (!ListeningSwitch.micSupported)
+    for (const id of ['listening', 'listeningSetting']) $(id).setAttribute('options', 'off:None,keys:Screen keys,piano:Digital piano (MIDI)');
+
+  // ---- the input: what each choice shows in Settings, and the indicator on the Pieces screen ----
+  definePianoConnect();
+  const pianoConnect = $<PianoConnectElement>('pianoConnect');
+  const KIND: Record<Listening, InputKind> = { off: 'none', keys: 'screen', piano: 'midi', mic: 'mic' };
+  let pianos: NativeMidiDevice[] = [];
+  listening.onDevices((devices) => {
+    const bt = pianoConnect.bluetooth;
+    pianos = devices.map(({ id, name, manufacturer }) => ({ id, name, manufacturer, bluetooth: bt?.state === 'connected' && name === bt.piano?.name }));
+    pianoConnect.devices = pianos;
+    showIndicator();
+  });
+  pianoConnect.addEventListener('change', () => showIndicator());
+
+  function showIndicator() {
+    const { text, ok } = inputIndicator(KIND[prefs.listening], pianos, pianoConnect.bluetooth);
+    const chip = $('inputChip');
+    chip.textContent = text;
+    chip.classList.toggle('warn', !ok);
+  }
+
+  /** Each part of the Input settings shows only for the inputs it concerns. */
+  function showInputParts() {
+    const kind = KIND[prefs.listening];
+    $('inputAbout').textContent = INPUT_ABOUT[kind];
+    $('pianoCard').hidden = kind !== 'midi';
+    $('micCheck').hidden = kind !== 'mic';
+    $('timingCard').hidden = kind !== 'midi' && kind !== 'mic';
+    showIndicator();
+  }
+  showInputParts();
+
+  let reportText = '';
+  $('makeReport').addEventListener('click', async () => {
+    reportText = await compatibilityReport({
+      app: 'PianOMG',
+      lines: [`Input: ${INPUT_LABELS[KIND[prefs.listening]]}`, `Pianos connected: ${pianos.map((d) => d.name).join(', ') || 'none'}`],
+    });
+    $<HTMLTextAreaElement>('reportText').value = reportText;
+    $('reportStatus').textContent = '';
+    $('reportBox').hidden = false;
+  });
+  $('copyReport').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(reportText);
+      $('reportStatus').textContent = 'Copied. Paste it into an email or message.';
+    } catch {
+      $<HTMLTextAreaElement>('reportText').select();
+      $('reportStatus').textContent = 'Select all and copy the text above.';
+    }
+  });
 
   // ---- screens -------------------------------------------------------------------------
 
@@ -179,6 +245,8 @@ async function start() {
   // ---- settings ------------------------------------------------------------------------
 
   function renderSettings() {
+    showInputParts();
+    void pianoConnect.refresh();
     $<HTMLSelectElement>('theme').value = prefs.theme;
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
@@ -246,6 +314,7 @@ async function start() {
       }
       prefs = await library.savePrefs({ listening: 'mic', micCheck: result.check, latency: { ...prefs.latency, mic: listening.latency.mic } });
       for (const id of ['listening', 'listeningSetting']) ($(id) as HTMLElement & { value: string }).value = 'mic';
+      showInputParts();
       $('micCheckStep').textContent = 'Done. Here is what the app found:';
       $('micCheckResult').innerHTML = result.lines.map((line) => `<li>${esc(line)}</li>`).join('');
       renderSettings();
@@ -268,7 +337,7 @@ async function start() {
   $('checkTiming').addEventListener('click', async () => {
     const input = listening.mode === 'mic' ? 'mic' : listening.mode === 'piano' ? 'piano' : null;
     if (!input) {
-      $('timingResult').textContent = 'Choose Digital piano or Microphone under Listening first, then check the timing.';
+      $('timingResult').textContent = 'Choose Digital piano (MIDI) or Microphone under Input first, then check the timing.';
       return;
     }
     // Measure without the current correction, then save the new one.
