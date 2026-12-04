@@ -209,4 +209,13 @@ describe('drawing', () => {
     expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand).every((r) => r.y >= 0 && r.h <= 80)).toBe(true);
     expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand)).toHaveLength(1); // only the lit C5 key
   });
+
+  it('draws only the falling notes in notes mode, down to the bottom edge', () => {
+    const { context, rects } = recorder();
+    const roll = new PianoRoll({ context, width: 880, height: 400 }, score, { mode: 'notes' });
+    roll.render(0);
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.blackKey)).toBe(false);
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.rightHand && r.y + r.h > 390)).toBe(true); // the first notes reach the bottom
+    expect(roll.keyAt(50, 390)).toBeNull();
+  });
 });

@@ -46,6 +46,7 @@ player.position; // current beat; read it every animation frame to move a cursor
 | `setHandMuted(hand, muted)`, `isHandMuted(hand)` | Hear one hand only |
 | `setLoop(startBeat, endBeat)`, `setLoopBars(from, to)`, `clearLoop()` | A–B loop |
 | `setMetronome(on)`, `setCountIn(bars)` | Click on every beat (accent on beat 1) and count-in bars |
+| `countIn` | While counting in: `{ left, beat, perBar, bar, bars }`, for an on-screen countdown; otherwise null |
 | `position`, `measureIndex`, `state`, `speed`, `tempo`, `loop`, `settings` | Read the current state |
 | `addTrack(track)` | Add something that plays in time with the music, such as a backing track from [`@pianomg/accompaniment`](https://github.com/Orcuthe/pianomg/tree/main/packages/accompaniment). Returns a remove function |
 | `on('statechange' \| 'loop' \| 'note' \| 'change', listener)` | Events. Returns an unsubscribe function |

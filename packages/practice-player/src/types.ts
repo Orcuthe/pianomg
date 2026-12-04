@@ -89,6 +89,18 @@ export interface PracticeSettings {
   countInBars: number;
 }
 
+/** How far a count-in has got. See `PracticePlayer.countIn`. */
+export interface CountInProgress {
+  /** Clicks still to come, counting the one sounding now. */
+  left: number;
+  /** Beat of the bar, from 1. */
+  beat: number;
+  perBar: number;
+  /** Bar of the count-in, from 1. */
+  bar: number;
+  bars: number;
+}
+
 export interface TempoInfo {
   /** The tempo written in the score at the current position, in quarter notes per minute. */
   targetBpm: number;
