@@ -75,6 +75,7 @@ mic.calibrate({ ...room, ...app });                       // save it as JSON and
 | `suppress(midis, seconds)` | Notes the app is playing out loud, such as the other hand in play-along, which are then never reported. Headphones avoid the problem |
 | `calibrate(calibration)` | Use the microphone check's findings (`onsetThreshold`, `echo`), or `null` for the defaults |
 | `record(seconds)` | The microphone and what the app played over the same moments, for the check |
+| `startRecording()`, `stopRecording()` | Record for as long as needed (for diagnostics), while notes are still reported. `startedAt` lines the audio up with the notes |
 | `canHearApp`, `removingAppSound` | Whether the app's sound is available to compare (needs `reference`), and whether it is being taken out |
 | `fitRoom(quiet, sampleRate)`, `fitEcho(mic, reference, sampleRate)`, `measureEcho(...)` | The microphone check's sums, pure functions that run anywhere |
 | `latency` | Seconds to take off every note's time. Measure it with `estimateLatency` from `@pianomg/midi-input` |

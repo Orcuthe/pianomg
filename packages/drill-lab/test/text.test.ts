@@ -63,3 +63,39 @@ describe('one strike, one note', () => {
     expect(pickOne([n(50, 0.6), n(65, 0.95)], []).midi).toBe(65); // nothing asked: the surest
   });
 });
+
+describe('microphone check-up', () => {
+  it('goes up the white keys and back down, the turns not repeated', async () => {
+    const { checkupPrompts } = await import('../src/diag.js');
+    const once = checkupPrompts('middle', 1).map((n) => n.pitch.name);
+    expect(once).toHaveLength(29);
+    expect(once.slice(0, 3)).toEqual(['C3', 'D3', 'E3']);
+    expect(once[14]).toBe('C5');
+    expect(once.at(-1)).toBe('C3');
+    expect(checkupPrompts('middle', 2)).toHaveLength(57);
+    expect(checkupPrompts('wide', 1)).toHaveLength(57);
+  });
+
+  it('sorts each answer and writes a report that can be pasted', async () => {
+    const { checkupReport, verdict, encodeWav } = await import('../src/diag.js');
+    const { parseNote } = await import('@pianomg/drill-engine');
+    const h = (midi: number, at = 0.5, confidence = 0.9) => ({ midi, at, confidence, velocity: 0.6 });
+    const c4 = parseNote('C4');
+    const entries = [
+      { index: 0, expected: c4, shownAt: 0, raw: [h(60), h(72, 0.5, 0.6)], picked: [h(60)] },
+      { index: 1, expected: c4, shownAt: 0, raw: [h(72)], picked: [h(72)] },
+      { index: 2, expected: c4, shownAt: 0, raw: [h(62)], picked: [h(62)] },
+      { index: 3, expected: c4, shownAt: 0, raw: [], picked: [] },
+    ];
+    expect(entries.map(verdict)).toEqual(['right', 'octave', 'near', 'nothing']);
+    const report = checkupReport(entries, { started: new Date(0), device: 'Test tablet', microphone: 'Built-in', sampleRate: 48000, roomThreshold: 1.2, range: 'middle', rounds: 1 });
+    expect(report).toContain('Right first time: 1 of 4 (25%)');
+    expect(report).toContain('Octave out: 1. Next-door note: 1. Other wrong note: 0. Nothing heard: 1.');
+    expect(report).toContain('Extra notes reported alongside: 1 (in 1 of 4 prompts)');
+    expect(report).toMatch(/C4\s+1\/4\s+heard C5, D4, nothing/);
+    expect(report).toMatch(/1 C4\s+right\s+C4\* 0\.90 @0\.50s \| C5 0\.60 @0\.50s/);
+    const wav = encodeWav(new Float32Array([0, 0.5, -1]), 48000);
+    expect(new TextDecoder().decode(wav.slice(0, 4))).toBe('RIFF');
+    expect(wav.length).toBe(44 + 6);
+  });
+});
