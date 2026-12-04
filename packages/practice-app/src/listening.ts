@@ -98,6 +98,18 @@ export class ListeningSwitch {
     return this.mic;
   }
 
+  /** The microphone's name, while it is listening. */
+  get micLabel(): string | null {
+    return this.mic?.label ?? null;
+  }
+
+  /** Allow for an input's delay, from now on. */
+  setLatency(input: 'piano' | 'mic', seconds: number): void {
+    this.latency[input] = seconds;
+    if (input === 'piano' && this.midi) this.midi.latency = seconds;
+    if (input === 'mic' && this.mic) this.mic.latency = seconds;
+  }
+
   /** Whether notes are being judged at all. */
   get judging(): boolean {
     return this.mode !== 'off';

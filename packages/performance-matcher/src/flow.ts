@@ -158,6 +158,18 @@ export class FlowScorer {
     for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) this.matched.delete(n.id);
   }
 
+  /**
+   * The music went back to `beat` (back to the start, a tap on an earlier bar, or Play again
+   * after the end): notes from there on can be played again, and what was played from there on
+   * before is forgotten, so the new attempt is scored afresh. Without this, every note already
+   * played would stay used up and anything played again would count as a wrong note.
+   */
+  rewind(beat: number): void {
+    const from = beat - 1e-6;
+    for (const n of this.expected) if (n.start >= from) this.matched.delete(n.id);
+    this._results = this._results.filter((r) => r.beat < from);
+  }
+
   /** Settle everything still open, at the end of a run. */
   finish(): NoteResult[] {
     return this.update(Infinity);

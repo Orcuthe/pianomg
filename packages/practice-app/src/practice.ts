@@ -293,10 +293,8 @@ export class PracticeScreen {
           this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh');
           if (r.grade === 'wrong') this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), score.measures[r.measureIndex]?.keyFifths), 'along');
         }),
-        player.on('loop', (l) => {
-          scorer.newPass(l.start, l.end);
-          this.finishRun(flowReport(score, scorer.results), 'along', false);
-        }),
+        // The player says a loop is coming round a moment before it is heard; settle the pass when it is.
+        player.on('loop', (l) => (comingRound = l)),
         player.on('statechange', (state) => {
           if (state === 'ended') {
             scorer.finish();
@@ -305,10 +303,28 @@ export class PracticeScreen {
           if (state === 'playing') this.hideReport();
         }),
       );
+      let comingRound: { start: number; end: number } | null = null;
+      let last = player.position;
       let raf = 0;
       const tick = () => {
+        const at = player.position;
+        if (at < last - 1e-6) {
+          // The music went back: round the loop, or back to the start, an earlier bar, or Play after the end.
+          const loop = comingRound;
+          comingRound = null;
+          if (loop && at >= loop.start - 1e-6) {
+            scorer.newPass(loop.start, loop.end);
+            this.finishRun(flowReport(score, scorer.results), 'along', false);
+          } else {
+            // A fresh attempt from here: notes already played can be played again.
+            scorer.rewind(at);
+            this.clearWrong();
+            this.say('', '');
+          }
+        }
+        last = at;
         if (player.isPlaying) {
-          scorer.update(player.position);
+          scorer.update(at);
           this.updateExpected();
         }
         raf = requestAnimationFrame(tick);
@@ -730,7 +746,16 @@ export class PracticeScreen {
       audio.ensure();
       this.player?.toggle();
     });
-    $('restart').addEventListener('click', () => this.player?.stop());
+    $('restart').addEventListener('click', () => {
+      this.player?.stop();
+      // Wait for me keeps its own place in the music: take that back to the start too.
+      if (this.wait) {
+        this.wait.restart();
+        this.clearWrong();
+        this.updateExpected();
+        this.prompt();
+      }
+    });
     const options = $<HTMLDialogElement>('options');
     $('openOptions').addEventListener('click', () => {
       this.summarise();

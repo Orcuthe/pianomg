@@ -142,6 +142,28 @@ describe('Flow mode', () => {
     expect(f.heard({ midi: C5, time: at(0) })?.grade).toBe('perfect');
   });
 
+  it('scores a second attempt afresh after going back', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    for (const [midi, beat] of [[C5, 0], [D5, 1], [E5, 2], [F5, 3], [G5, 4]] as const) f.heard({ midi, time: at(beat) });
+    f.heard({ midi: 61, time: at(5) });
+    f.update(13); // the run ends: bar 3 is missed
+    // Back to the start, maybe slower: the same notes are right again, not wrong.
+    f.rewind(0);
+    expect(f.results).toEqual([]);
+    expect(f.heard({ midi: C5, time: at(0) })?.grade).toBe('perfect');
+    expect(f.heard({ midi: D5, time: at(1) })?.grade).toBe('perfect');
+  });
+
+  it('keeps what came before a bar it goes back to', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    f.heard({ midi: C5, time: at(0) });
+    f.heard({ midi: G5, time: at(4) });
+    f.rewind(4);
+    expect(f.results.map((r) => r.midi)).toEqual([C5]);
+    expect(f.heard({ midi: G5, time: at(4) })?.grade).toBe('perfect');
+    expect(f.heard({ midi: C5, time: at(0) })?.grade).toBe('wrong');
+  });
+
   it('builds a timeline from a player', () => {
     let clock = 100;
     const player = { position: 8, tempo: { currentBpm: 60 } };
