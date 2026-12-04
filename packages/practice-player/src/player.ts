@@ -52,6 +52,8 @@ export class PracticePlayer {
 
   private _state: PlayerState = 'stopped';
   private _speed = 1;
+  /** Where the pass before ended, while a loop has been scheduled to start again but hasn't yet. */
+  private wrapFrom: number | null = null;
   private _metronomeOn = false;
   private _countInBars = 0;
   private _loop: { start: number; end: number } | null = null;
@@ -100,7 +102,12 @@ export class PracticePlayer {
   get position(): number {
     if (!this.isPlaying) return this.restBeat;
     const now = this.clock.currentTime;
-    if (now < this.anchorTime) return this.anchorBeat;
+    if (now < this.anchorTime) {
+      // Just before a loop comes round the next pass is already scheduled, but the end of this
+      // pass is still being heard: report that, not the loop's start.
+      if (this.wrapFrom === null) return this.anchorBeat;
+      return Math.max(this.anchorBeat, beatAt(this.score, secondsAt(this.score, this.wrapFrom) - (this.anchorTime - now) * this._speed));
+    }
     let beat = this.beatAtTime(now);
     if (this._loop && beat >= this._loop.end) beat = this._loop.start + (beat - this._loop.end);
     return Math.min(beat, this.score.duration);
@@ -322,6 +329,7 @@ export class PracticePlayer {
       if (this._loop) {
         const loop = this._loop;
         this.anchor(loop.start, this.timeOfBeat(loop.end));
+        this.wrapFrom = loop.end;
         this.emit('loop', { ...loop });
         continue;
       }
@@ -396,6 +404,7 @@ export class PracticePlayer {
     this.anchorTime = time;
     this.scheduledUntil = beat;
     this.jumped = true;
+    this.wrapFrom = null;
   }
 
   private timeOfBeat(beat: number): number {

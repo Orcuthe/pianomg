@@ -216,6 +216,15 @@ describe('A–B loop', () => {
     expect(player.state).toBe('playing');
   });
 
+  it('keeps reporting the end of the pass until the loop really comes round', () => {
+    player.setLoopBars(0, 0);
+    player.play();
+    advanceTo(1.95); // the next pass is scheduled, but the last beat is still playing
+    expect(player.position).toBeCloseTo(3.8, 5);
+    advanceTo(2.1);
+    expect(player.position).toBeCloseTo(0.1, 5);
+  });
+
   it('moves into the loop when set outside the current position', () => {
     player.seek(1);
     player.setLoopBars(1, 1);
