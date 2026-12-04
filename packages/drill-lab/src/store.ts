@@ -14,6 +14,8 @@ export interface DeviceSettings {
   roomThreshold?: number;
   /** With the microphone, the octave must be exact. */
   micStrict: boolean;
+  /** From the timing check: how late each piano or microphone's notes arrive, in seconds, by device. */
+  timings: Record<string, number>;
 }
 
 const SAVE_KEY = 'keyquest-save';
@@ -53,6 +55,7 @@ export class Store {
       input: device.input ?? old.input ?? 'screen',
       roomThreshold: device.roomThreshold ?? old.roomThreshold,
       micStrict: device.micStrict ?? old.micStrict ?? false,
+      timings: device.timings && typeof device.timings === 'object' ? device.timings : {},
     };
     this.loadStats();
   }

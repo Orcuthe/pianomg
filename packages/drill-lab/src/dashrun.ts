@@ -211,7 +211,7 @@ export class DashRun {
 }
 
 /** The runner: a messenger in a hood with a pennant, side on. */
-const RUNNER = `<svg viewBox="0 0 34 40" aria-hidden="true">
+export const RUNNER = `<svg viewBox="0 0 34 40" aria-hidden="true">
 <path d="M8 6 L8 30" stroke="#6b4a2b" stroke-width="2"/>
 <path d="M8 6 L2 9 L8 12 Z" fill="#d2a12a"/>
 <g class="legs" stroke="#3d434d" stroke-width="3" stroke-linecap="round"><path class="leg a" d="M19 27 L15 37"/><path class="leg b" d="M19 27 L24 37"/></g>
