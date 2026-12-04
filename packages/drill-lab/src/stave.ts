@@ -14,9 +14,11 @@ export interface StaveFrame {
   reveal?: boolean;
   /** Light the landmark lines: treble G, bass F, and middle C. */
   landmarks: boolean;
+  /** A landmark note to read from, shown in gold before the note asked (Key Dash hints). */
+  hint?: DrillNote | null;
 }
 
-const COLOURS = { ink: '#16161d', later: '#8a8a99', done: '#1d7a46', wrong: '#d0312d', answer: '#1d7a46', landmark: 'rgba(240,180,0,0.45)' };
+const COLOURS = { ink: '#16161d', later: '#8a8a99', done: '#1d7a46', wrong: '#d0312d', answer: '#1d7a46', landmark: 'rgba(240,180,0,0.45)', hint: '#c08a00' };
 
 function vexKey(note: DrillNote): string {
   const acc = note.pitch.alter > 0 ? '#'.repeat(note.pitch.alter) : 'b'.repeat(-note.pitch.alter);
@@ -91,6 +93,10 @@ export class GrandStave {
       columns.push({ treble: clef === 'treble' ? sn : new GhostNote('w'), bass: clef === 'bass' ? sn : new GhostNote('w') });
     };
 
+    if (frame.hint) {
+      const sn = staveNote([frame.hint], COLOURS.hint);
+      columns.push({ treble: frame.hint.clef === 'treble' ? sn : new GhostNote('w'), bass: frame.hint.clef === 'bass' ? sn : new GhostNote('w') });
+    }
     if (item.shape === 'chord') {
       add(item.notes, frame.reveal ? 'answer' : 'due');
     } else {
@@ -102,7 +108,7 @@ export class GrandStave {
     if (frame.wrong) {
       // The key that was played, beside the note it should have been.
       const sn = staveNote([frame.wrong], COLOURS.wrong);
-      const at = Math.min(item.shape === 'chord' ? 0 : frame.noteIndex, columns.length - 1);
+      const at = Math.min((item.shape === 'chord' ? 0 : frame.noteIndex) + (frame.hint ? 1 : 0), columns.length - 1);
       const column = { treble: new GhostNote('w') as StaveNote | GhostNote, bass: new GhostNote('w') as StaveNote | GhostNote };
       column[frame.wrong.clef] = sn;
       columns.splice(at + 1, 0, column);

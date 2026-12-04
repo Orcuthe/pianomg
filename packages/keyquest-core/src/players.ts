@@ -1,5 +1,6 @@
 import { BLUEPRINTS, METALS, type BlueprintId, type Item } from './forge.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
+import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
 
 /**
  * Players and their saved progress: one record per child on a shared tablet. Plain JSON, so the
@@ -20,6 +21,8 @@ export interface Player {
   scraps: Partial<Record<BlueprintId, number>>;
   /** The highest wave held on each road. */
   waves: Partial<Record<RoadsId, number>>;
+  /** Best Key Dash time and stars on each level. */
+  dash: Partial<Record<DashLevelId, DashBest>>;
 }
 
 export interface Save {
@@ -37,7 +40,7 @@ export function addPlayer(save: Save, name: string, now = Date.now(), stats: unk
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!clean) throw new PlayerNameError('Type a name first.');
   if (save.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new PlayerNameError(`There's already a player called ${clean}.`);
-  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: {}, waves: {} };
+  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: {}, waves: {}, dash: {} };
   save.players.push(player);
   save.current = player.id;
   return player;
@@ -98,6 +101,7 @@ export function parseSave(data: unknown): Save {
       gold: typeof p.gold === 'number' && p.gold >= 0 ? Math.floor(p.gold) : 0,
       scraps: countsFor(p.scraps, BLUEPRINTS.map((b) => b.id)),
       waves: countsFor(p.waves, ROADS.map((r) => r.id)),
+      dash: parseDashBests(p.dash),
     });
   }
   const current = typeof d.current === 'string' && players.some((p) => p.id === d.current) ? d.current : null;

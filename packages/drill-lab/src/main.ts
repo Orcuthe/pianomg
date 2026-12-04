@@ -25,7 +25,14 @@ import {
   type ForgeChoice,
   type OgreKind,
   type RoadsId,
+  DASH_LEVELS,
+  DASH_LENGTH,
+  STAR_TIMES,
+  dashLevel,
+  recordDash,
+  type DashLevelId,
 } from '@pianomg/keyquest-core';
+import { DashRun } from './dashrun.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
@@ -51,7 +58,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -75,6 +82,15 @@ const siege = new SiegeRun(field, strip, inputs, {
   wall: $('hudWall'),
 });
 
+const dash = new DashRun(stave, strip, inputs, {
+  title: $('drillTitle'),
+  progress: $('progress'),
+  feedback: $('feedback'),
+  stave: $('stave'),
+  clock: $('dashClock'),
+  track: $('dashTrack'),
+});
+
 const checkup = new Checkup(inputs, new GrandStave($('diagStave')), new KeyStrip($<HTMLCanvasElement>('diagKeys')), {
   prompt: $('diagPrompt'),
   count: $('diagCount'),
@@ -86,6 +102,7 @@ inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
   if (siege.active) siege.heard(note);
+  else if (dash.active) dash.heard(note);
   else view.heard(note);
 };
 inputs.onStatus = (text) => ($('inputStatus').textContent = text);
@@ -98,6 +115,7 @@ function show(screen: Screen) {
   if (screen === 'forge') renderForge();
   if (screen === 'gear') renderGear();
   if (screen === 'siege') renderSiege();
+  if (screen === 'dash') renderDash();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -145,6 +163,11 @@ function renderHome() {
   $('hello').textContent = `Hello, ${player.name}`;
   $('purse').textContent = player.gold ? `${player.gold} gold` : '';
   const held = ROADS.map((r) => player.waves[r.id] ?? 0).reduce((a, b) => Math.max(a, b), 0);
+  const bests = DASH_LEVELS.filter((l) => player.dash[l.id]);
+  const stars = bests.reduce((sum, l) => sum + Math.min(3, player.dash[l.id]!.stars), 0);
+  $('dashSummary').textContent = bests.length
+    ? `${stars} of ${DASH_LEVELS.length * 3} stars across the levels. Can you beat your best times?`
+    : `Race through ${DASH_LENGTH} notes. How fast can you read them?`;
   $('defendSummary').textContent = held ? `Best so far: wave ${held} held. Ogres are gathering for the next.` : 'Ogres are coming. Read their boulders to stop them.';
   const { weapon, armour } = bestGear(player);
   const count = player.inventory.length;
@@ -300,7 +323,7 @@ function withMicRule<T extends { judge?: object }>(settings: T): T {
 function fitStave() {
   const main = document.querySelector('main')!;
   const style = getComputedStyle(main);
-  const others = ['header', '#drillScreen .status', '#forgeScene', '#heat', '#feedback', '#keys']
+  const others = ['header', '#drillScreen .status', '#forgeScene', '#dashHud', '#heat', '#feedback', '#keys']
     .map((sel) => document.querySelector<HTMLElement>(sel))
     .filter((el): el is HTMLElement => !!el && el.offsetParent !== null)
     .reduce((sum, el) => {
@@ -317,7 +340,8 @@ function settleStave() {
   const over = document.documentElement.scrollHeight - innerHeight;
   if (over > 0 && stave.maxHeight !== null) {
     stave.maxHeight -= over;
-    view.draw();
+    if (dash.active) dash.draw();
+    else view.draw();
   }
 }
 
@@ -336,9 +360,11 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege') {
+function drillScreen(mode: boolean | 'siege' | 'dash') {
   const forge = mode === true;
   const battle = mode === 'siege';
+  $('dashHud').hidden = mode !== 'dash';
+  if (mode === 'dash') $('heat').hidden = true;
   $('forgeScene').hidden = !forge;
   $('battlefield').hidden = !battle;
   $('siegeHud').hidden = !battle;
@@ -705,6 +731,122 @@ $('siegeAgain').addEventListener('click', () => {
 });
 $('siegeChange').addEventListener('click', () => show('siege'));
 
+// ---- Key Dash ----
+type DashChoice = DashLevelId | 'deck';
+let dashChoice: DashChoice = 'landmarks';
+
+/** Stars as text: three always shown, filled as earned; a fourth and fifth only when earned. */
+function starsHtml(stars: number): string {
+  let out = '';
+  for (let i = 1; i <= 3; i++) out += `<span class="${i <= stars ? 'on' : 'off'}">★</span>`;
+  for (let i = 4; i <= stars; i++) out += `<span class="bonus">★</span>`;
+  return out;
+}
+const starsText = (stars: number) => '★'.repeat(Math.min(3, stars)) + '☆'.repeat(Math.max(0, 3 - stars)) + (stars > 3 ? ` +${stars - 3}` : '');
+
+function dashPool(choice: DashChoice): DrillNote[] {
+  if (choice === 'deck') {
+    const deck = store.player?.choices.deck;
+    return parseDeck(typeof deck === 'string' ? deck : '').notes;
+  }
+  return dashLevel(choice).notes();
+}
+
+function renderDash() {
+  const player = store.player;
+  if (!player) return show('players');
+  const c = player.choices;
+  if (typeof c.dashLevel === 'string' && (c.dashLevel === 'deck' || DASH_LEVELS.some((l) => l.id === c.dashLevel))) dashChoice = c.dashLevel as DashChoice;
+  $<HTMLInputElement>('dashClockOn').checked = c.dashClock !== false;
+  $<HTMLInputElement>('dashHints').checked = c.dashHints !== false;
+  $('dashStarsAbout').textContent =
+    `Stars by average time per note, wrong-key seconds included: ★ for finishing, ★★ ${STAR_TIMES[0]} s, ★★★ ${STAR_TIMES[1]} s. ` +
+    `Bonus stars for ${STAR_TIMES[2]} s and ${STAR_TIMES[3]} s.`;
+  $('dashError').textContent = '';
+  drawDashLevels();
+}
+function drawDashLevels() {
+  const player = store.player!;
+  const buttons = DASH_LEVELS.map((l, i) => {
+    const best = player.dash[l.id];
+    const b = choiceButton(`${i + 1}. ${l.name}`, l.about, l.id === dashChoice, true, () => pickDash(l.id));
+    const line = document.createElement('small');
+    line.textContent = best ? `${starsText(best.stars)}  best ${best.time.toFixed(1)} s` : 'Not dashed yet';
+    b.append(line);
+    return b;
+  });
+  const deck = typeof player.choices.deck === 'string' ? player.choices.deck : '';
+  buttons.push(choiceButton('My notes', deck ? `${deck.slice(0, 40)}${deck.length > 40 ? '…' : ''} (set in the Practice room)` : 'Type your own notes in the Practice room', dashChoice === 'deck', !!deck, () => pickDash('deck')));
+  $('dashLevels').replaceChildren(...buttons);
+}
+function pickDash(choice: DashChoice) {
+  dashChoice = choice;
+  if (store.player) store.player.choices.dashLevel = choice;
+  store.persist();
+  $('dashError').textContent = '';
+  drawDashLevels();
+}
+for (const id of ['dashClockOn', 'dashHints']) {
+  $<HTMLInputElement>(id).addEventListener('change', () => {
+    const player = store.player;
+    if (player) Object.assign(player.choices, { dashClock: $<HTMLInputElement>('dashClockOn').checked, dashHints: $<HTMLInputElement>('dashHints').checked });
+    store.persist();
+  });
+}
+
+async function startDash() {
+  const player = store.player;
+  if (!player) return show('players');
+  const choice = dashChoice;
+  let pool: DrillNote[];
+  try {
+    pool = dashPool(choice);
+  } catch (error) {
+    $('dashError').textContent = (error as Error).message;
+    return show('dash');
+  }
+  await inputs.connect();
+  const name = choice === 'deck' ? 'My notes' : dashLevel(choice).name;
+  $('dashHud').classList.toggle('noclock', player.choices.dashClock === false);
+  drillScreen('dash');
+  dash.run({
+    title: innerWidth < 600 ? 'Key Dash' : `Key Dash: ${name}`,
+    pool,
+    stats: store.stats,
+    hints: player.choices.dashHints !== false,
+    withRules: withMicRule,
+    onFinished: ({ score, summary, completed }) => {
+      store.persist();
+      if (!completed) return show('dash');
+      const previous = choice === 'deck' ? undefined : player.dash[choice];
+      const best = choice !== 'deck' && recordDash(player, choice, score);
+      store.persist();
+      $('dashTitle').textContent = `Key Dash: ${name}`;
+      $('dashTime').textContent = `${score.time.toFixed(1)} s`;
+      $('dashBest').innerHTML = best && previous ? '<span class="newbest">New best!</span>' : '';
+      $('dashStars').innerHTML = starsHtml(score.stars);
+      $('dashStars').setAttribute('aria-label', `${score.stars} ${score.stars === 1 ? 'star' : 'stars'}`);
+      const next = STAR_TIMES[score.stars - 1];
+      const lines = [
+        `${score.perNote.toFixed(2)} s a note on average.`,
+        score.wrong
+          ? `${score.clean} of ${score.notes} right first time; ${score.wrong} wrong ${score.wrong === 1 ? 'key' : 'keys'} added ${score.penalty} s.`
+          : `All ${score.notes} right first time!`,
+        next !== undefined ? `For ${score.stars < 3 ? 'the next star' : 'a bonus star'}: ${next} s a note, or ${(next * DASH_LENGTH).toFixed(0)} s for the dash.` : 'Five stars: the fastest there is!',
+        previous && !best ? `Your best on this level is ${previous.time.toFixed(1)} s.` : best && previous ? `That beats your old best of ${previous.time.toFixed(1)} s.` : best ? 'Your first dash on this level: that is the time to beat.' : '',
+        ...debrief(summary).filter((l) => l.startsWith('Needs work') || l.startsWith('Mix-ups') || l.startsWith('Most mistakes') || l.startsWith('Several')),
+      ].filter(Boolean);
+      $('dashLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('dashdone');
+    },
+  });
+  settleStave();
+}
+$('toDash').addEventListener('click', () => show('dash'));
+$('startDash').addEventListener('click', () => void startDash());
+$('dashAgain').addEventListener('click', () => void startDash());
+$('dashChange').addEventListener('click', () => show('dash'));
+
 // ---- Microphone check-up ----
 let diagResult: CheckupResult | null = null;
 function renderDiag() {
@@ -806,12 +948,13 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (siege.active ? siege.stop() : view.stop()));
+$('stop').addEventListener('click', () => (siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
   fitStave();
-  view.draw();
+  if (dash.active) dash.draw();
+  else view.draw();
   settleStave();
 });
 // The music font is built in, but the browser loads it asynchronously: wait before the first drawing.
@@ -819,7 +962,7 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 
 // Read-only, for automated play-through tests: which notes the drill is asking.
 (globalThis as { keyquestTest?: object }).keyquestTest = {
-  asking: () => view.asking,
+  asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
   /** Play a note as if from a keyboard (for automated tests). */
   play: (midi: number) => inputs.onNote({ type: 'on', midi, time: performance.now() / 1000, source: 'midi', confidence: 1 }),
