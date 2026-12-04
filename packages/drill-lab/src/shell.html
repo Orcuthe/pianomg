@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -174,6 +174,34 @@ button:disabled{opacity:.45;cursor:default}
 #dashLines{font-size:21px;line-height:1.5;padding-left:1.2em}
 #dashLines li{margin:6px 0}
 @media (max-height:520px){#dashClock{font-size:26px}#dashTrack{height:34px}#dashTrack .runner{width:26px;height:31px}}
+#battlefield .mended{animation:mended .9s ease-out}
+@keyframes mended{30%{filter:drop-shadow(0 0 10px #3fa96b) brightness(1.15)}}
+/* The Alchemy Lab */
+.place.lab{background:#24382c;border-color:#24382c;color:#e2f2e6}
+.place.lab strong{color:#9ff0b8}
+.place.lab span{color:#b8d8c1}
+#shelf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;min-height:60px;padding:8px 12px;border-bottom:6px solid #8a5a33;border-radius:4px}
+#shelf .slot{display:flex;flex-direction:column;align-items:center;width:84px;text-align:center;font-size:13px;line-height:1.2;color:var(--muted)}
+#shelf .slot.empty svg{opacity:.25}
+#cauldron{height:clamp(80px,14vh,140px);margin:6px 0 0}
+#cauldron svg{display:block;width:100%;height:100%}
+#cauldron .bubble{animation:bubble 1.4s ease-in infinite}
+#cauldron .b1{animation-delay:.35s}#cauldron .b2{animation-delay:.7s}#cauldron .b3{animation-delay:1.05s}
+@keyframes bubble{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-14px);opacity:0}}
+#cauldron .fizzes{opacity:0}
+#cauldron.fizz .fizzes{animation:fizz .6s ease-out}
+@keyframes fizz{0%{opacity:1;transform:translateY(8px)}100%{opacity:0;transform:translateY(-12px)}}
+#cauldron.fizz svg{animation:shake .3s}
+#cauldron .flames{transform-box:fill-box;transform-origin:bottom;animation:flicker .5s ease-in-out infinite alternate}
+@keyframes flicker{to{transform:scaleY(.8)}}
+#labDoneScreen .itemcard{display:flex;align-items:center;gap:16px}
+#brewBottle{flex:none;width:72px}
+#brewBottle svg{display:block;width:72px;height:auto}
+#belt{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0}
+#belt button{display:flex;align-items:center;gap:6px;min-height:44px;padding:2px 12px 2px 6px;font-size:15px}
+#belt button svg{flex:none}
+@media (prefers-reduced-motion:reduce){#cauldron *{animation:none!important}}
+@media (max-height:520px){#cauldron{height:56px}#belt button{min-height:36px;font-size:13px}}
 </style>
 </head>
 <body data-screen="players">
@@ -201,6 +229,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="village">
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
+      <button class="place lab" id="toLab"><strong>The Alchemy Lab</strong><span id="labSummary">Brew potions from the notes you find hardest. No clock.</span></button>
       <button class="place dash" id="toDash"><strong>Key Dash</strong><span id="dashSummary">Race through 20 notes. How fast can you read them?</span></button>
       <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
       <button class="place" id="toPractice"><strong>Practice room</strong><span>Plain note drills, any notes you like.</span></button>
@@ -250,6 +279,8 @@ button:disabled{opacity:.45;cursor:default}
   <section id="drillScreen" aria-label="Drill">
     <div class="status"><strong id="drillTitle"></strong><span id="progress" class="muted"></span><button id="stop" class="small">Stop</button></div>
     <div id="forgeScene" hidden></div>
+    <div id="cauldron" hidden></div>
+    <div id="belt" hidden aria-label="Potions to drink"></div>
     <div id="siegeHud" hidden>
       <div>Still to come <strong id="hudComing">0</strong></div>
       <div>Stopped <strong id="hudStopped">0</strong></div>
@@ -329,6 +360,32 @@ button:disabled{opacity:.45;cursor:default}
     <div class="row">
       <button id="dashAgain" class="go">Dash again</button>
       <button id="dashChange">Choose a level</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
+  <section id="labScreen" aria-label="The Alchemy Lab">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Alchemy Lab</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">Brew a potion from the notes you find hardest. No clock: take your time. The more you get right first time, the stronger the potion.</p>
+    <h3>Your shelf <span id="labGold" class="muted"></span></h3>
+    <div id="shelf"></div>
+    <h3>Brew</h3>
+    <div id="recipes" class="choices forgegrid"></div>
+    <p id="brewNotes" class="note"></p>
+    <label class="check"><input type="checkbox" id="rare"> <span id="rareLabel">Add a rare ingredient, for a stronger potion</span></label>
+    <p id="labError" class="err" role="alert"></p>
+    <div class="row"><button id="startBrew" class="go">Brew</button></div>
+    <h3>The apothecary</h3>
+    <p class="note" style="margin-top:0">Potions ready-made, at a price. Brewing your own is free.</p>
+    <div id="shop" class="choices forgegrid"></div>
+  </section>
+
+  <section id="labDoneScreen" aria-label="Your potion">
+    <h2 id="brewTitle"></h2>
+    <div class="itemcard"><div id="brewBottle"></div><div><div id="brewName" class="itemname"></div><div id="brewAbout" class="muted"></div></div></div>
+    <ul id="brewLines"></ul>
+    <div class="row">
+      <button id="brewAgain" class="go">Back to the Lab</button>
       <button class="back">Back to the village</button>
     </div>
   </section>

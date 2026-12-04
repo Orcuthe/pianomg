@@ -211,3 +211,33 @@ describe('a convoy', () => {
   });
 
 });
+
+describe('potions in battle', () => {
+  it('mends a breach, so the wall stands one more', () => {
+    const { s } = siege({ lives: 2, count: 6, concurrent: 1, travel: { start: 2, min: 2, max: 2, factor: 1 } });
+    let finished = false;
+    s.on('finished', () => (finished = true));
+    s.start(0);
+    expect(s.mend()).toBe(false);
+    s.tick(2.1);
+    expect(s.breaches).toBe(1);
+    expect(s.mend()).toBe(true);
+    s.tick(4.2);
+    expect(finished).toBe(false);
+    s.tick(6.3);
+    expect(finished).toBe(true);
+  });
+
+  it('holds every target still for a while, and they can still be hit', () => {
+    const { s } = siege({ count: 4, concurrent: 2, spacing: 1, toughness: () => 1, travel: { start: 10, min: 10, max: 10, factor: 1 } });
+    s.start(0);
+    s.tick(2);
+    const first = s.live[0]!;
+    const at = s.progress(first, 2);
+    s.holdAll(3, 2);
+    expect(s.progress(first, 4.9)).toBeCloseTo(at);
+    expect(s.progress(first, 6)).toBeCloseTo(at + 0.1);
+    s.heard({ midi: first.note.pitch.midi, time: 3 });
+    expect(s.live.includes(first)).toBe(false);
+  });
+});

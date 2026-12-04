@@ -14,6 +14,8 @@ export interface StaveFrame {
   reveal?: boolean;
   /** Light the landmark lines: treble G, bass F, and middle C. */
   landmarks: boolean;
+  /** A potion of clarity: the Cs lit too (middle C, and C5 and C3 in their spaces). */
+  clarity?: boolean;
   /** A landmark note to read from, shown in gold before the note asked (Key Dash hints). */
   hint?: DrillNote | null;
 }
@@ -77,6 +79,25 @@ export class GrandStave {
         ctx.beginPath();
         ctx.moveTo(stave.getNoteStartX() - 4, y);
         ctx.lineTo(stave.getX() + stave.getWidth() - 4, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (frame.clarity) {
+      ctx.save();
+      ctx.setStrokeStyle('rgba(240,180,0,0.3)');
+      // C5 and C3 sit in spaces: a broad soft band. Middle C, a ledger line each side.
+      const bands: Array<[number, number]> = [
+        [(treble.getYForLine(1) + treble.getYForLine(2)) / 2, 7],
+        [(bass.getYForLine(2) + bass.getYForLine(3)) / 2, 7],
+        [treble.getYForLine(5), 4],
+        [bass.getYForLine(-1), 4],
+      ];
+      for (const [y, w] of bands) {
+        ctx.setLineWidth(w);
+        ctx.beginPath();
+        ctx.moveTo(treble.getNoteStartX() - 4, y);
+        ctx.lineTo(treble.getX() + treble.getWidth() - 4, y);
         ctx.stroke();
       }
       ctx.restore();

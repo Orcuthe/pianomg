@@ -81,9 +81,18 @@ export class DrillView {
   }
 
   draw(): void {
-    this.stave.render({ ...this.view, landmarks: this.landmarks });
+    this.stave.render({ ...this.view, landmarks: this.landmarks, clarity: this.clarity });
     this.strip.draw();
   }
+
+  /** A potion of clarity: every landmark lit, the Cs too, even in a dark quench; off puts it back. */
+  setClarity(on: boolean): void {
+    this.clarity = on;
+    this.landmarks = on || this.runLandmarks;
+    this.draw();
+  }
+  private runLandmarks = true;
+  private clarity = false;
 
   stop(): void {
     clearTimeout(this.pending);
@@ -96,7 +105,7 @@ export class DrillView {
     this.session = null;
   }
 
-  private say(text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
+  say(text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
     this.el.feedback.textContent = text;
     this.el.feedback.dataset.tone = tone;
   }
@@ -105,6 +114,8 @@ export class DrillView {
     clearTimeout(this.pending);
     this.theme = run.theme ?? {};
     this.landmarks = run.landmarks;
+    this.runLandmarks = run.landmarks;
+    this.clarity = false;
     this.strip.fit(run.settings.pool.map((n) => n.pitch.midi));
     const total = run.settings.end?.items;
     const s = new DrillSession(run.settings);

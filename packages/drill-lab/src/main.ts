@@ -47,6 +47,30 @@ import {
   type OgreKind,
   type RoadsId,
   DASH_LEVELS,
+  BREW_LENGTH,
+  POTIONS,
+  RARE_PRICE,
+  brewAccuracy,
+  brewDrill,
+  brewStrength,
+  buyPotion,
+  buyRare,
+  buyShelf,
+  claritySeconds,
+  drink,
+  isPotionId,
+  planBrew,
+  potionAbout,
+  potionAmount,
+  potionKind,
+  potionName,
+  potionsFor,
+  shelfPrice,
+  shelfRoom,
+  shelve,
+  type Potion,
+  type PotionId,
+  type PotionPlace,
   DASH_LENGTH,
   STAR_TIMES,
   dashLevel,
@@ -54,6 +78,7 @@ import {
   type DashLevelId,
 } from '@pianomg/keyquest-core';
 import { DashRun } from './dashrun.js';
+import { Cauldron, bottle } from './labart.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
@@ -79,7 +104,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -137,6 +162,7 @@ function show(screen: Screen) {
   if (screen === 'gear') renderGear();
   if (screen === 'siege') renderSiege();
   if (screen === 'dash') renderDash();
+  if (screen === 'lab') renderLab();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -189,6 +215,9 @@ function renderHome() {
   $('dashSummary').textContent = bests.length
     ? `${stars} of ${DASH_LEVELS.length * 3} stars across the levels. Can you beat your best times?`
     : `Race through ${DASH_LENGTH} notes. How fast can you read them?`;
+  $('labSummary').textContent = player.potions.length
+    ? `${player.potions.length} of ${player.shelf} bottles on your shelf. Brew more from the notes you find hardest.`
+    : 'Brew potions from the notes you find hardest. No clock.';
   $('defendSummary').textContent = held ? `Best so far: wave ${held} held. Ogres are gathering for the next.` : 'Ogres are coming. Read their boulders to stop them.';
   const { weapon, armour } = bestGear(player);
   const count = player.inventory.length;
@@ -344,7 +373,7 @@ function withMicRule<T extends { judge?: object }>(settings: T): T {
 function fitStave() {
   const main = document.querySelector('main')!;
   const style = getComputedStyle(main);
-  const others = ['header', '#drillScreen .status', '#forgeScene', '#dashHud', '#heat', '#feedback', '#keys']
+  const others = ['header', '#drillScreen .status', '#forgeScene', '#cauldron', '#belt', '#dashHud', '#heat', '#feedback', '#keys']
     .map((sel) => document.querySelector<HTMLElement>(sel))
     .filter((el): el is HTMLElement => !!el && el.offsetParent !== null)
     .reduce((sum, el) => {
@@ -381,9 +410,11 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab') {
   const forge = mode === true;
   const battle = mode === 'siege';
+  $('cauldron').hidden = mode !== 'lab';
+  $('belt').hidden = true;
   $('dashHud').hidden = mode !== 'dash';
   if (mode === 'dash') $('heat').hidden = true;
   $('forgeScene').hidden = !forge;
@@ -652,7 +683,15 @@ $<HTMLInputElement>('darkQuench').addEventListener('change', (e) => {
 });
 
 /** Smithing words and pictures for a forging: strikes, cracks or dents, cooling and sparks. */
-function forgeTheme(armour: boolean, beat: boolean): DrillTheme {
+interface ForgePotions {
+  /** Wrong keys a steady-hand elixir will still forgive, and how many it has. */
+  steady: number;
+  forgiven: number;
+  /** Strikes a potion of clarity still lights. */
+  clarity: number;
+}
+
+function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions): DrillTheme {
   let cracked = false;
   let lapsed = false;
   return {
@@ -664,6 +703,11 @@ function forgeTheme(armour: boolean, beat: boolean): DrillTheme {
     },
     hit: () => scene.strike(),
     wrong: (w) => {
+      if (potions.steady > 0) {
+        potions.steady--;
+        potions.forgiven++;
+        return `That was ${w.played}, but your steady hand held: no ${armour ? 'dent' : 'crack'}. Try again.`;
+      }
       cracked = true;
       return armour ? `That was ${w.played}: a dent in the plate. Try again.` : `That was ${w.played}: the steel cracked. Try again.`;
     },
@@ -674,6 +718,7 @@ function forgeTheme(armour: boolean, beat: boolean): DrillTheme {
     fizzle: () => 'Too much hammering! Let the metal settle, then read the note.',
     itemDone: (r) => {
       scene.finish(r.index, cracked ? 'cracked' : r.outcome === 'timeout' || lapsed ? 'cooled' : 'done');
+      if (potions.clarity > 0 && --potions.clarity === 0) view.setClarity(false);
       if (r.outcome === 'timeout') return armour ? 'Out of time for that row. Here it is, in green.' : 'The metal cooled. Here it is, in green: reheat and carry on.';
       if (lapsed && !cracked) return 'Row done, with a gap: keep to the beat.';
       if (r.outcome === 'recovered') return armour ? 'Row done, with a dent.' : 'Found it. On to the next.';
@@ -697,16 +742,17 @@ $('startForge').addEventListener('click', async () => {
   drillScreen(true);
   const strikes = strikesFor(choice);
   scene.start(choice.blueprint, choice.metal, strikes);
+  const potions: ForgePotions = { steady: 0, forgiven: 0, clarity: 0 };
   view.run({
     title: `${choice.hot ? 'Hot forging' : 'Practice'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
     landmarks: forgeLandmarks(choice),
-    theme: forgeTheme(b.kind === 'armour', b.kind === 'armour' && choice.hot),
+    theme: forgeTheme(b.kind === 'armour', b.kind === 'armour' && choice.hot, potions),
     onFinished: (summary, results) => {
       store.persist();
       // Stopped part-way: nothing made, but the notes played still count in the record.
       if (results.length < strikes) return show('forge');
-      const score = scoreForging(results);
+      const score = scoreForging(results, potions.forgiven);
       const heat = heatAvailable(store.stats.readiness(m.notes()));
       $('forgeAgain').textContent = choice.hot ? 'Forge another' : heat.open ? 'Back to the Forge' : 'Practise again';
       if (!choice.hot) {
@@ -733,7 +779,7 @@ $('startForge').addEventListener('click', async () => {
         return show('forged');
       }
       const before = { blueprints: openBlueprints(player) };
-      const item = forgeItem(choice, results);
+      const item = forgeItem(choice, results, Date.now(), potions.forgiven);
       player.inventory.push(item);
       spendIngots(player, choice);
       store.persist();
@@ -743,6 +789,7 @@ $('startForge').addEventListener('click', async () => {
       $('forgedName').textContent = item.name;
       $('forgedPower').textContent = `${b.kind === 'weapon' ? 'Attack' : 'Defence'} ${item.power}`;
       const lines = forgedLines({ ...item, armour: b.kind === 'armour' }, score, summary, heat);
+      if (potions.forgiven) lines.unshift(`Your steady hand saved ${potions.forgiven === 1 ? 'a strike' : `${potions.forgiven} strikes`}.`);
       const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
       for (const x of newBlueprints) lines.push(`New blueprint: the ${x.name.toLowerCase()}!`);
       const left = player.metals[choice.metal] ?? 0;
@@ -756,6 +803,20 @@ $('startForge').addEventListener('click', async () => {
       show('forged');
     },
   });
+  if (choice.hot)
+    showBelt('forge', (p) => {
+      if (p.potion === 'steady') {
+        potions.steady += potionAmount(p);
+        view.say(`Steady hands: the next ${potions.steady === 1 ? 'wrong key leaves' : `${potions.steady} wrong keys leave`} no ${b.kind === 'armour' ? 'dent' : 'crack'}.`, 'good');
+      } else {
+        potions.clarity += potionAmount(p);
+        // Lines lit in a dark quench: the item won't be dark-quenched after all.
+        if (!forgeLandmarks(choice)) choice.lit = true;
+        view.setClarity(true);
+        view.say(`Every landmark is lit, the Cs too, for ${potions.clarity} strikes.`, 'good');
+      }
+      return true;
+    });
   settleStave();
 });
 $('forgeAgain').addEventListener('click', () => show('forge'));
@@ -855,6 +916,17 @@ async function startSiege() {
       show('siegedone');
     },
   });
+  showBelt('siege', (p) => {
+    if (p.potion === 'mending') {
+      if (!siege.mend()) {
+        $('feedback').textContent = 'The tower has no breach to mend yet: keep the tonic for later.';
+        return false;
+      }
+      for (let i = 1; i < potionAmount(p); i++) siege.mend();
+    } else if (p.potion === 'slowing') siege.hold(potionAmount(p));
+    else siege.lightLandmarks(claritySeconds(p));
+    return true;
+  });
 }
 $('startSiege').addEventListener('click', () => void startSiege());
 $('siegeAgain').addEventListener('click', () => {
@@ -863,6 +935,166 @@ $('siegeAgain').addEventListener('click', () => {
   void startSiege();
 });
 $('siegeChange').addEventListener('click', () => show('siege'));
+
+// ---- Potions on the belt ----
+/**
+ * The potions that can be drunk here, a button each, beside the battle or the anvil. `use`
+ * applies one and says whether it was drunk (a tonic with nothing to mend is kept).
+ */
+function showBelt(place: PotionPlace, use: (p: Potion) => boolean) {
+  const belt = $('belt');
+  const player = store.player;
+  if (!player) return;
+  const draw = () => {
+    const list = potionsFor(player, place);
+    belt.hidden = list.length === 0;
+    belt.replaceChildren(
+      ...list.map((p) => {
+        const b = document.createElement('button');
+        b.className = 'small';
+        b.innerHTML = bottle(p, 20);
+        b.append(potionName(p));
+        b.title = potionAbout(p);
+        b.addEventListener('click', () => {
+          if (!use(p)) return;
+          drink(player, p.at);
+          store.persist();
+          draw();
+        });
+        return b;
+      }),
+    );
+  };
+  draw();
+  if (!belt.hidden) settleStave();
+}
+
+// ---- The Alchemy Lab ----
+let labPotion: PotionId = 'clarity';
+const cauldron = new Cauldron($('cauldron'));
+
+function renderLab() {
+  const player = store.player;
+  if (!player) return show('players');
+  if (isPotionId(player.choices.labPotion)) labPotion = player.choices.labPotion;
+  $('labGold').textContent = `· ${player.gold} gold`;
+
+  // The shelf: a bottle for each potion, and the empty places.
+  const slots: HTMLElement[] = [];
+  for (let i = 0; i < player.shelf; i++) {
+    const p = player.potions[i];
+    const slot = document.createElement('div');
+    slot.className = p ? 'slot' : 'slot empty';
+    slot.innerHTML = bottle(p ?? { potion: 'clarity', strength: null }, 40);
+    slot.append(p ? potionName(p) : 'Empty');
+    if (p) slot.title = potionAbout(p);
+    slots.push(slot);
+  }
+  const more = shelfPrice(player);
+  if (more !== null) {
+    const b = Object.assign(document.createElement('button'), { className: 'small', textContent: `More shelf space (${more} gold)` });
+    b.disabled = player.gold < more;
+    b.addEventListener('click', () => {
+      buyShelf(player);
+      store.persist();
+      renderLab();
+    });
+    slots.push(b);
+  }
+  $('shelf').replaceChildren(...slots);
+
+  // What to brew, and what it works on.
+  $('recipes').replaceChildren(
+    ...POTIONS.map((k) => {
+      const b = choiceButton(k.name, `${potionAbout({ potion: k.id, strength: 'good' })} ${k.where.length > 1 ? 'Battle or Forge.' : k.where[0] === 'siege' ? 'For battle.' : 'For the Forge.'}`, k.id === labPotion, true, () => {
+        labPotion = k.id;
+        player.choices.labPotion = k.id;
+        store.persist();
+        renderLab();
+      }, k.colour);
+      return b;
+    }),
+  );
+  const plan = planBrew(store.stats);
+  const names = plan.notes.map((n) => `${n.pitch.name} (${n.clef})`);
+  $('brewNotes').textContent =
+    `This brew works on your trickiest notes: ${names.join(', ')}.` +
+    (plan.mixup ? ` You sometimes mix up ${plan.mixup[0].pitch.name} and ${plan.mixup[1].pitch.name} on the ${plan.mixup[0].clef} stave, so those two come round most.` : '');
+  const rare = $<HTMLInputElement>('rare');
+  rare.disabled = player.gold < RARE_PRICE;
+  if (rare.disabled) rare.checked = false;
+  $('rareLabel').textContent = `Add a rare ingredient (${RARE_PRICE} gold): a strength stronger`;
+  const full = shelfRoom(player) <= 0;
+  $<HTMLButtonElement>('startBrew').disabled = full;
+  $('labError').textContent = full ? 'Your shelf is full: drink a potion in battle or at the Forge, or buy more shelf space.' : '';
+
+  // The apothecary: good potions, ready-made, at a price.
+  $('shop').replaceChildren(
+    ...POTIONS.map((k) => {
+      const b = choiceButton(`${k.name}: ${k.price} gold`, player.gold < k.price ? `You have ${player.gold} gold.` : full ? 'Your shelf is full.' : 'A good one, ready to drink.', false, player.gold >= k.price && !full, () => {
+        buyPotion(player, k.id);
+        store.persist();
+        renderLab();
+      }, k.colour);
+      return b;
+    }),
+  );
+}
+
+async function startBrew() {
+  const player = store.player;
+  if (!player || shelfRoom(player) <= 0) return;
+  const rare = $<HTMLInputElement>('rare').checked && buyRare(player);
+  store.persist();
+  await inputs.connect();
+  const potion = labPotion;
+  const plan = planBrew(store.stats);
+  drillScreen('lab');
+  cauldron.start(potion, BREW_LENGTH);
+  view.run({
+    title: `Brewing: ${potionKind(potion).name.toLowerCase()}`,
+    settings: withMicRule(brewDrill(plan, store.stats)),
+    landmarks: true,
+    theme: {
+      prompt: () => undefined,
+      hit: () => cauldron.add(),
+      wrong: (w) => {
+        cauldron.fizz();
+        return `That was ${w.played}: the cauldron fizzes. Find the right note.`;
+      },
+      itemDone: (r) => (r.outcome === 'clean' ? 'Into the cauldron!' : 'In it goes.'),
+    },
+    onFinished: (_summary, results) => {
+      store.persist();
+      if (results.length < BREW_LENGTH) {
+        if (rare) player.gold += RARE_PRICE; // Stopped part-way: the rare ingredient goes back.
+        store.persist();
+        return show('lab');
+      }
+      const accuracy = brewAccuracy(results);
+      const p: Potion = { potion, strength: brewStrength(accuracy, rare) };
+      shelve(player, p);
+      store.persist();
+      $('brewTitle').textContent = 'Brewed!';
+      $('brewBottle').innerHTML = bottle(p, 64);
+      $('brewName').textContent = potionName(p);
+      $('brewAbout').textContent = potionAbout(p);
+      const clean = results.filter((r) => r.outcome === 'clean').length;
+      const lines = [
+        `${clean} of ${results.length} ingredients right first time (${Math.round(accuracy * 100)}%).`,
+        rare ? 'The rare ingredient made it a strength stronger.' : '',
+        p.strength !== 'strong' ? 'Get them all right first time for a strong one.' : '',
+        `It's on your shelf: drink it ${potionKind(potion).where.length > 1 ? 'in battle or at the Forge' : potionKind(potion).where[0] === 'siege' ? 'in battle' : 'at the Forge'}.`,
+      ].filter(Boolean);
+      $('brewLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('labdone');
+    },
+  });
+  settleStave();
+}
+$('toLab').addEventListener('click', () => show('lab'));
+$('startBrew').addEventListener('click', () => void startBrew());
+$('brewAgain').addEventListener('click', () => show('lab'));
 
 // ---- Key Dash ----
 type DashChoice = DashLevelId | 'deck';

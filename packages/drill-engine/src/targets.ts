@@ -125,6 +125,8 @@ export class TargetSession {
   readonly results: ItemResult[] = [];
   readonly heardLog: PlayedNote[] = [];
   breaches = 0;
+  /** Breaches repaired (a potion of mending): the wall stands while breaches less mended is under `lives`. */
+  mended = 0;
   defeated = 0;
   fizzles = 0;
   private readonly settings: Required<Pick<TargetSettings, 'count' | 'concurrent' | 'lives' | 'pushBack'>> & TargetSettings;
@@ -244,7 +246,7 @@ export class TargetSession {
     this.pending = [];
     this.state = 'finished';
     const summary = summarise(this.results, { duration: now - this.startTime, fizzles: this.fizzles, slow: this.stats.slow, fluent: this.stats.fluent });
-    this.emit('finished', { ...summary, breaches: this.breaches, defeated: this.defeated, held: this.breaches < this.settings.lives });
+    this.emit('finished', { ...summary, breaches: this.breaches, defeated: this.defeated, held: this.breaches - this.mended < this.settings.lives });
   }
 
   private spawn(now: number) {
@@ -361,6 +363,29 @@ export class TargetSession {
     this.tick(played.time);
   }
 
+  /** Repair one breach of the wall. Returns false when there is none to repair. */
+  mend(): boolean {
+    if (this.breaches - this.mended <= 0 || this.state === 'finished') return false;
+    this.mended++;
+    return true;
+  }
+
+  /**
+   * Hold every target where it stands for `seconds` (a slowing draught), and the next to come
+   * with them. Held targets can still be hit; one recovering from a hit waits the longer of the two.
+   */
+  holdAll(seconds: number, now: number): void {
+    for (const t of this._live) {
+      const at = this.progress(t, now);
+      const recovering = !t.held && now < t.recoveringUntil;
+      t.held = !recovering;
+      t.recoveringAt = at;
+      t.recoveringUntil = Math.max(t.recoveringUntil, now) + seconds;
+      t.deadline = t.recoveringUntil + (1 - at) * t.travel;
+    }
+    this.lastSpawn = Math.max(this.lastSpawn, now) + seconds;
+  }
+
   /** Whether a convoy side has room for another at the start of its road. */
   private roomOn(side: Side, now: number): boolean {
     const gap = this.settings.convoy?.gap ?? 0;
@@ -433,7 +458,7 @@ export class TargetSession {
     // A note that arrives counts as slow: the travel time eases, as the clock does in drills.
     this.recentReactions.push(target.travel / ((this.settings.travel ?? DEFAULT_TRAVEL).factor * (1 + 0.35 * (this.settings.concurrent - 1))) * 1.3);
     this.emit('breach', target);
-    if (this.breaches >= this.settings.lives) this.finish(now);
+    if (this.breaches - this.mended >= this.settings.lives) this.finish(now);
   }
 
   private emit<K extends keyof TargetEvents>(event: K, value: TargetEvents[K]) {

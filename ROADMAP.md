@@ -24,20 +24,22 @@ What is built, what comes next, and ideas parked for later. The original design 
   - a new weapon or armour takes both the skill (the one before it forged Fine or better) and its blueprint, pieced together from scraps;
   - item quality, edge, dark quench and power; your gear.
 - **Defend the Village** (single player): treble ogres from the right and bass vultures from the left carry boulder-notes towards the tower. Arrows smash armour or cut ropes, never creatures. Tough attackers need several hits, each on a new note a few steps away, so a weaker weapon means more reading. Vultures fly in a convoy. Waves, gold, metal and blueprint scraps.
+- **The Alchemy Lab**: calm, untimed brewing from each child's weakest notes (and both notes of a pair they mix up), into four potions: clarity (every landmark lit, the Cs too), mending (repairs a breach), steady hand (wrong keys at the Forge leave no crack) and slowing (raiders stand still). First-try accuracy sets the strength. Potions are drunk from a belt in battle and in hot forging. Gold buys rare ingredients, shelf space, and potions ready-made (dear).
 - **Key Dash**: a race through twenty notes, modelled on Note Rush's game. Six levels plus your own notes, stars by average time per note, best times per player, optional landmark hints, and a clock that can be hidden.
 
 ## Next
 
-1. **The Alchemy Lab**: calm, untimed practice of each child's weakest notes, brewed into potions. It is the place to "tend" familiars (below).
-2. **Something to spend gold on**: potions, familiars' food, Forge upgrades.
-3. **Traversal**: fill in the missing note of each bar, in time, with the music playing. This reuses the practice app's play-along scoring and backing tracks, and brings KeyQuest the timing check (shown for Digital piano and Microphone, as in PianOMG).
-4. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief.
-5. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
+1. **Traversal**: fill in the missing note of each bar, in time, with the music playing. This reuses the practice app's play-along scoring and backing tracks, and brings KeyQuest the timing check (shown for Digital piano and Microphone, as in PianOMG).
+2. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief.
+3. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
+4. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
 
 ## To tune after play-testing
 
+- **The Alchemy Lab**: calm, untimed brewing from each child's weakest notes (and both notes of a pair they mix up), into four potions: clarity (every landmark lit, the Cs too), mending (repairs a breach), steady hand (wrong keys at the Forge leave no crack) and slowing (raiders stand still). First-try accuracy sets the strength. Potions are drunk from a belt in battle and in hot forging. Gold buys rare ingredients, shelf space, and potions ready-made (dear).
 - **Key Dash**: the one-second penalty per wrong key, and twenty notes a dash.
 - **The Forge**: how often raiders carry metal and scraps, ingot costs (1 to 6) and scrap costs (2 to 5), and how exacting the finer metals are.
+- **The Alchemy Lab**: potion prices (90 to 120 gold), shelf space (3, up to 6), the rare ingredient (30 gold), and how strong each potion is.
 - **Microphone**: an occasional false note heard as a key is let go (parked until it recurs).
 
 ## Ideas, agreed in principle

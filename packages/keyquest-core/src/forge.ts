@@ -202,6 +202,8 @@ export interface ForgeChoice {
   hot: boolean;
   /** Landmark lines turned off: a little harder, and the item says so. */
   darkQuench: boolean;
+  /** A potion of clarity was drunk: the lines were lit after all, so the item isn't dark-quenched. */
+  lit?: boolean;
 }
 
 /** Whether hot forging is open for a metal yet, and why not if it isn't. */
@@ -268,7 +270,7 @@ export interface ForgingScore {
  * Score a forging from the drill's results. A wrong key cracks the steel and counts against quality.
  * A cooled note only needed reheating: it doesn't count against quality, only against the edge.
  */
-export function scoreForging(results: readonly ItemResult[]): ForgingScore {
+export function scoreForging(results: readonly ItemResult[], forgiven = 0): ForgingScore {
   let notes = 0;
   let cracks = 0;
   let cooled = 0;
@@ -276,7 +278,12 @@ export function scoreForging(results: readonly ItemResult[]): ForgingScore {
   for (const r of results) {
     r.notes.forEach((n, i) => {
       notes++;
-      const wrong = r.wrong.some((w) => w.noteIndex === i);
+      let wrong = r.wrong.some((w) => w.noteIndex === i);
+      // A steady-hand elixir: the first few wrong notes leave no crack.
+      if (wrong && forgiven > 0) {
+        forgiven--;
+        wrong = false;
+      }
       if (wrong) cracks++;
       // Missed its beat, or never reached because time ran out: cooled, not cracked.
       else if (n.timedOut || !n.correct) cooled++;
@@ -357,16 +364,16 @@ export function itemName(i: Pick<Item, 'blueprint' | 'metal' | 'quality' | 'edge
 }
 
 /** Make the item a forging earned. */
-export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], made = Date.now()): Item {
-  const score = scoreForging(results);
+export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], made = Date.now(), forgiven = 0): Item {
+  const score = scoreForging(results, forgiven);
   const quality = qualityFor(score.accuracy, choice.metal);
   const edge = edgeFor(score, choice.hot);
   const b = blueprint(choice.blueprint);
   const power = Math.max(
     1,
-    Math.round(b.power * metal(choice.metal).strength * QUALITY_POWER[quality] * (edge ? EDGE_POWER[edge] : 1) * (choice.darkQuench || metal(choice.metal).dark ? 1.1 : 1)),
+    Math.round(b.power * metal(choice.metal).strength * QUALITY_POWER[quality] * (edge ? EDGE_POWER[edge] : 1) * (!choice.lit && (choice.darkQuench || metal(choice.metal).dark) ? 1.1 : 1)),
   );
-  const base = { blueprint: choice.blueprint, metal: choice.metal, quality, edge, darkQuench: choice.darkQuench || !!metal(choice.metal).dark };
+  const base = { blueprint: choice.blueprint, metal: choice.metal, quality, edge, darkQuench: !choice.lit && (choice.darkQuench || !!metal(choice.metal).dark) };
   return {
     id: `${made.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     ...base,
