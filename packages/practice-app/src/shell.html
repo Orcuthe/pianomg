@@ -214,12 +214,25 @@ input:not([type=checkbox]):not([type=range]):not([type=file]){font:inherit;color
 .folderOpen .icon{color:var(--lh);display:inline-flex}
 .folderOpen .muted{font-size:14px;font-weight:500;margin-left:auto}
 .folder .pieceActions{margin:0 8px 6px}
+#shared .pieceActions{flex-wrap:wrap}
+#shared .pieceActions button{white-space:nowrap}
 .piece.shared{grid-template-columns:1fr}
 .piece.shared > div:first-child{display:grid;gap:4px}
 .tags{display:flex;flex-wrap:wrap;gap:4px}
 .tags i{font-style:normal;font-size:13px;font-weight:600;color:var(--lh);border:1px solid var(--lh);border-radius:999px;padding:0 8px}
 .pieceActions .primary{background:var(--rh);border-color:var(--rh);color:#fff}
 .keeper{border-style:dashed}
+.folder.locked .folderOpen .icon{color:var(--rh)}
+.lockMark{display:inline-flex;vertical-align:-3px;margin-right:4px;color:var(--rh)}
+.lockMark svg{width:18px;height:18px}
+.lockCard h3{display:flex;align-items:center;gap:4px}
+.pwLine{margin:0 8px 6px;font-size:14px}
+.folder .pw{margin:0 8px 8px}
+.badge{font-style:normal;font-size:12px;font-weight:700;color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:0 8px;justify-self:start}
+.badge.bad{color:var(--err);border-color:var(--err)}
+.checkBanner{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;border-color:var(--rh)}
+.checkBanner button{margin-left:auto}
+.notice{margin:0;padding:10px 14px;border-radius:12px;border:1px solid var(--ok);color:var(--ok);font-size:15px}
 .keeper h3{margin-top:8px}
 .codes{list-style:none;padding:0;margin:10px 0 16px;display:grid;gap:8px}
 .codes li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:15px}

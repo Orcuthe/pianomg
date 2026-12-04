@@ -8,6 +8,8 @@ export interface Status {
   name: string | null;
   /** Nobody has joined yet: the next person to join needs no code and becomes the keeper. */
   empty: boolean;
+  /** Keepers only (0 for others): suggested and reported pieces waiting for a look. */
+  toCheck: number;
 }
 
 export interface Folder {
@@ -15,6 +17,8 @@ export interface Folder {
   /** null for a folder at the top of the library. */
   parentId: string | null;
   name: string;
+  /** Locked with a password (a book): members see inside only once they've typed it. */
+  locked: boolean;
 }
 
 export type PieceFormat = 'musicxml' | 'mxl' | 'midi';
@@ -33,6 +37,18 @@ export interface PieceSummary {
   /** The file's size in bytes. */
   size: number;
   addedAt: string;
+  /** Who added it (a member's user id), if they're still a member. */
+  addedBy: string | null;
+  /** 'waiting': suggested by a member, seen only by them and keepers until a keeper approves it. */
+  status: 'waiting' | 'shared';
+  /** Reported, and hidden from members until a keeper looks at it. Only keepers see these. */
+  hidden: boolean;
+}
+
+/** A piece for a keeper to look at: a member's suggestion, or a reported piece with its reports. */
+export interface ToCheck {
+  piece: PieceSummary;
+  reports: Array<{ reason: string; at: string }>;
 }
 
 /** A downloaded piece: MusicXML as text, .mxl and MIDI as bytes. */
@@ -41,7 +57,7 @@ export interface PieceFile {
   data: string | Uint8Array;
 }
 
-/** What a keeper gives to add a piece. */
+/** A piece to add: a keeper's goes straight in, anyone else's is a suggestion. */
 export interface NewPiece {
   folderId: string | null;
   title: string;

@@ -3,7 +3,8 @@
 insert into auth.users values
   ('00000000-0000-0000-0000-00000000000a', 'sam@example.com'),
   ('00000000-0000-0000-0000-00000000000b', 'gran@example.com'),
-  ('00000000-0000-0000-0000-00000000000c', 'stranger@example.com');
+  ('00000000-0000-0000-0000-00000000000c', 'stranger@example.com'),
+  ('00000000-0000-0000-0000-00000000000d', 'ben@example.com');
 
 create or replace function pg_temp.act(who text) returns void language plpgsql as $$
 begin
@@ -64,9 +65,9 @@ do $$ begin
   raise notice 'ok: Gran cannot delete pieces';
 end $$;
 do $$ begin
-  insert into library_pieces (title, file_name, format) values ('Mine', 'x.mid', 'midi');
-  raise exception 'FAILED: Gran added a piece';
-exception when insufficient_privilege then raise notice 'ok: Gran cannot add pieces';
+  insert into library_pieces (title, file_name, format, status) values ('Mine', 'x.mid', 'midi', 'shared');
+  raise exception 'FAILED: Gran added a piece straight into the library';
+exception when insufficient_privilege then raise notice 'ok: Gran cannot add a piece straight into the library';
 end $$;
 
 -- The code had one use, so the stranger still can't use it.
@@ -78,17 +79,96 @@ reset role;
 select pg_temp.expect((select count(*) from library_join_attempts) = 10, 'wrong tries are kept');
 set role authenticated;
 
+-- ---- step 6.2 --------------------------------------------------------------------------------
+
+-- Sam makes a book folder with a subfolder and a piece, locks it with a password, and invites Ben.
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+insert into library_folders (id, name) values ('10000000-0000-0000-0000-000000000003', 'Piano Book 1');
+insert into library_folders (id, parent_id, name) values ('10000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000003', 'Unit 1');
+insert into library_pieces (id, folder_id, title, file_name, format)
+  values ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000004', 'Jumping Jacks', 'jj.musicxml', 'musicxml');
+insert into library_files values ('20000000-0000-0000-0000-000000000002', '<book-piece/>');
+select pg_temp.expect((select status from library_pieces where title = 'Jumping Jacks') = 'shared', 'a keeper''s piece goes straight in');
+select library_set_password('10000000-0000-0000-0000-000000000003', ' Treble42 ');
+select pg_temp.expect((select code from library_book_codes) = 'Treble42', 'the keeper can read the book''s password');
+insert into library_invites (code, uses_left) values ('ben-code-123', 1);
+
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect((library_join('ben-code-123', 'Ben')->>'member')::boolean, 'Ben joins');
+
+-- Gran sees the locked book's name, but nothing inside it.
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+select pg_temp.expect(exists (select 1 from library_folders where name = 'Piano Book 1' and locked), 'Gran sees the locked book, marked locked');
+select pg_temp.expect(not exists (select 1 from library_folders where name = 'Unit 1'), 'Gran cannot see folders inside it');
+select pg_temp.expect(not exists (select 1 from library_pieces where title = 'Jumping Jacks'), 'Gran cannot see pieces inside it');
+select pg_temp.expect(not exists (select 1 from library_files where data = '<book-piece/>'), 'Gran cannot download pieces inside it');
+select pg_temp.expect((select count(*) from library_search('jumping')) = 0, 'search does not find them');
+select pg_temp.expect((select count(*) from library_book_codes) = 0, 'Gran cannot read passwords');
+do $$ begin
+  perform library_set_password('10000000-0000-0000-0000-000000000003', null);
+  raise exception 'FAILED: Gran unlocked the book for everyone';
+exception when insufficient_privilege then raise notice 'ok: Gran cannot change a book''s password';
+end $$;
+do $$ begin
+  insert into library_pieces (folder_id, title, file_name, format) values ('10000000-0000-0000-0000-000000000003', 'Sneaky', 'x.mid', 'midi');
+  raise exception 'FAILED: Gran suggested a piece for a locked book';
+exception when insufficient_privilege then raise notice 'ok: Gran cannot suggest pieces for a locked book';
+end $$;
+
+-- A wrong password, then the right one in any capitals.
+select pg_temp.expect(library_unlock('10000000-0000-0000-0000-000000000003', 'treble41')->>'error' = 'bad_code', 'a wrong password is refused');
+select pg_temp.expect((library_unlock('10000000-0000-0000-0000-000000000003', 'TREBLE42')->>'ok')::boolean, 'the right password opens the book');
+select pg_temp.expect(exists (select 1 from library_folders where name = 'Unit 1'), 'Gran now sees the folders inside');
+select pg_temp.expect((select data from library_files f join library_pieces p on p.id = f.piece_id where p.title = 'Jumping Jacks') = '<book-piece/>', 'and can download its pieces');
+select pg_temp.expect((select count(*) from library_search('jumping unit')) = 1, 'and search finds them');
+
+-- Ben hasn't typed the password, so he still sees nothing inside.
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect(not exists (select 1 from library_pieces where title = 'Jumping Jacks'), 'Ben still cannot see inside the book');
+
+-- Gran suggests a free-to-share piece. Only she and the keeper see it until it's approved.
+select pg_temp.act('00000000-0000-0000-0000-00000000000b');
+insert into library_pieces (id, folder_id, title, file_name, format)
+  values ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'Jingle Bells', 'jingle.musicxml', 'musicxml');
+insert into library_files values ('20000000-0000-0000-0000-000000000003', '<jingle/>');
+select pg_temp.expect((select status from library_pieces where title = 'Jingle Bells') = 'waiting', 'a member''s piece waits to be checked');
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect(not exists (select 1 from library_pieces where title = 'Jingle Bells'), 'other members do not see it yet');
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect((library_status()->>'toCheck')::int = 1, 'the keeper is told there is one to check');
+select library_approve('20000000-0000-0000-0000-000000000003');
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect(exists (select 1 from library_pieces where title = 'Jingle Bells'), 'once approved, everyone sees it');
+
+-- Ben reports it: it's hidden from members until the keeper looks.
+select library_report('20000000-0000-0000-0000-000000000003', 'Wrong notes in bar 3');
+select pg_temp.expect(not exists (select 1 from library_pieces where title = 'Jingle Bells'), 'a reported piece is hidden at once');
+select pg_temp.expect((select count(*) from library_reports) = 0, 'members cannot read reports');
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect((select reason from library_reports) = 'Wrong notes in bar 3', 'the keeper reads the report');
+select pg_temp.expect((library_status()->>'toCheck')::int = 1, 'and is told there is one to check');
+select library_approve('20000000-0000-0000-0000-000000000003');
+select pg_temp.expect((select count(*) from library_reports) = 0, 'keeping it clears the report');
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect(exists (select 1 from library_pieces where title = 'Jingle Bells'), 'and it is back for everyone');
+
+-- Sam unlocks the book for everyone.
+select pg_temp.act('00000000-0000-0000-0000-00000000000a');
+select library_set_password('10000000-0000-0000-0000-000000000003', null);
+select pg_temp.act('00000000-0000-0000-0000-00000000000d');
+select pg_temp.expect(exists (select 1 from library_pieces where title = 'Jumping Jacks'), 'an unlocked book is open to all members');
+
 -- Sam sees everyone, and the code is used up.
 select pg_temp.act('00000000-0000-0000-0000-00000000000a');
-select pg_temp.expect((select count(*) from library_members) = 2, 'keeper sees all members');
-select pg_temp.expect((select uses_left from library_invites) = 0, 'the code is used up');
+select pg_temp.expect((select count(*) from library_members) = 3, 'keeper sees all members');
+select pg_temp.expect((select uses_left from library_invites where code = 'maple-piano-42') = 0, 'the code is used up');
 
 -- Sam deletes his account: Gran becomes keeper, and Sam's account is gone.
 select library_leave();
 reset role;
 select pg_temp.expect(not exists (select 1 from auth.users where email = 'sam@example.com'), 'leaving deletes the account');
 select pg_temp.expect((select keeper from library_members where name = 'Gran'), 'the longest-standing member takes over as keeper');
-select pg_temp.expect((select count(*) from library_pieces) = 1, 'the library keeps its pieces');
+select pg_temp.expect((select count(*) from library_pieces) = 3, 'the library keeps its pieces');
 
 -- Not signed in at all: nothing.
 set role anon;

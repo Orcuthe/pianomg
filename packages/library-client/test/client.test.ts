@@ -171,10 +171,10 @@ describe('browsing', () => {
 
   it('lists folders, the pieces in one, and the top of the library', async () => {
     const { client, calls } = await signedIn([
-      [/library_folders/, () => ({ body: [{ id: 'f1', parent_id: null, name: 'Christmas' }] })],
+      [/library_folders/, () => ({ body: [{ id: 'f1', parent_id: null, name: 'Christmas', locked: true }] })],
       [/library_pieces/, () => ({ body: [{ ...row, title: 'Book 10' }, { ...row, title: 'Book 2' }] })],
     ]);
-    expect(await client.folders()).toEqual([{ id: 'f1', parentId: null, name: 'Christmas' }]);
+    expect(await client.folders()).toEqual([{ id: 'f1', parentId: null, name: 'Christmas', locked: true }]);
     expect((await client.pieces('f1')).map((p) => p.title)).toEqual(['Book 2', 'Book 10']);
     expect(calls[1]!.url).toContain('folder_id=eq.f1');
     await client.pieces(null);
@@ -202,6 +202,52 @@ describe('browsing', () => {
     const error = await client.makeFolder('Hack', null).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(LibraryError);
     expect(error).toMatchObject({ code: 'not_allowed', message: 'Only the library’s keeper can do that.' });
+  });
+});
+
+describe('books, suggestions and reports', () => {
+  it('opens a locked book with its password, and explains a wrong one', async () => {
+    let reply: unknown = { error: 'bad_code' };
+    const { client, calls } = await signedIn([[/rpc\/library_unlock/, () => ({ body: reply })]]);
+    await expect(client.unlock('book1', 'nope')).rejects.toMatchObject({ code: 'bad_code', message: expect.stringContaining('password') });
+    reply = { error: 'too_many_tries' };
+    await expect(client.unlock('book1', 'nope')).rejects.toMatchObject({ code: 'too_many_tries' });
+    reply = { ok: true };
+    await client.unlock('book1', 'Treble42');
+    expect(calls[2]!.body).toEqual({ folder: 'book1', password: 'Treble42' });
+  });
+
+  it('lets a keeper set, read and remove book passwords', async () => {
+    const { client, calls } = await signedIn([
+      [/rpc\/library_set_password/, () => ({ status: 204, body: null })],
+      [/library_book_codes/, () => ({ body: [{ folder_id: 'book1', code: 'Treble42' }] })],
+    ]);
+    await client.setPassword('book1', ' Treble42 ');
+    await client.setPassword('book1', null);
+    expect(calls.map((c) => c.body)).toEqual([{ folder: 'book1', password: 'Treble42' }, { folder: 'book1', password: null }]);
+    await expect(client.setPassword('book1', 'abc')).rejects.toMatchObject({ code: 'bad_input' });
+    expect(await client.passwords()).toEqual(new Map([['book1', 'Treble42']]));
+  });
+
+  it('reports a piece, and gives keepers what to check with its reports', async () => {
+    const waiting = { id: 'p2', folder_id: null, title: 'Jingle Bells', composer: '', tags: [], file_name: 'j.musicxml', format: 'musicxml', bars: 8, size: 9, added_at: 'now', added_by: 'gran', status: 'waiting', hidden: false };
+    const reported = { ...waiting, id: 'p3', title: 'Minuet', status: 'shared', hidden: true };
+    const { client, calls } = await signedIn([
+      [/rpc\/library_report/, () => ({ status: 204, body: null })],
+      [/rpc\/library_approve/, () => ({ status: 204, body: null })],
+      [/library_pieces/, () => ({ body: [waiting, reported] })],
+      [/library_reports/, () => ({ body: [{ piece_id: 'p3', reason: 'Wrong notes', at: 'then' }] })],
+    ]);
+    await client.report('p3', '  Wrong notes ');
+    expect(calls[0]!.body).toEqual({ piece: 'p3', reason: 'Wrong notes' });
+    const list = await client.toCheck();
+    expect(calls[1]!.url).toContain('or=(status.eq.waiting,hidden.is.true)');
+    expect(list.map((x) => [x.piece.title, x.piece.status, x.piece.hidden, x.reports.length])).toEqual([
+      ['Jingle Bells', 'waiting', false, 0],
+      ['Minuet', 'shared', true, 1],
+    ]);
+    await client.approve('p2');
+    expect(calls.at(-1)!.body).toEqual({ piece: 'p2' });
   });
 });
 
@@ -250,7 +296,7 @@ describe('keeping the library', () => {
 });
 
 describe('helpers', () => {
-  const folders: Folder[] = [
+  const folders: Array<Omit<Folder, 'locked'>> = [
     { id: 'books', parentId: null, name: 'Books' },
     { id: 'b10', parentId: 'books', name: 'Book 10' },
     { id: 'b2', parentId: 'books', name: 'Book 2' },

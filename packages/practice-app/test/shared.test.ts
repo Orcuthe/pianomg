@@ -12,16 +12,28 @@ const twinkle = readFileSync(join(process.cwd(), 'src/pieces/twinkle.musicxml'),
 function fakeClient() {
   const state = {
     signedIn: false,
-    status: { member: false, keeper: false, name: null, empty: false } as Status,
+    status: { member: false, keeper: false, name: null, empty: false, toCheck: 0 } as Status,
     folders: [
-      { id: 'books', parentId: null, name: 'Books' },
-      { id: 'book1', parentId: 'books', name: 'Piano Book 1' },
-      { id: 'xmas', parentId: null, name: 'Christmas' },
+      { id: 'books', parentId: null, name: 'Books', locked: false },
+      { id: 'book1', parentId: 'books', name: 'Piano Book 1', locked: false },
+      { id: 'xmas', parentId: null, name: 'Christmas', locked: false },
     ] as Folder[],
     pieces: [
-      { id: 'p1', folderId: 'book1', title: 'Twinkle', composer: 'Traditional', tags: ['Grade 1'], fileName: 'twinkle.musicxml', format: 'musicxml', bars: 12, size: 1, addedAt: '' },
+      { id: 'p1', folderId: 'book1', title: 'Twinkle', composer: 'Traditional', tags: ['Grade 1'], fileName: 'twinkle.musicxml', format: 'musicxml', bars: 12, size: 1, addedAt: '', addedBy: 'sam', status: 'shared', hidden: false },
     ] as PieceSummary[],
     added: [] as unknown[],
+    unlocked: new Set<string>(),
+    passwords: new Map<string, string>(),
+    reports: [] as Array<[string, string]>,
+    approved: [] as string[],
+  };
+  /** What a member can see: nothing inside a locked folder they haven't opened. */
+  const open = (folderId: string | null) => {
+    if (state.status.keeper) return true;
+    for (let f = state.folders.find((x) => x.id === folderId); f; f = state.folders.find((x) => x.id === f!.parentId)) {
+      if (f.locked && !state.unlocked.has(f.id)) return false;
+    }
+    return true;
   };
   const client = {
     configured: true,
@@ -39,23 +51,48 @@ function fakeClient() {
     status: async () => state.status,
     join: async (code: string, name: string) => {
       if (code !== 'maple-oboe-river-42') throw new LibraryError('bad_code', 'That invite code isn’t right.');
-      state.status = { member: true, keeper: false, name, empty: false };
+      state.status = { member: true, keeper: false, name, empty: false, toCheck: 0 };
       return state.status;
     },
-    folders: async () => state.folders,
-    pieces: async (folderId: string | null) => state.pieces.filter((p) => p.folderId === folderId),
+    folders: async () => state.folders.filter((f) => open(f.parentId)),
+    pieces: async (folderId: string | null) => (open(folderId) ? state.pieces.filter((p) => p.folderId === folderId && (state.status.keeper || !p.hidden)) : []),
+    unlocked: async () => state.unlocked,
+    passwords: async () => state.passwords,
+    unlock: async (folderId: string, password: string) => {
+      if (state.passwords.get(folderId) !== password) throw new LibraryError('bad_code', 'That password isn’t right.');
+      state.unlocked.add(folderId);
+    },
+    setPassword: async (folderId: string, password: string | null) => {
+      state.folders.find((f) => f.id === folderId)!.locked = password !== null;
+      if (password) state.passwords.set(folderId, password);
+    },
+    report: async (id: string, reason: string) => {
+      state.reports.push([id, reason]);
+      state.pieces.find((p) => p.id === id)!.hidden = true;
+    },
+    toCheck: async () => state.pieces.filter((p) => p.status === 'waiting' || p.hidden).map((piece) => ({ piece, reports: state.reports.filter(([id]) => id === piece.id).map(([, reason]) => ({ reason, at: '' })) })),
+    approve: async (id: string) => {
+      state.approved.push(id);
+      const piece = state.pieces.find((p) => p.id === id)!;
+      piece.status = 'shared';
+      piece.hidden = false;
+    },
+    deletePiece: async (id: string) => {
+      state.pieces = state.pieces.filter((p) => p.id !== id);
+    },
     search: async (words: string) => state.pieces.filter((p) => p.title.toLowerCase().includes(words.toLowerCase())),
     download: async () => ({ fileName: 'twinkle.musicxml', data: twinkle }),
     makeFolder: async (name: string, parentId: string | null) => {
-      const folder = { id: `f${state.folders.length}`, parentId, name };
+      const folder = { id: `f${state.folders.length}`, parentId, name, locked: false };
       state.folders.push(folder);
       return folder;
     },
-    addPiece: async (piece: unknown) => {
+    addPiece: async (piece: { folderId: string | null; title: string }) => {
       state.added.push(piece);
+      state.pieces.push({ id: `p${state.pieces.length + 1}`, folderId: piece.folderId, title: piece.title, composer: '', tags: [], fileName: 'x.musicxml', format: 'musicxml', bars: 12, size: 1, addedAt: '', addedBy: 'me', status: state.status.keeper ? 'shared' : 'waiting', hidden: false });
     },
     invites: async () => [],
-    members: async () => [],
+    members: async () => [{ userId: 'me', name: 'Gran', keeper: false, joinedAt: '' }],
     deleteAccount: vi.fn(async () => {
       state.signedIn = false;
     }),
@@ -132,7 +169,7 @@ describe('shared library screen', () => {
   it('searches across folders, saying where each piece is', async () => {
     const { client, state } = fakeClient();
     state.signedIn = true;
-    state.status = { member: true, keeper: false, name: 'Gran', empty: false };
+    state.status = { member: true, keeper: false, name: 'Gran', empty: false, toCheck: 0 };
     const store = new MemoryStore();
     const screen = new SharedScreen(store, new Library(store), () => {}, client);
     await screen.open();
@@ -150,10 +187,10 @@ describe('shared library screen', () => {
   it('lets the first person start the library as keeper, make a folder, and add a piece to it', async () => {
     const { client, state } = fakeClient();
     state.signedIn = true;
-    state.status = { member: false, keeper: false, name: null, empty: true };
+    state.status = { member: false, keeper: false, name: null, empty: true, toCheck: 0 };
     state.folders = [];
     state.pieces = [];
-    client.join = async (_code, name) => (state.status = { member: true, keeper: true, name, empty: false });
+    client.join = async (_code, name) => (state.status = { member: true, keeper: true, name, empty: false, toCheck: 0 });
     const store = new MemoryStore();
     const screen = new SharedScreen(store, new Library(store), () => {}, client);
     await screen.open();
@@ -170,7 +207,7 @@ describe('shared library screen', () => {
     Object.defineProperty(input, 'files', { value: [new File([twinkle], 'twinkle.musicxml')], configurable: true });
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 20));
-    expect(text()).toContain('Add “twinkle.musicxml” to Christmas');
+    expect(text()).toContain('Add “twinkle.musicxml” for Christmas');
     fill({ tags: 'Carols, Grade 1' });
     await submit();
     expect(state.added[0]).toMatchObject({ folderId: state.folders[0]!.id, title: 'Twinkle, Twinkle, Little Star', tags: ['Carols', 'Grade 1'], fileName: 'twinkle.musicxml' });
@@ -179,7 +216,7 @@ describe('shared library screen', () => {
   it('deletes the account only on a second tap', async () => {
     const { client, state } = fakeClient();
     state.signedIn = true;
-    state.status = { member: true, keeper: false, name: 'Gran', empty: false };
+    state.status = { member: true, keeper: false, name: 'Gran', empty: false, toCheck: 0 };
     const store = new MemoryStore();
     const screen = new SharedScreen(store, new Library(store), () => {}, client);
     await screen.open();
@@ -188,5 +225,90 @@ describe('shared library screen', () => {
     await click('Tap again');
     expect(client.deleteAccount).toHaveBeenCalledOnce();
     expect(text()).toContain('Sign in');
+  });
+
+  it("shows a locked book's name, and its pieces once the right password is typed", async () => {
+    const { client, state } = fakeClient();
+    state.signedIn = true;
+    state.status = { member: true, keeper: false, name: 'Gran', empty: false, toCheck: 0 };
+    state.folders[1]!.locked = true;
+    state.passwords.set('book1', 'Treble42');
+    const store = new MemoryStore();
+    const screen = new SharedScreen(store, new Library(store), () => {}, client);
+    await screen.open();
+    await click('Books');
+    expect(text()).toContain('Locked: needs its password');
+    await click('Piano Book 1');
+    expect(text()).toContain('Piano Book 1 is locked');
+    expect(text()).not.toContain('Twinkle');
+    expect(text()).not.toContain('Share a piece');
+    fill({ password: 'wrong' });
+    await submit();
+    expect(document.getElementById('sharedError')!.textContent).toContain('isn’t right');
+    fill({ password: 'Treble42' });
+    await submit();
+    expect(text()).toContain('Twinkle');
+    expect(text()).not.toContain('is locked');
+  });
+
+  it('lets a keeper lock a book with a password and see it', async () => {
+    const { client, state } = fakeClient();
+    state.signedIn = true;
+    state.status = { member: true, keeper: true, name: 'Sam', empty: false, toCheck: 0 };
+    const store = new MemoryStore();
+    const screen = new SharedScreen(store, new Library(store), () => {}, client);
+    await screen.open();
+    await click('Books');
+    await click('Lock with a password');
+    fill({ password: 'Treble42' });
+    await submit();
+    expect(state.folders[1]!.locked).toBe(true);
+    expect(text()).toContain('Password: Treble42');
+    expect(text()).toContain('Unlock for everyone');
+  });
+
+  it('lets a member suggest a free-to-share piece, and report one', async () => {
+    const { client, state } = fakeClient();
+    state.signedIn = true;
+    state.status = { member: true, keeper: false, name: 'Gran', empty: false, toCheck: 0 };
+    const store = new MemoryStore();
+    const screen = new SharedScreen(store, new Library(store), () => {}, client);
+    await screen.open();
+    await click('Christmas');
+    const input = document.getElementById('sharedFile') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [new File([twinkle], 'twinkle.musicxml')], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(text()).toContain('Suggest “twinkle.musicxml” for Christmas');
+    expect(document.querySelector<HTMLInputElement>('#shared [name=free]')!.required).toBe(true);
+    await submit();
+    expect(text()).toContain('The keeper will check it');
+    expect(text()).toContain('Waiting for the keeper');
+
+    await click('Library');
+    await click('Books');
+    await click('Piano Book 1');
+    await click('Report');
+    fill({ reason: 'Wrong notes in bar 3' });
+    await submit();
+    expect(state.reports).toEqual([['p1', 'Wrong notes in bar 3']]);
+    expect(text()).toContain('hidden until the keeper');
+    expect(text()).not.toContain('Twinkle');
+  });
+
+  it('shows the keeper what to check, and puts a suggestion in the library', async () => {
+    const { client, state } = fakeClient();
+    state.signedIn = true;
+    state.status = { member: true, keeper: true, name: 'Sam', empty: false, toCheck: 1 };
+    state.pieces.push({ ...state.pieces[0]!, id: 'p2', folderId: 'xmas', title: 'Jingle Bells', addedBy: 'me', status: 'waiting' });
+    const store = new MemoryStore();
+    const screen = new SharedScreen(store, new Library(store), () => {}, client);
+    await screen.open();
+    expect(text()).toContain('1 piece to check');
+    await click('Look at it');
+    expect(text()).toContain('Suggested by Gran for Christmas');
+    await click('Put it in the library');
+    expect(state.approved).toEqual(['p2']);
+    expect(text()).toContain('All done');
   });
 });
