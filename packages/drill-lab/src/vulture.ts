@@ -15,20 +15,20 @@ import type { Effects, Layers } from './ogre.js';
 const NS = 'http://www.w3.org/2000/svg';
 /** Battlefield units per unit of the sample drawing (its stave spacing was 22; the field's is 12). */
 const K = 12 / 22;
-const BIRD = 1.15 * K;
+const BIRD = 1.0 * K;
 /** The knot above the boulder, where the ropes meet. */
 const KNOT = -14 * K;
 const ROCK_RX = 8.6;
 const FORMATION: Record<number, Array<[number, number]>> = {
-  1: [[0, -58]],
+  1: [[0, -50]],
   2: [
-    [-24, -56],
-    [24, -66],
+    [-30, -48],
+    [32, -58],
   ],
   3: [
-    [-38, -54],
-    [0, -76],
-    [36, -57],
+    [-50, -46],
+    [2, -66],
+    [50, -50],
   ],
 };
 
@@ -38,24 +38,37 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const span = (t: number, a: number, b: number) => clamp01((t - a) / (b - a));
 
 function vultureMarkup(): string {
-  const line = '#17110e';
+  const line = '#15100d';
+  const feather = (d: string, fill: string) => `<path d="${d}" fill="${fill}" stroke="${line}" stroke-width="1.5" stroke-linejoin="round"/>`;
   return `
-    <g class="far"><path d="M0 -29 C-10 -45 -31 -50 -46 -42 L-39 -39 L-46 -35 L-37 -33 L-43 -28 L-33 -28 L-37 -23 L-25 -24 C-16 -23 -7 -25 0 -25Z" fill="#241c18" stroke="${line}" stroke-width="1.6" stroke-linejoin="round"/></g>
-    <path d="M-20 -12 L-34 -7 L-30 -11 L-36 -12 L-30 -15 L-35 -18 L-21 -19Z" fill="#2c231e" stroke="${line}" stroke-width="1.6" stroke-linejoin="round"/>
-    <path d="M-2 -8 L-1 -1 M3 -8 L4 -1" stroke="#7d756b" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M-4 0 Q-1 -4 2 0 M0 0 Q3 -4 6 0 M4 -1 Q7 -3 8 1" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
-    <path d="M-22 -14 C-24 -30 -10 -38 2 -35 C10 -33 14 -26 13 -18 C12 -10 4 -6 -6 -7 C-14 -8 -20 -10 -22 -14Z" fill="#3a2e27" stroke="${line}" stroke-width="1.9"/>
-    <path class="neck" d="M12 -25 Q17 -25 19 -21" fill="none" stroke="#a14d4a" stroke-width="3.6" stroke-linecap="round"/>
-    <path d="M4 -31 L8 -35 L9 -30 L13 -33 L13 -28 L17 -29 L15 -24 L19 -22 L14 -20 L16 -16 L11 -18 L10 -14 L7 -19 L3 -17 L5 -22 L1 -24 L5 -26Z" fill="#6f655a" stroke="#2e2822" stroke-width="1.2" stroke-linejoin="round"/>
-    <g transform="translate(19 -21) scale(1.25) translate(-19 21)">
-      <ellipse cx="23" cy="-20" rx="6.4" ry="4.6" transform="rotate(14 23 -20)" fill="#b4544d" stroke="#4d1d1b" stroke-width="1.3"/>
-      <g class="lower"><path d="M27 -18.2 L33.5 -16.4 L27.4 -15.6Z" fill="#5d534a" stroke="${line}" stroke-width="1" stroke-linejoin="round"/></g>
-      <g class="upper"><path d="M26.5 -22.5 Q34 -23 36 -17.5 Q36.6 -14.6 34 -14.2 Q34.6 -16.6 32.6 -17.4 L27 -17.4Z" fill="#4a423b" stroke="${line}" stroke-width="1.1" stroke-linejoin="round"/><path d="M34.2 -16.4 Q36.2 -16 34.6 -14.4" fill="none" stroke="#d8cdb0" stroke-width="1.1" stroke-linecap="round"/></g>
-      <circle cx="24.6" cy="-21.4" r="1.9" fill="#f2c230" stroke="#4d1d1b" stroke-width=".7"/>
-      <ellipse class="pupil" cx="25" cy="-21.3" rx=".55" ry="1.3" fill="#111"/>
-      <path class="brow" d="M20.5 -25.2 L27.8 -22.4" stroke="#2a1110" stroke-width="2.2" stroke-linecap="round"/>
+    <g class="far">
+      ${feather('M-6 -38 C-9 -54 -4 -70 4 -82 L8 -88 L9 -80 L14 -86 L13 -77 L19 -81 L16 -72 L22 -74 L17 -66 L22 -64 L14 -58 C9 -50 3 -43 -1 -36Z', '#271e19')}
+      <path d="M-5 -40 C-7 -52 -4 -62 1 -70 Q3 -66 6 -67 Q6 -62 10 -61 Q8 -57 11 -54 Q7 -52 7 -48 Q3 -47 2 -43 Q-1 -42 -1 -37Z" fill="#352a23" stroke="${line}" stroke-width="1" stroke-linejoin="round"/>
+      <path d="M4 -80 L6 -70 M10 -76 L10 -67 M15 -70 L13 -62" stroke="#4a3b31" stroke-width="1.1" fill="none" stroke-linecap="round"/>
     </g>
-    <g class="near"><path d="M2 -30 C-8 -48 -32 -54 -50 -45 L-43 -41 L-50 -37 L-41 -35 L-47 -30 L-37 -30 L-42 -24 L-30 -25 L-33 -20 L-22 -22 C-14 -21 -6 -24 2 -25Z" fill="#33281f" stroke="${line}" stroke-width="1.9" stroke-linejoin="round"/></g>`;
+    ${feather('M-13 -16 L-31 -9 L-26 -14 L-34 -15 L-26 -19 L-31 -23 L-15 -25Z', '#2c231e')}
+    <path d="M-5 -14 L-3 -3 M1 -15 L3 -3" stroke="#a5868a" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M-5 -1 Q-1 -5 3 -1 M-1 1 Q3 -3 6 1" fill="none" stroke="#7d6266" stroke-width="2" stroke-linecap="round"/>
+    <path d="M1 1 Q5 4 3.5 10" fill="none" stroke="#8a6a44" stroke-width="1.6" stroke-linecap="round"/>
+    ${feather('M-7 -11 C-18 -13 -22 -28 -16 -39 C-10 -47 5 -47 9 -39 C13 -30 9 -15 -7 -11Z', '#3a2e27')}
+    <path d="M-14 -22 Q-10 -19 -6 -22 Q-2 -19 2 -22 M-12 -29 Q-8 -26 -4 -29 Q0 -26 4 -29 M-10 -16 Q-6 -13 -2 -16" fill="none" stroke="#56463b" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M-4 -44 Q-2 -51 4 -49 Q8 -54 12 -48 Q17 -48 15 -42 Q18 -37 12 -36 Q9 -31 4 -35 Q-1 -32 -2 -38 Q-7 -41 -4 -44Z" fill="#d9d6cf" stroke="#5f5a54" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M1 -40 Q4 -42 7 -40 M3 -45 Q6 -47 9 -45 M6 -37 Q9 -39 12 -37" fill="none" stroke="#a9a49c" stroke-width="1.1" stroke-linecap="round"/>
+    <g class="head">
+      <path d="M9 -47 Q10 -54 17 -54 Q24 -53 25 -47 Q25 -41 20 -40 Q13 -39 10 -42Z" fill="#d6707a" stroke="#4d1c21" stroke-width="1.5"/>
+      <path d="M11 -43 Q15 -41.5 19 -42" fill="none" stroke="#a9464f" stroke-width="1.2" stroke-linecap="round"/>
+      <g class="lower"><path d="M22.5 -42.6 L28.8 -41 L23 -39.6Z" fill="#b8915e" stroke="${line}" stroke-width="1" stroke-linejoin="round"/></g>
+      <g class="upper"><path d="M22 -48.4 Q30.5 -48.6 32 -42.4 Q32.6 -38.6 29.4 -38.4 Q30 -41.2 27.8 -42.2 L22 -42.6Z" fill="#c9a36e" stroke="${line}" stroke-width="1.2" stroke-linejoin="round"/><path d="M29.6 -43.6 Q32.6 -42.6 32.2 -40.2 Q32 -38.6 29.4 -38.4 Q30 -41 28.6 -41.8Z" fill="#dd8430"/><circle cx="25" cy="-46" r=".7" fill="${line}"/></g>
+      <circle cx="18.6" cy="-46.4" r="1.9" fill="#f4c430" stroke="#4d1c21" stroke-width=".7"/>
+      <circle class="pupil" cx="19" cy="-46.3" r=".8" fill="#111"/>
+      <path class="brow" d="M13 -51 L23 -48 L22.6 -46.4 L13 -49Z" fill="#3a171b" stroke="#3a171b" stroke-width=".8" stroke-linejoin="round"/>
+    </g>
+    <g class="near">
+      ${feather('M-2 -38 C-6 -54 -20 -72 -34 -84 L-39 -87 L-36 -80 L-43 -83 L-39 -75 L-46 -76 L-40 -69 L-47 -68 L-40 -62 L-45 -58 L-35 -56 C-25 -48 -15 -40 -9 -33Z', '#3a2e27')}
+      <path d="M-3 -40 C-9 -50 -18 -60 -27 -67 Q-26 -62 -31 -61 Q-28 -57 -33 -55 Q-29 -52 -31 -48 Q-25 -47 -24 -43 Q-19 -43 -17 -39 Q-12 -38 -11 -34 Q-6 -35 -5 -33Z" fill="#4c3e34" stroke="${line}" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M-8 -44 Q-12 -47 -15 -45 M-14 -51 Q-18 -54 -21 -52 M-19 -58 Q-23 -61 -25 -59" fill="none" stroke="#2c231d" stroke-width="1" stroke-linecap="round" opacity=".7"/>
+      <path d="M-34 -82 L-30 -70 M-40 -76 L-34 -66 M-43 -69 L-36 -61 M-42 -61 L-34 -57" stroke="#5c4b3f" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+    </g>`;
 }
 
 const FEATHER =
@@ -167,7 +180,7 @@ export class VultureFlock {
 
   /** Where a carrying bird's body is, for feathers and squawks (offsets in sample units). */
   private birdAt(b: Bird): [number, number] {
-    return [this.x + this.facing * (b.ox - 4) * K, this.y + KNOT + b.oy * K - 22 * BIRD];
+    return [this.x + this.facing * (b.ox * K - 4 * BIRD), this.y + KNOT + b.oy * K - 28 * BIRD];
   }
 
   private feathers(b: Bird, n: number) {
@@ -219,8 +232,8 @@ export class VultureFlock {
     if (!bird) return;
     this.free(bird, -this.facing * (40 + Math.random() * 16), -60);
     // Startled: brows up, pupils pinched.
-    bird.el.querySelector('.brow')?.setAttribute('transform', 'rotate(-28 24 -24) translate(0 -1.5)');
-    bird.el.querySelector('.pupil')?.setAttribute('ry', '.7');
+    bird.el.querySelector('.brow')?.setAttribute('transform', 'rotate(-24 18 -49) translate(0 -1.5)');
+    bird.el.querySelector('.pupil')?.setAttribute('r', '.5');
     const kx = this.x;
     const ky = this.y + KNOT;
     for (let i = 0; i < 5; i++)
@@ -230,7 +243,7 @@ export class VultureFlock {
   private free(b: Bird, vx: number, vy: number) {
     const [x, y] = this.birdAt(b);
     b.fx = x;
-    b.fy = y + 22 * BIRD;
+    b.fy = y + 28 * BIRD;
     b.vx = vx;
     b.vy = vy;
     b.age = 0;
@@ -309,7 +322,7 @@ export class VultureFlock {
           for (const b of this.birds) {
             const [bx, by] = this.birdAt(b);
             for (const d of [-1, 0, 1])
-              this.fx.launch(`<path d="M0 0 l${this.facing * 4} ${d * 2.4}" stroke="#2a211c" stroke-width="1.3" stroke-linecap="round"/>`, bx + this.facing * 38 * BIRD, by - 1, {
+              this.fx.launch(`<path d="M0 0 l${this.facing * 4} ${d * 2.4}" stroke="#2a211c" stroke-width="1.3" stroke-linecap="round"/>`, bx + this.facing * 41 * BIRD, by - 13 * BIRD, {
                 vx: this.facing * 24,
                 vy: d * 14 - 6,
                 life: 0.45,
@@ -343,7 +356,7 @@ export class VultureFlock {
       const bob = -2 * Math.sin(b.phase + 0.8);
       const wx = this.x + f * b.ox * K;
       const wy = this.y + KNOT + b.oy * K + bob + lift;
-      this.place(b, wx, wy, 32 * Math.sin(b.phase), 0, this.jaw);
+      this.place(b, wx, wy, Math.sin(b.phase), 0, this.jaw);
       // After the smash the net is gone: the cut ropes just dangle.
       b.rope.setAttribute(
         'd',
@@ -357,7 +370,7 @@ export class VultureFlock {
       b.vy! += 25 * dt;
       b.fx! += b.vx! * dt;
       b.fy! += b.vy! * dt;
-      this.place(b, b.fx!, b.fy!, 36 * Math.sin(b.phase), -10 * f, 0);
+      this.place(b, b.fx!, b.fy!, Math.sin(b.phase), -10 * f, 0);
       b.rope.setAttribute('d', `M${b.fx!.toFixed(1)} ${b.fy!.toFixed(1)} q${(2.5 * Math.sin(b.age! * 9)).toFixed(1)} 5 0 10`);
       const fade = clamp01(1 - (b.age! - 0.9) / 0.6);
       b.el.style.opacity = String(fade);
@@ -370,11 +383,14 @@ export class VultureFlock {
     }
   }
 
-  private place(b: Bird, x: number, y: number, wing: number, tilt: number, jaw: number) {
+  /** `beat`: the wingbeat, -1 raised in a V to 1 swept down round the body. */
+  private place(b: Bird, x: number, y: number, beat: number, tilt: number, jaw: number) {
     b.el.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${tilt}) scale(${(BIRD * this.facing).toFixed(3)} ${BIRD.toFixed(3)})`);
-    b.el.querySelector('.near')?.setAttribute('transform', `rotate(${wing.toFixed(1)} 2 -28)`);
-    b.el.querySelector('.far')?.setAttribute('transform', `rotate(${(wing * 0.8).toFixed(1)} 0 -27)`);
-    b.el.querySelector('.lower')?.setAttribute('transform', `rotate(${jaw.toFixed(1)} 27 -17)`);
-    b.el.querySelector('.upper')?.setAttribute('transform', `rotate(${(-jaw * 0.35).toFixed(1)} 27 -20)`);
+    // Dwell at each end of the stroke and snap between, as wings do.
+    const down = (1 + Math.sign(beat) * Math.abs(beat) ** 0.35) / 2;
+    b.el.querySelector('.near')?.setAttribute('transform', `rotate(${(-118 * down).toFixed(1)} -5 -37)`);
+    b.el.querySelector('.far')?.setAttribute('transform', `rotate(${(112 * down).toFixed(1)} -3 -38)`);
+    b.el.querySelector('.lower')?.setAttribute('transform', `rotate(${jaw.toFixed(1)} 22.5 -41.6)`);
+    b.el.querySelector('.upper')?.setAttribute('transform', `rotate(${(-jaw * 0.35).toFixed(1)} 22 -45)`);
   }
 }
