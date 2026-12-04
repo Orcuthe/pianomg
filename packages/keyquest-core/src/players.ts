@@ -1,4 +1,4 @@
-import { BLUEPRINTS, METALS, blueprint, isBlueprint, itemName, nextToPiece, scrapCost, type BlueprintId, type Item, type MetalId } from './forge.js';
+import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type Item, type MetalId } from './forge.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
 import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
 
@@ -25,7 +25,14 @@ export interface Player {
   waves: Partial<Record<RoadsId, number>>;
   /** Best Key Dash time and stars on each level. */
   dash: Partial<Record<DashLevelId, DashBest>>;
+  /** Ingots in hand, by metal: raiders carry them, and hot forging uses them. */
+  metals: Partial<Record<MetalId, number>>;
+  /** Metals come across so far, in the order found: these can be practised. */
+  found: MetalId[];
 }
+
+/** What every new smith starts with: enough copper for a first few pieces. */
+export const STARTING_METAL: Partial<Record<MetalId, number>> = { copper: 4 };
 
 export interface Save {
   /** 2 from the fourteen metals; version 1 saves are brought up to date as they're read. */
@@ -43,7 +50,7 @@ export function addPlayer(save: Save, name: string, now = Date.now(), stats: unk
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!clean) throw new PlayerNameError('Type a name first.');
   if (save.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new PlayerNameError(`There's already a player called ${clean}.`);
-  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {} };
+  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'] };
   save.players.push(player);
   save.current = player.id;
   return player;
@@ -121,6 +128,9 @@ export function parseSave(data: unknown): Save {
       opened: Array.isArray(p.opened) ? p.opened.filter(isBlueprint) : [],
       waves: countsFor(p.waves, ROADS.map((r) => r.id)),
       dash: parseDashBests(p.dash),
+      // Saves from before metal was carried start with a smith's first stock.
+      metals: p.metals && typeof p.metals === 'object' ? countsFor(p.metals, METALS.map((m) => m.id)) : { ...STARTING_METAL },
+      found: Array.isArray(p.found) ? p.found.filter(isMetal) : ['copper'],
     });
   }
   const current = typeof d.current === 'string' && players.some((p) => p.id === d.current) ? d.current : null;
@@ -150,6 +160,7 @@ export function nextWave(player: Player, roads: RoadsId): number {
 export function recordDefence(player: Player, choice: SiegeChoice, rewards: SiegeRewards): void {
   player.gold += rewards.gold;
   player.scraps += rewards.scraps;
+  for (const [id, n] of Object.entries(rewards.metals) as [MetalId, number][]) addMetal(player, id, n);
   if (rewards.held && choice.wave > (player.waves[choice.roads] ?? 0)) player.waves[choice.roads] = choice.wave;
 }
 
@@ -165,4 +176,24 @@ export function pieceTogether(player: Player, id: BlueprintId): boolean {
 /** Gold for a practice (cold forging): one for every three notes struck true first time, at least one. */
 export function practiceGold(notesTrue: number): number {
   return Math.max(1, Math.floor(notesTrue / 3));
+}
+
+/** Add ingots to a player's stock; a new metal is found, and can be practised. */
+export function addMetal(player: Player, id: MetalId, n: number): void {
+  if (n <= 0) return;
+  player.metals[id] = (player.metals[id] ?? 0) + n;
+  if (!player.found.includes(id)) player.found.push(id);
+}
+
+/** Whether the player has the ingots to hot-forge this, and if not, why not. */
+export function ingotsFor(player: Player, choice: Pick<ForgeChoice, 'blueprint' | 'metal'>): { enough: boolean; need: number; have: number } {
+  const need = ingotCost(choice.blueprint);
+  const have = player.metals[choice.metal] ?? 0;
+  return { enough: have >= need, need, have };
+}
+
+/** Take the ingots for a finished hot forging. */
+export function spendIngots(player: Player, choice: Pick<ForgeChoice, 'blueprint' | 'metal'>): void {
+  const need = ingotCost(choice.blueprint);
+  player.metals[choice.metal] = Math.max(0, (player.metals[choice.metal] ?? 0) - need);
 }

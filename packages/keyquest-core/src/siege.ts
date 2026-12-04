@@ -1,5 +1,5 @@
 import { NOTE_SETS, type DrillNote, type ItemResult, type Random, type StatsBook, type TargetSettings } from '@pianomg/drill-engine';
-import { BLUEPRINTS, type BlueprintId } from './forge.js';
+import { METALS, METAL_TIERS, type MetalId } from './forge.js';
 import type { Item } from './forge.js';
 
 /**
@@ -123,20 +123,55 @@ export interface SiegeRewards {
   gold: number;
   /** Blueprint scraps found. */
   scraps: number;
+  /** Ingots found, by metal. */
+  metals: Partial<Record<MetalId, number>>;
+}
+
+/**
+ * The finest metal tier raiders carry: the far roads and later waves carry finer metal. Wave 1 on
+ * the near fields is Primitive only; each two waves, or each road further out, a tier more.
+ */
+export function finestTier(choice: SiegeChoice): number {
+  const road = ROADS.findIndex((r) => r.id === choice.roads);
+  return Math.min(METAL_TIERS.length - 1, Math.floor((choice.wave - 1) / 2) + road);
+}
+
+/**
+ * One ingot a raider carries: from the tiers open on this road and wave, each tier up a third as
+ * likely as the one below, so the finest metals are rare. A chieftain carries the finest there is.
+ */
+export function raiderMetal(choice: SiegeChoice, random: Random, finest = false): MetalId {
+  const top = finestTier(choice);
+  let tier = top;
+  if (!finest) {
+    const weights = Array.from({ length: top + 1 }, (_, t) => (1 / 3) ** t);
+    let r = random() * weights.reduce((a, b) => a + b, 0);
+    tier = weights.findIndex((w) => (r -= w) < 0);
+    if (tier < 0) tier = top;
+  }
+  const choices = METALS.filter((m) => m.tier === METAL_TIERS[tier]);
+  return choices[Math.floor(random() * choices.length)]!.id;
 }
 
 /**
  * What a defence earned: gold for every ogre stopped (half, if the village fell), a bonus for
- * holding without a breach, and now and then a blueprint scrap (one in four ogres; always one
- * from a chieftain).
+ * holding without a breach, now and then a blueprint scrap (one in four raiders; always one
+ * from a chieftain), and metal (see `raiderMetal`).
  */
-export function siegeRewards(kindsDefeated: readonly OgreKind[], breaches: number, held: boolean, random: Random): SiegeRewards {
+export function siegeRewards(kindsDefeated: readonly OgreKind[], breaches: number, held: boolean, random: Random, choice: SiegeChoice = { roads: 'landmarks', wave: 1 }): SiegeRewards {
   let gold = kindsDefeated.reduce((sum, k) => sum + OGRES[k].gold, 0);
   if (!held) gold = Math.floor(gold / 2);
   else if (breaches === 0) gold += 5;
   let scraps = 0;
   for (const kind of kindsDefeated) if (kind === 'chieftain' || random() < 0.25) scraps++;
-  return { held, defeated: kindsDefeated.length, gold, scraps };
+  // About half the raiders carry an ingot; brutes always do, and chieftains the finest metal.
+  const metals: Partial<Record<MetalId, number>> = {};
+  for (const kind of kindsDefeated) {
+    if (kind === 'grunt' && random() >= 0.5) continue;
+    const id = raiderMetal(choice, random, kind === 'chieftain');
+    metals[id] = (metals[id] ?? 0) + 1;
+  }
+  return { held, defeated: kindsDefeated.length, gold, scraps, metals };
 }
 
 /** How a defence went, from the engine's results: notes read right first time, and how quickly. */
@@ -148,4 +183,3 @@ export function siegeAccuracy(results: readonly ItemResult[]): { asked: number; 
   };
 }
 
-export const blueprintName = (id: BlueprintId): string => BLUEPRINTS.find((b) => b.id === id)!.name;
