@@ -10,6 +10,9 @@ import {
   nextWave,
   parseSave,
   recordDefence,
+  finestTier,
+  raiderMetal,
+  METALS,
   siegeRewards,
   siegeTargets,
   wave,
@@ -72,16 +75,44 @@ describe('Defend the Village', () => {
   });
 });
 
+describe('metal from raiders', () => {
+  it('carries finer metal on the far roads and in later waves, and the finest rarely', () => {
+    expect(finestTier({ roads: 'landmarks', wave: 1 })).toBe(0);
+    expect(finestTier({ roads: 'landmarks', wave: 3 })).toBe(1);
+    expect(finestTier({ roads: 'grand', wave: 1 })).toBe(2);
+    expect(finestTier({ roads: 'grand', wave: 9 })).toBe(4);
+    const random = seededRandom(4);
+    const tiers = Array.from({ length: 3000 }, () => METALS.findIndex((m) => m.id === raiderMetal({ roads: 'grand', wave: 9 }, random)));
+    const share = (lo: number, hi: number) => tiers.filter((i) => i >= lo && i <= hi).length / tiers.length;
+    expect(share(0, 1)).toBeGreaterThan(0.5); // Primitive: the commonest by far
+    expect(share(11, 13)).toBeLessThan(0.03); // Mythic: about one in a hundred
+    expect(share(11, 13)).toBeGreaterThan(0);
+    expect(METALS.find((m) => m.id === raiderMetal({ roads: 'landmarks', wave: 1 }, random, true))!.tier).toBe('Primitive');
+    expect(METALS.find((m) => m.id === raiderMetal({ roads: 'grand', wave: 9 }, random, true))!.tier).toBe('Mythic');
+  });
+
+  it('gives about half the raiders an ingot, every brute and chieftain', () => {
+    const rewards = siegeRewards(['brute', 'chieftain'], 0, true, seededRandom(3), { roads: 'middle', wave: 5 });
+    expect(Object.values(rewards.metals).reduce((a, b) => a + b, 0)).toBe(2);
+    const many = siegeRewards(Array(400).fill('grunt'), 0, true, seededRandom(3));
+    const n = Object.values(many.metals).reduce((a, b) => a + b, 0);
+    expect(n).toBeGreaterThan(160);
+    expect(n).toBeLessThan(240);
+    expect(Object.keys(many.metals).every((id) => id === 'copper' || id === 'softiron')).toBe(true);
+  });
+});
+
 describe('progress', () => {
   it('records gold, scraps and the highest wave held', () => {
     const save = emptySave();
     const p = addPlayer(save, 'Woody', 1);
     expect(nextWave(p, 'landmarks')).toBe(1);
-    recordDefence(p, { roads: 'landmarks', wave: 1 }, { held: true, defeated: 8, gold: 21, scraps: 2 });
-    recordDefence(p, { roads: 'landmarks', wave: 2 }, { held: false, defeated: 4, gold: 5, scraps: 3 });
+    recordDefence(p, { roads: 'landmarks', wave: 1 }, { held: true, defeated: 8, gold: 21, scraps: 2, metals: { copper: 2 } });
+    recordDefence(p, { roads: 'landmarks', wave: 2 }, { held: false, defeated: 4, gold: 5, scraps: 3, metals: { bronze: 1 } });
     expect(p.gold).toBe(26);
     expect(nextWave(p, 'landmarks')).toBe(2);
     expect(p.scraps).toBe(5);
+    expect(p.metals).toEqual({ copper: 6, bronze: 1 });
     const back = parseSave(JSON.parse(JSON.stringify(save)));
     expect(back.players[0]).toMatchObject({ gold: 26, scraps: 5, waves: { landmarks: 1 } });
   });

@@ -11,7 +11,13 @@ import {
   metal,
   nextLocked,
   openBlueprints,
-  openMetals,
+  metalsFound,
+  addMetal,
+  ingotsFor,
+  spendIngots,
+  strikesFor,
+  ingotCost,
+  METAL_TIERS,
   nextToPiece,
   pieceTogether,
   practiceGold,
@@ -70,14 +76,15 @@ describe('the Forge', () => {
     for (const m of METALS) {
       for (const b of tiers.values()) {
         const { drill } = forge(cold(m.id, b.id), { accuracy: 1, reaction: 1 });
-        expect(drill.results).toHaveLength(b.strikes);
+        // Finer metals take a strike more for each tier.
+        expect(drill.results).toHaveLength(b.strikes + METAL_TIERS.indexOf(m.tier));
         const pool = new Set(m.notes().map((n) => n.key));
         for (const r of drill.results) expect(pool.has(r.item.notes[0]!.key)).toBe(true);
       }
     }
     // Armour asks rows; the heavier the tier, the longer the row (where the notes allow).
     const rows = (id: string) => Math.max(...forge(cold('highcarbon', id), { accuracy: 1, reaction: 1 }).drill.results.map((r) => r.item.notes.length));
-    expect(rows('leathercap')).toBe(3);
+    expect(rows('skullcap')).toBe(3);
     expect(rows('fullplate')).toBe(8);
   });
 
@@ -138,20 +145,35 @@ describe('the Forge', () => {
     expect(heatAvailable(stats.readiness(metal('bronze').notes())).reason).toMatch(/every note/);
   });
 
-  it('opens the next metal for an item forged Fine or better', () => {
+  it('makes finer metals tougher and more exacting, and bigger items need more ingots', () => {
+    expect(strikesFor({ blueprint: 'shiv', metal: 'copper' })).toBe(6);
+    expect(strikesFor({ blueprint: 'shiv', metal: 'adamantine' })).toBe(10);
+    expect(qualityFor(0.94, 'copper')).toBe('fine');
+    expect(qualityFor(0.94, 'mithril')).toBe('tempered');
+    expect(qualityFor(0.97, 'starmetal')).toBe('tempered');
+    expect(qualityFor(0.98, 'starmetal')).toBe('fine');
+    expect(qualityFor(0.85, 'starmetal')).toBe('crude');
+    expect(ingotCost('shiv')).toBe(1);
+    expect(ingotCost('greataxe')).toBe(4);
+    expect(ingotCost('fullplate')).toBe(6);
+  });
+
+  it('uses ingots for hot forging; new smiths start with copper', () => {
     const p = addPlayer(emptySave(), 'Ted', 1);
-    expect([...openMetals(p)]).toEqual(['copper']);
-    expect(howToOpen({ metal: 'softiron' })).toBe('Hot-forge anything in copper, Fine or better, to open.');
-    p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 0.7, reaction: 1 }, new StatsBook(), 5).item);
-    expect(openMetals(p).has('softiron')).toBe(false);
-    p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 1, reaction: 1 }).item);
-    expect(openMetals(p).has('softiron')).toBe(true);
-    expect(openMetals(p).has('bronze')).toBe(false);
+    expect(p.metals).toEqual({ copper: 4 });
+    expect([...metalsFound(p)]).toEqual(['copper']);
+    expect(ingotsFor(p, { blueprint: 'skullcap', metal: 'copper' })).toEqual({ enough: true, need: 1, have: 4 });
+    expect(ingotsFor(p, { blueprint: 'skullcap', metal: 'bronze' }).enough).toBe(false);
+    spendIngots(p, { blueprint: 'skullcap', metal: 'copper' });
+    expect(p.metals.copper).toBe(3);
+    addMetal(p, 'bronze', 2);
+    expect(p.found).toEqual(['copper', 'bronze']);
+    expect(parseSave(JSON.parse(JSON.stringify({ version: 2, players: [p], current: p.id }))).players[0]).toMatchObject({ metals: { copper: 3, bronze: 2 }, found: ['copper', 'bronze'] });
   });
 
   it('opens the next blueprint with both the skill and the blueprint, pieced together from scraps', () => {
     const p = addPlayer(emptySave(), 'Ted', 1);
-    expect([...openBlueprints(p)].sort()).toEqual(['leathercap', 'shiv']);
+    expect([...openBlueprints(p)].sort()).toEqual(['shiv', 'skullcap']);
     expect(howToOpen({ blueprint: 'utilityknife' }, p)).toBe('Needs a Fine shiv, hot-forged, and the blueprint (2 scraps from Defend the Village).');
     // The skill alone isn't enough...
     p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 1, reaction: 1 }).item);
@@ -212,11 +234,13 @@ describe('players', () => {
     expect(p.inventory.map((i) => i.metal)).toEqual(['softiron', 'bronze', 'wroughtiron']);
     expect(p.inventory.map((i) => i.name)).toEqual(['Fine Soft iron dagger', 'Fine Bronze dagger', 'Fine Wrought iron dagger']);
     expect(p.scraps).toBe(2);
-    // Things made before still count: daggers can still be forged, and a Fine one in soft iron
-    // opens bronze, and is the skill for the stiletto (whose blueprint is still to find).
+    // Things made before still count: daggers can still be forged, and a Fine one is the skill
+    // for the stiletto (whose blueprint is still to find). Their metals count as found, and they
+    // get a first stock of copper.
     expect(openBlueprints(p).has('dagger')).toBe(true);
     expect(skilledFor(p, 'stiletto')).toBe(true);
-    expect(openMetals(p).has('bronze')).toBe(true);
+    expect([...metalsFound(p)].sort()).toEqual(['bronze', 'copper', 'softiron', 'wroughtiron']);
+    expect(p.metals).toEqual({ copper: 4 });
     // In a version 2 save, silver and bronze are themselves (iron isn't a metal any more).
     expect(parseSave({ ...old, version: 2 }).players[0]!.inventory.map((i) => i.metal)).toEqual(['silver', 'bronze']);
   });
@@ -235,13 +259,13 @@ describe('players', () => {
 
 describe('armour on the beat', () => {
   it('plays hot armour to a steady beat, and weapons and practice without one', () => {
-    expect(forgeDrill(hot('softiron', 'leathercap'), new StatsBook())).toMatchObject({ beat: true, timing: { mode: 'adaptive', start: 2.4 } });
+    expect(forgeDrill(hot('softiron', 'skullcap'), new StatsBook())).toMatchObject({ beat: true, timing: { mode: 'adaptive', start: 2.4 } });
     expect(forgeDrill(hot('softiron', 'shiv'), new StatsBook()).beat).toBeUndefined();
-    expect(forgeDrill(cold('softiron', 'leathercap'), new StatsBook()).beat).toBeUndefined();
+    expect(forgeDrill(cold('softiron', 'skullcap'), new StatsBook()).beat).toBeUndefined();
   });
 
   it('counts a note that missed its beat as cooled, not cracked', () => {
-    const drill = new DrillSession({ ...forgeDrill(hot('highcarbon', 'leathercap'), new StatsBook()), random: seededRandom(2), clock: () => 0 });
+    const drill = new DrillSession({ ...forgeDrill(hot('highcarbon', 'skullcap'), new StatsBook()), random: seededRandom(2), clock: () => 0 });
     let t = 0;
     drill.on('prompt', ({ item }) => {
       // Play the first and last of each row, letting the middle one miss its beat.

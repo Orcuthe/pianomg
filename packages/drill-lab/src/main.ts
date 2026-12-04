@@ -11,7 +11,11 @@ import {
   isBlueprint,
   isMetal,
   openBlueprints,
-  openMetals,
+  metalsFound,
+  ingotsFor,
+  ingotCost,
+  spendIngots,
+  strikesFor,
   opensNext,
   qualityFor,
   pieceTogether,
@@ -19,6 +23,7 @@ import {
   nextToPiece,
   scrapCost,
   type TierId,
+  type MetalId,
   type Quality,
   PlayerNameError,
   bestGear,
@@ -495,7 +500,7 @@ let forgeChoice: ForgeChoice = { metal: 'copper', blueprint: 'shiv', hot: false,
 function loadForgeChoice() {
   const player = store.player!;
   const c = player.choices;
-  const metals = openMetals(player);
+  const metals = metalsFound(player);
   const open = openBlueprints(player);
   const metalId = isMetal(c.forgeMetal) && metals.has(c.forgeMetal) ? c.forgeMetal : 'copper';
   const blueprintId = isBlueprint(c.forgeBlueprint) && open.has(c.forgeBlueprint) ? c.forgeBlueprint : WEAPONS[0]!.id;
@@ -537,25 +542,31 @@ function renderForge() {
 }
 function drawForgeChoices() {
   const player = store.player!;
-  const metals = openMetals(player);
+  const metals = metalsFound(player);
   const open = openBlueprints(player);
 
-  // Metals: every open one, by tier, then the next to open; the rest wait to be discovered.
+  // Metals: those found so far, by tier, with the ingots in hand. Raiders carry the rest.
   const metalEls: HTMLElement[] = [];
   let tier = '';
-  const shownMetals = METALS.filter((m, i) => metals.has(m.id) || (i > 0 && metals.has(METALS[i - 1]!.id)));
+  const shownMetals = METALS.filter((m) => metals.has(m.id));
   for (const m of shownMetals) {
     if (m.tier !== tier) metalEls.push(tierLabel((tier = m.tier)));
-    const isOpen = metals.has(m.id);
-    const b = choiceButton(m.name, isOpen ? m.about : howToOpen({ metal: m.id }), m.id === forgeChoice.metal, isOpen, () => {
+    const have = player.metals[m.id] ?? 0;
+    const b = choiceButton(`${m.name} ×${have}`, m.about, m.id === forgeChoice.metal, true, () => {
       forgeChoice.metal = m.id;
       saveForgeChoice();
       drawForgeChoices();
     }, m.colour);
-    if (!isOpen) b.classList.add('locked');
+    if (!have) b.classList.add('empty');
     metalEls.push(b);
   }
-  $('metals').replaceChildren(...metalEls, ...moreLine(METALS.length - shownMetals.length, 'metals'));
+  const unfound = METALS.length - shownMetals.length;
+  $('metals').replaceChildren(
+    ...metalEls,
+    ...(unfound
+      ? [Object.assign(document.createElement('p'), { className: 'more', textContent: `${unfound} more metals to discover. Raiders in Defend the Village carry metal: the finer metals on the far roads and in later waves.` })]
+      : []),
+  );
 
   // Weapons and armour: the open ones by tier, then the next locked one.
   for (const [host, list] of [['weapons', WEAPONS], ['armours', ARMOURS]] as const) {
@@ -567,7 +578,9 @@ function drawForgeChoices() {
       if (b.tier !== t) els.push(tierLabel(TIERS[(t = b.tier) as TierId].name));
       const isOpen = open.has(b.id);
       const best = player.inventory.filter((i) => i.blueprint === b.id).sort((x, y) => QUALITY_RANK[y.quality] - QUALITY_RANK[x.quality])[0];
-      const about = isOpen ? `${b.about}. ${b.strikes} strikes${best ? ` · best: ${QUALITY_NAMES[best.quality]}` : ''}` : howToOpen({ blueprint: b.id }, player);
+      const about = isOpen
+        ? `${b.about}. ${strikesFor({ blueprint: b.id, metal: forgeChoice.metal })} strikes, ${ingotCost(b.id)} ${ingotCost(b.id) === 1 ? 'ingot' : 'ingots'}${best ? ` · best: ${QUALITY_NAMES[best.quality]}` : ''}`
+        : howToOpen({ blueprint: b.id }, player);
       const button = choiceButton(b.name, about, b.id === forgeChoice.blueprint, isOpen, () => {
         forgeChoice.blueprint = b.id;
         saveForgeChoice();
@@ -603,15 +616,20 @@ function drawForgeChoices() {
   const notes = m.notes();
   const readiness = store.stats.readiness(notes);
   const heat = heatAvailable(readiness);
-  if (!heat.open && forgeChoice.hot) forgeChoice.hot = false;
   const hot = $<HTMLButtonElement>('hot');
-  $('cold').setAttribute('aria-pressed', String(!forgeChoice.hot));
-  hot.setAttribute('aria-pressed', String(forgeChoice.hot));
-  hot.disabled = !heat.open;
   const kind = blueprintOf(forgeChoice.blueprint).kind;
-  $('hotWhy').textContent = heat.open
-    ? `Forge the ${kind === 'weapon' ? 'weapon' : 'armour'} for real, against the clock${m.quick ? ' (a quicker heat for this metal)' : ''}.`
-    : heat.reason;
+  const ingots = ingotsFor(player, forgeChoice);
+  const canHeat = heat.open && ingots.enough;
+  if (!canHeat && forgeChoice.hot) forgeChoice.hot = false;
+  hot.setAttribute('aria-pressed', String(forgeChoice.hot));
+  $('cold').setAttribute('aria-pressed', String(!forgeChoice.hot));
+  hot.disabled = !canHeat;
+  const metalName = m.name.toLowerCase();
+  $('hotWhy').textContent = !heat.open
+    ? heat.reason
+    : !ingots.enough
+      ? `Needs ${ingots.need} ${metalName} ${ingots.need === 1 ? 'ingot' : 'ingots'}: you have ${ingots.have}. Raiders carry metal.`
+      : `Forge the ${kind === 'weapon' ? 'weapon' : 'armour'} for real${kind === 'weapon' ? ', against the clock' : ', to a steady beat'}${m.quick ? ' (a quicker heat)' : ''}. Uses ${ingots.need} ${metalName} ${ingots.need === 1 ? 'ingot' : 'ingots'}.`;
   const dark = $<HTMLInputElement>('darkQuench');
   dark.checked = forgeChoice.darkQuench || !!m.dark;
   dark.disabled = !!m.dark;
@@ -677,7 +695,8 @@ $('startForge').addEventListener('click', async () => {
   const b = blueprintOf(choice.blueprint);
   const m = metalOf(choice.metal);
   drillScreen(true);
-  scene.start(choice.blueprint, choice.metal, b.strikes);
+  const strikes = strikesFor(choice);
+  scene.start(choice.blueprint, choice.metal, strikes);
   view.run({
     title: `${choice.hot ? 'Hot forging' : 'Practice'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
@@ -686,7 +705,7 @@ $('startForge').addEventListener('click', async () => {
     onFinished: (summary, results) => {
       store.persist();
       // Stopped part-way: nothing made, but the notes played still count in the record.
-      if (results.length < b.strikes) return show('forge');
+      if (results.length < strikes) return show('forge');
       const score = scoreForging(results);
       const heat = heatAvailable(store.stats.readiness(m.notes()));
       $('forgeAgain').textContent = choice.hot ? 'Forge another' : heat.open ? 'Back to the Forge' : 'Practise again';
@@ -699,17 +718,24 @@ $('startForge').addEventListener('click', async () => {
         player.gold += gold;
         store.persist();
         lines.unshift(`+${gold} gold for the practice. You have ${player.gold}.`);
-        if (heat.open) lines.push(`Choose Hot forging to make the ${b.name.toLowerCase()} for real.`);
+        const ingots = ingotsFor(player, choice);
+        if (heat.open)
+          lines.push(
+            ingots.enough
+              ? `Choose Hot forging to make the ${b.name.toLowerCase()} for real.`
+              : `To make it for real you need ${ingots.need} ${m.name.toLowerCase()} ${ingots.need === 1 ? 'ingot' : 'ingots'} (you have ${ingots.have}): raiders in Defend the Village carry metal.`,
+          );
         $('forgedLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-        if (heat.open) {
+        if (heat.open && ingotsFor(player, choice).enough) {
           forgeChoice.hot = true;
           saveForgeChoice();
         }
         return show('forged');
       }
-      const before = { metals: openMetals(player), blueprints: openBlueprints(player) };
+      const before = { blueprints: openBlueprints(player) };
       const item = forgeItem(choice, results);
       player.inventory.push(item);
+      spendIngots(player, choice);
       store.persist();
       $('forgedCard').hidden = false;
       $('forgedTitle').textContent = item.quality === 'cracked' ? 'Forged, but cracked' : 'Forged!';
@@ -717,11 +743,11 @@ $('startForge').addEventListener('click', async () => {
       $('forgedName').textContent = item.name;
       $('forgedPower').textContent = `${b.kind === 'weapon' ? 'Attack' : 'Defence'} ${item.power}`;
       const lines = forgedLines({ ...item, armour: b.kind === 'armour' }, score, summary, heat);
-      const newMetals = METALS.filter((x) => openMetals(player).has(x.id) && !before.metals.has(x.id));
       const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
       for (const x of newBlueprints) lines.push(`New blueprint: the ${x.name.toLowerCase()}!`);
-      for (const x of newMetals) lines.push(`New metal: ${x.name.toLowerCase()} (${x.about.charAt(0).toLowerCase()}${x.about.slice(1)}).`);
-      if (!opensNext(item.quality) && !newBlueprints.length) lines.push('Forge it Fine or better for the skill to make the next one, and to open the next metal.');
+      const left = player.metals[choice.metal] ?? 0;
+      lines.push(`Used ${ingotCost(b.id)} ${m.name.toLowerCase()} ${ingotCost(b.id) === 1 ? 'ingot' : 'ingots'}: ${left} left.`);
+      if (!opensNext(item.quality) && !newBlueprints.length) lines.push('Forge it Fine or better for the skill to make the next one.');
       else if (opensNext(item.quality) && !newBlueprints.length) {
         const next = BLUEPRINTS[BLUEPRINTS.findIndex((x) => x.id === b.id) + 1];
         if (next && next.kind === b.kind && !openBlueprints(player).has(next.id)) lines.push(`You have the skill for the ${next.name.toLowerCase()}. ${howToOpen({ blueprint: next.id }, player).replace(/^Skill: done\. /, '')}`);
@@ -803,7 +829,8 @@ async function startSiege() {
     onFinished: ({ finished, defeatedKinds, session, completed }) => {
       store.persist();
       if (!completed) return show('siege');
-      const rewards = siegeRewards(defeatedKinds as OgreKind[], finished.breaches, finished.held, Math.random);
+      const rewards = siegeRewards(defeatedKinds as OgreKind[], finished.breaches, finished.held, Math.random, choice);
+      const before = metalsFound(player);
       recordDefence(player, choice, rewards);
       store.persist();
       lastSiege = { ...choice, held: finished.held };
@@ -814,6 +841,7 @@ async function startSiege() {
         `You stopped ${finished.defeated} of ${w.count} ogres${finished.breaches ? `; ${finished.breaches} reached the wall` : ', and none reached the wall'}.`,
         asked ? `${firstTry} of ${asked} boulders read right first time (${Math.round((firstTry / asked) * 100)}%).` : '',
         rewards.gold ? `+${rewards.gold} gold. You now have ${player.gold}.` : `No gold this time. You have ${player.gold}.`,
+        metalLine(rewards.metals, before),
         rewards.scraps
           ? `Found ${rewards.scraps === 1 ? 'a blueprint scrap' : `${rewards.scraps} blueprint scraps`}. You have ${player.scraps}: piece blueprints together at the Forge.`
           : '',
@@ -950,6 +978,14 @@ $('startDash').addEventListener('click', () => void startDash());
 $('dashAgain').addEventListener('click', () => void startDash());
 $('dashChange').addEventListener('click', () => show('dash'));
 
+/** The metal a defence brought in, with any new to the smith called out. */
+function metalLine(metals: Partial<Record<MetalId, number>>, before: Set<MetalId>): string {
+  const got = METALS.filter((m) => (metals[m.id] ?? 0) > 0);
+  if (!got.length) return 'No metal this time.';
+  const parts = got.map((m) => `${metals[m.id]} ${m.name.toLowerCase()}${before.has(m.id) ? '' : ' (new!)'}`);
+  return `Metal for the Forge: ${parts.join(', ')}.`;
+}
+
 // ---- Microphone check-up ----
 let diagResult: CheckupResult | null = null;
 function renderDiag() {
@@ -1031,6 +1067,7 @@ function renderGear() {
   $('gearEmpty').hidden = items.length > 0;
   $('gearPurse').textContent =
     `Gold: ${player.gold}.` +
+    ` Metal: ${METALS.filter((m) => (player.metals[m.id] ?? 0) > 0).map((m) => `${m.name.toLowerCase()} ×${player.metals[m.id]}`).join(', ') || 'none'}.` +
     (player.scraps ? ` Blueprint scraps: ${player.scraps}, to piece blueprints together at the Forge.` : ' No blueprint scraps yet: raiders sometimes carry them.');
   $('gearList').replaceChildren(
     ...items.map((item) => {
