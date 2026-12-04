@@ -56,6 +56,8 @@ export interface TargetSettings {
   concurrent?: number;
   /** Hits each target needs, by its index. Default 1. */
   toughness?: (index: number) => number;
+  /** Which side a target comes from, by its note (such as treble from the right). Default: either, at random. */
+  side?: (note: DrillNote) => Side;
   /** A label for each target, by index, for the app (kept on `Target.tag`). */
   tag?: (index: number) => string;
   /**
@@ -237,11 +239,12 @@ export class TargetSession {
     const index = this.spawned++;
     const toughness = Math.max(1, Math.round(this.settings.toughness?.(index) ?? 1));
     const travel = this.travelTime();
+    const note = this.freshNote();
     const target: Target = {
       id: this.nextId++,
       index,
-      side: this.random() < 0.5 ? 'left' : 'right',
-      note: this.freshNote(),
+      side: this.settings.side ? this.settings.side(note) : this.random() < 0.5 ? 'left' : 'right',
+      note,
       hitsLeft: toughness,
       toughness,
       appeared: now,

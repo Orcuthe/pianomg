@@ -105,6 +105,8 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
     recover: OGRE_RECOVERY,
     // …onto a note close by on the same stave, so it shifts its boulder rather than leaping.
     nextNear: 3,
+    // Treble attackers come from the right, for the right hand; bass from the left, for the left.
+    side: (note) => (note.clef === 'treble' ? 'right' : 'left'),
     stats,
   };
 }

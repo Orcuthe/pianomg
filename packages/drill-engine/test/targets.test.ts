@@ -74,6 +74,21 @@ describe('several notes at once', () => {
     }
   });
 
+  it('sends each target in from the side its note asks for', () => {
+    const { s } = siege({ pool: NOTE_SETS.grandStaff(), count: 30, concurrent: 3, spacing: 0, side: (n) => (n.clef === 'treble' ? 'right' : 'left') });
+    s.start(0);
+    const seen: Array<[string, string]> = [];
+    for (let t = 0; t < 40 && !s.finished; t += 0.5) {
+      s.tick(t);
+      for (const target of s.live) {
+        seen.push([target.note.clef, target.side]);
+        s.heard({ midi: target.note.pitch.midi, time: t });
+      }
+    }
+    expect(seen.length).toBeGreaterThan(10);
+    for (const [clef, side] of seen) expect(side).toBe(clef === 'treble' ? 'right' : 'left');
+  });
+
   it('makes a tough target need a different note for each hit, and pushes it back', () => {
     const { s, events } = siege({ concurrent: 1, toughness: () => 3, travel: { start: 10, min: 10, max: 10, factor: 1 } });
     s.start(0);

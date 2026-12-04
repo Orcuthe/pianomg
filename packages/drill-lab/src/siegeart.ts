@@ -1,12 +1,19 @@
 import { staffPosition, type DrillNote, type Target } from '@pianomg/drill-engine';
+import { BASS_CLEF_CURL, BASS_CLEF_DOTS, TREBLE_CLEF } from './clefs.js';
 import { Effects, OGRE_DEFS, OgreSprite, type Armour, type OgreLook } from './ogre.js';
+import { VultureFlock } from './vulture.js';
 
 /**
  * The battlefield for Defend the Village: a grand stave across the screen with the village tower in
- * the middle, sky above and meadow below. Each ogre carries its boulder (the note) overhead along
- * that note's own line or space, with ledger lines as on sheet music; archers shoot from the tower's
- * slits straight along the line of the note played. The ogres are sprites (see `ogre.ts`), animated
- * here every frame; the app moves them along their roads with `place()`.
+ * the middle, sky above and meadow below. Treble notes come from the right, carried by ogres walking
+ * below their boulders; bass notes from the left, carried by vultures flying above theirs. Each
+ * boulder (the note) travels along its own line or space, with ledger lines as on sheet music, and
+ * archers shoot from the tower's slits straight along the line of the note played. The attackers are
+ * sprites (`ogre.ts`, `vulture.ts`), animated here every frame; the app moves them with `place()`.
+ *
+ * The tower and the attackers are faded, so the stave, the clefs and the boulders stand out. The
+ * tower's stone courses line up with the stave's lines; it carries both clefs, the bass clef's dots
+ * a split window, with slits facing the treble road on the right and the bass road on the left.
  *
  * Layers, back to front: sky and meadow, the ogres' bodies, the stave, the tower, the boulders
  * (always above the lines, so no note is hidden), then arrows and effects.
@@ -18,7 +25,7 @@ export const FIELD_H = 320;
 const SPACE = 12;
 const TREBLE_BOTTOM = 124; // E4
 const BASS_BOTTOM = 232; // G2
-const WALL_HALF = 24;
+const WALL_HALF = 28;
 /** Narrowest and widest field: shorter roads make room for a bigger stave when the screen allows. */
 export const FIELD_MIN_W = 560;
 const MAX_W = 1000;
@@ -47,6 +54,19 @@ function el<K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string,
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   parent?.appendChild(e);
   return e;
+}
+
+/** What the battlefield needs of an attacker: ogres and vultures both have these. */
+interface Attacker {
+  x: number;
+  readonly boulder: [number, number];
+  readonly depth: number;
+  raise(): void;
+  update(dt: number): void;
+  remove(): void;
+  stagger(newY: number, ledgers: number[]): void;
+  knockOut(onDone: () => void): void;
+  smash(face: number, onImpact: (x: number, y: number) => void, onDone: () => void): void;
 }
 
 /** How each kind of ogre looks: grunts small and green, brutes bigger, chieftains crowned. */
@@ -81,9 +101,9 @@ export class Battlefield {
   private flashes!: SVGGElement;
   private fx!: Effects;
   private W = MAX_W;
-  private sprites = new Map<number, OgreSprite>();
+  private sprites = new Map<number, Attacker>();
   /** Sprites still animating after their target is gone (knocked out, or smashing the tower). */
-  private leaving = new Set<OgreSprite>();
+  private leaving = new Set<Attacker>();
   private arrows: Arrow[] = [];
   /** Arrows in flight towards each target, so its hit plays out when the arrow lands. */
   private incoming = new Map<number, Arrow>();
@@ -141,7 +161,8 @@ export class Battlefield {
     el('path', { d: `M0 ${H - 14} Q${W * 0.3} ${H - 28} ${W * 0.6} ${H - 18} T${W} ${H - 20} V${H} H0Z`, fill: '#6b9a49' }, scene);
     el('rect', { x: 0, y: VELLUM_TOP, width: W, height: VELLUM_BOTTOM - VELLUM_TOP, fill: '#f6efdc', opacity: 0.9 }, scene);
 
-    const bodies = el('g', { class: 'bodies', opacity: 0.94 }, scene);
+    // Faded, so the stave, the clefs and the boulders stand out.
+    const bodies = el('g', { class: 'bodies', opacity: 0.62 }, scene);
     const lines = el('g', { stroke: '#2b2b33', 'stroke-width': 1.3 }, scene);
     for (const bottom of [TREBLE_BOTTOM, BASS_BOTTOM]) {
       for (let i = 0; i < 5; i++) el('line', { x1: 14, x2: W - 14, y1: bottom - i * SPACE, y2: bottom - i * SPACE }, lines);
@@ -170,41 +191,69 @@ export class Battlefield {
     this.host.appendChild(svg);
   }
 
-  /** The village tower: stone courses, battlements, a flag, arrow slits facing both roads, a door. */
+  /**
+   * The village tower: stone courses that line up with the stave's lines, battlements and a flag,
+   * both clefs carved in it, the bass clef's dots a split window, slits facing the treble road on
+   * the right and the bass road on the left, and a door. Faded, behind the stave and the boulders.
+   */
   private drawTower(parent: SVGGElement): SVGGElement {
     const x0 = this.wallX - WALL_HALF;
     const x1 = this.wallX + WALL_HALF;
-    const top = 22;
+    const top = 16;
     const bottom = FIELD_H - 10;
     const g = el('g', { class: 'tower' }, parent);
-    let s = `<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bottom - top}" fill="#8e887c" stroke="#3c3832" stroke-width="2.5"/>`;
-    for (let r = 0, y = top + 2; y < bottom - 2; r++, y += 14) {
-      const h = Math.min(13, bottom - 2 - y);
+    // Faded by being pale and quiet rather than see-through, so it still reads as solid stone.
+    const body = el('g', {}, g);
+    let s = `<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bottom - top}" fill="#bdb7ab" stroke="#958f83" stroke-width="2"/>`;
+    // Courses a stave space high, so the joints fall on the stave's lines (which are 12 apart, from 76).
+    for (let r = 0, y = top + 1; y < bottom - 2; r++, y += SPACE) {
+      const h = Math.min(SPACE - 1.5, bottom - 2 - y);
       for (let x = x0 + 1.5 - (r % 2 ? 8 : 0); x < x1 - 1.5; x += 16) {
         const a = Math.max(x0 + 1.5, x);
         const b = Math.min(x1 - 1.5, x + 15);
-        if (b - a > 3) s += `<rect x="${a.toFixed(1)}" y="${y}" width="${(b - a).toFixed(1)}" height="${h}" rx="2" fill="${(r * 3 + Math.round(x)) % 5 < 2 ? '#a19b8e' : '#aca598'}"/>`;
+        if (b - a > 3) s += `<rect x="${a.toFixed(1)}" y="${y.toFixed(1)}" width="${(b - a).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${(r * 3 + Math.round(x)) % 5 < 2 ? '#d6d1c6' : '#dfdad0'}"/>`;
       }
     }
-    for (let c = 0; c < 4; c++) s += `<rect x="${x0 + c * ((x1 - x0 - 10) / 3)}" y="${top - 12}" width="10" height="13" fill="#aca598" stroke="#3c3832" stroke-width="2"/>`;
-    s += `<path d="M${this.wallX} ${top - 12} V${top - 34}" stroke="#3c3832" stroke-width="2"/><path d="M${this.wallX} ${top - 33} L${this.wallX + 18} ${top - 28} L${this.wallX} ${top - 22}Z" fill="#c99a1e" stroke="#3c3832" stroke-width="1.5"/>`;
-    // Arrow slits in both faces, beside each stave: the archers shoot from these.
-    for (const y of [TREBLE_BOTTOM - 3.4 * SPACE, TREBLE_BOTTOM - 1.4 * SPACE, BASS_BOTTOM - 3.4 * SPACE, BASS_BOTTOM - 1.4 * SPACE])
-      for (const x of [x0 + 5, x1 - 9]) s += `<rect x="${x - 2}" y="${y - 2}" width="8" height="20" rx="2" fill="#bdb6a8"/><rect x="${x}" y="${y}" width="4" height="16" rx="1.5" fill="#1d1b18"/>`;
+    for (let c = 0; c < 4; c++) s += `<rect x="${x0 + c * ((x1 - x0 - 10) / 3)}" y="${top - 12}" width="10" height="13" fill="#dfdad0" stroke="#958f83" stroke-width="2"/>`;
+    s += `<path d="M${this.wallX} ${top - 12} V${top - 30}" stroke="#958f83" stroke-width="2"/><path d="M${this.wallX} ${top - 29} L${this.wallX + 16} ${top - 24} L${this.wallX} ${top - 19}Z" fill="#e2c36e" stroke="#a8955e" stroke-width="1.5"/>`;
+    // A slit window, centred in a course (a stave space).
+    const slit = (x: number, y: number, w = 4, h = 8) =>
+      `<rect x="${(x - w / 2 - 2).toFixed(1)}" y="${(y - h / 2 - 1.5).toFixed(1)}" width="${w + 4}" height="${h + 3}" rx="2" fill="#ebe7de"/><rect x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w}" height="${h}" rx="1.5" fill="#4a453d"/>`;
+    // Treble slits on the right, facing the ogres' road; bass on the left, facing the vultures'.
+    for (let i = 0; i < 4; i++) s += slit(x1 - 6, TREBLE_BOTTOM - SPACE / 2 - i * SPACE);
+    for (let i = 0; i < 4; i++) s += slit(x0 + 6, BASS_BOTTOM - SPACE / 2 - i * SPACE);
     // The door, at the foot of the tower.
     const d0 = this.wallX - 11;
     const d1 = this.wallX + 11;
-    s += `<path d="M${d0 - 2} ${bottom} V${bottom - 22} Q${this.wallX} ${bottom - 40} ${d1 + 2} ${bottom - 22} V${bottom}Z" fill="#bdb6a8"/><path d="M${d0} ${bottom} V${bottom - 21} Q${this.wallX} ${bottom - 36} ${d1} ${bottom - 21} V${bottom}Z" fill="#7a5430" stroke="#3a2614" stroke-width="1.8"/>`;
-    s += `<path d="M${d0} ${bottom - 18} H${d1} M${d0} ${bottom - 7} H${d1}" stroke="#3b4148" stroke-width="2.2"/><circle cx="${d1 - 4}" cy="${bottom - 12}" r="1.8" fill="none" stroke="#3b4148" stroke-width="1.3"/>`;
-    g.innerHTML = s;
+    s += `<path d="M${d0 - 2} ${bottom} V${bottom - 22} Q${this.wallX} ${bottom - 40} ${d1 + 2} ${bottom - 22} V${bottom}Z" fill="#ebe7de"/><path d="M${d0} ${bottom} V${bottom - 21} Q${this.wallX} ${bottom - 36} ${d1} ${bottom - 21} V${bottom}Z" fill="#b39a7c" stroke="#8a7458" stroke-width="1.6"/>`;
+    s += `<path d="M${d0} ${bottom - 18} H${d1} M${d0} ${bottom - 7} H${d1}" stroke="#8d8f93" stroke-width="2"/>`;
+    body.innerHTML = s;
+    // The clefs, carved: a light lower edge where the groove catches the light, the groove darker.
+    const k = SPACE / 250;
+    const carve = (path: string, x: number, y: number) =>
+      `<path d="${path}" transform="translate(${(x + 0.8).toFixed(1)} ${(y + 1).toFixed(1)}) scale(${k} ${-k})" fill="#efe9dc" opacity=".8"/><path d="${path}" transform="translate(${x.toFixed(1)} ${y}) scale(${k} ${-k})" fill="#4a453d"/>`;
+    const carving = el('g', {}, g);
+    const bassX = this.wallX - 17;
+    let c = carve(TREBLE_CLEF, this.wallX - (671 * k) / 2 - 2, TREBLE_BOTTOM - SPACE) + carve(BASS_CLEF_CURL, bassX, BASS_BOTTOM - 3 * SPACE);
+    // The bass clef's dots: one window, split by the F line's joint.
+    const dotX = bassX + BASS_CLEF_DOTS.x * k;
+    const dot = BASS_CLEF_DOTS.size * k;
+    for (const y of [BASS_BOTTOM - 3.5 * SPACE, BASS_BOTTOM - 2.5 * SPACE]) c += slit(dotX, y, dot, SPACE - 4);
+    carving.innerHTML = c;
     return g;
   }
 
   /** A new ogre at the start of its road. */
   spawn(target: Target): void {
-    const kind = KINDS[target.tag ?? 'grunt'] ?? KINDS.grunt!;
-    const look: OgreLook = { ...kind, armour: armourFor(target.hitsLeft), facing: target.side === 'right' ? 1 : -1 };
-    const sprite = new OgreSprite(this.layers, this.fx, look, noteY(target.note), ledgers(target.note));
+    let sprite: Attacker;
+    if (target.side === 'left') {
+      // Bass, from the left: a flock of vultures, one bird for each hit it takes.
+      sprite = new VultureFlock(this.layers, this.fx, target.hitsLeft, 1, noteY(target.note), ledgers(target.note), FIELD_H - 22);
+    } else {
+      const kind = KINDS[target.tag ?? 'grunt'] ?? KINDS.grunt!;
+      const look: OgreLook = { ...kind, armour: armourFor(target.hitsLeft), facing: 1 };
+      sprite = new OgreSprite(this.layers, this.fx, look, noteY(target.note), ledgers(target.note));
+    }
     this.sprites.set(target.id, sprite);
     this.place(target, 0);
   }
@@ -248,7 +297,8 @@ export class Battlefield {
    */
   shoot(note: DrillNote, at: { target: Target; progress: number } | null): void {
     const y = noteY(note);
-    const sides: Array<'left' | 'right'> = at ? [at.target.side] : ['left', 'right'];
+    // A miss flies along its own stave's road: treble to the right, bass to the left.
+    const sides: Array<'left' | 'right'> = at ? [at.target.side] : [note.clef === 'treble' ? 'right' : 'left'];
     for (const side of sides) {
       const dir = side === 'left' ? -1 : 1;
       const from = this.wallX + dir * (WALL_HALF + 3);
