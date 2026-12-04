@@ -61,6 +61,30 @@ export class SiegeRun {
     this.session?.heard(note);
   }
 
+  /** Potions: mend a breach; hold the raiders still; light the landmark lines for a while. */
+  mend(): boolean {
+    const ok = !!this.session?.mend();
+    if (ok) {
+      this.field.mend();
+      this.refresh?.();
+      this.say('The tower is mended!', 'good');
+    }
+    return ok;
+  }
+  hold(seconds: number): void {
+    this.session?.holdAll(seconds, now());
+    this.say(`The raiders stand still for ${seconds} seconds. Read carefully!`, 'good');
+  }
+  lightLandmarks(seconds: number): void {
+    this.field.setClarity(true, this.landmarks);
+    clearTimeout(this.lightTimer);
+    this.lightTimer = setTimeout(() => this.field.setClarity(false, this.landmarks), seconds * 1000);
+    this.say(`Every landmark is lit, the Cs too, for ${seconds} seconds.`, 'good');
+  }
+  private refresh: (() => void) | null = null;
+  private lightTimer: ReturnType<typeof setTimeout> | undefined;
+  private landmarks = false;
+
   stop(): void {
     this.stopping = true;
     this.session?.finish(now());
@@ -73,6 +97,8 @@ export class SiegeRun {
 
   run(opts: { title: string; waveNumber: number; walls: number; settings: TargetSettings; landmarks: boolean; onFinished(outcome: SiegeOutcome): void }): void {
     this.stopping = false;
+    this.landmarks = opts.landmarks;
+    clearTimeout(this.lightTimer);
     this.field.reset(opts.landmarks);
     this.strip.fit(opts.settings.pool.map((n) => n.pitch.midi));
     this.strip.clear();
@@ -86,9 +112,11 @@ export class SiegeRun {
       this.el.progress.textContent = `Wave ${opts.waveNumber}`;
       this.el.coming.textContent = `${opts.settings.count - s.defeated - s.breaches}`;
       this.el.stopped.textContent = `${s.defeated}`;
-      this.el.wall.textContent = '■'.repeat(Math.max(0, opts.walls - s.breaches)) + '□'.repeat(Math.min(opts.walls, s.breaches));
-      this.el.wall.setAttribute('aria-label', `${Math.max(0, opts.walls - s.breaches)} of ${opts.walls}`);
+      const down = s.breaches - s.mended;
+      this.el.wall.textContent = '■'.repeat(Math.max(0, opts.walls - down)) + '□'.repeat(Math.min(opts.walls, down));
+      this.el.wall.setAttribute('aria-label', `${Math.max(0, opts.walls - down)} of ${opts.walls}`);
     };
+    this.refresh = progress;
     const flash = (midi: number, mark: 'right' | 'wrong') => {
       this.strip.mark(midi, mark);
       setTimeout(() => this.strip.mark(midi, null), mark === 'right' ? 350 : 700);

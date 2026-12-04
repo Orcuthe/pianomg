@@ -95,6 +95,8 @@ interface Arrow {
 
 export class Battlefield {
   private svg!: SVGSVGElement;
+  private glow: SVGElement | null = null;
+  private clarityLines: SVGElement | null = null;
   /** When each attacker was last placed, for smooth knock-backs. */
   private readonly placed = new Map<number, number>();
   private layers!: { bodies: SVGGElement; rocks: SVGGElement; fx: SVGGElement };
@@ -179,8 +181,18 @@ export class Battlefield {
       for (let i = 0; i < 5; i++) el('line', { x1: 14, x2: W - 14, y1: bottom - i * SPACE, y2: bottom - i * SPACE }, lines);
     }
     el('line', { x1: 14, x2: 14, y1: TREBLE_BOTTOM - 4 * SPACE, y2: BASS_BOTTOM, stroke: '#2b2b33', 'stroke-width': 1.6 }, scene);
-    if (landmarks) {
-      const glow = el('g', { stroke: 'rgba(240,180,0,0.5)', 'stroke-width': 4 }, scene);
+    {
+      const glow = el('g', { stroke: 'rgba(240,180,0,0.5)', 'stroke-width': 4, class: 'glow' }, scene);
+      glow.style.display = landmarks ? '' : 'none';
+      this.glow = glow;
+      // A potion of clarity lights the Cs too: C5 and C3 in their spaces, and middle C.
+      const cs = el('g', { stroke: 'rgba(240,180,0,0.32)', class: 'clarity' }, scene);
+      cs.style.display = 'none';
+      el('line', { x1: 60, x2: W - 14, y1: TREBLE_BOTTOM - 2.5 * SPACE, y2: TREBLE_BOTTOM - 2.5 * SPACE, 'stroke-width': 8 }, cs);
+      el('line', { x1: 60, x2: W - 14, y1: BASS_BOTTOM - 1.5 * SPACE, y2: BASS_BOTTOM - 1.5 * SPACE, 'stroke-width': 8 }, cs);
+      el('line', { x1: 60, x2: W - 14, y1: TREBLE_BOTTOM + SPACE, y2: TREBLE_BOTTOM + SPACE, 'stroke-width': 4 }, cs);
+      el('line', { x1: 60, x2: W - 14, y1: BASS_BOTTOM - 5 * SPACE, y2: BASS_BOTTOM - 5 * SPACE, 'stroke-width': 4 }, cs);
+      this.clarityLines = cs;
       el('line', { x1: 60, x2: W - 14, y1: TREBLE_BOTTOM - SPACE, y2: TREBLE_BOTTOM - SPACE }, glow); // G4
       el('line', { x1: 60, x2: W - 14, y1: BASS_BOTTOM - 3 * SPACE, y2: BASS_BOTTOM - 3 * SPACE }, glow); // F3
     }
@@ -348,6 +360,20 @@ export class Battlefield {
       },
       () => this.leaving.delete(sprite),
     );
+  }
+
+  /** A potion of clarity: every landmark lit, the Cs too; off puts it back as it was. */
+  setClarity(on: boolean, landmarks: boolean): void {
+    if (this.glow) this.glow.style.display = on || landmarks ? '' : 'none';
+    if (this.clarityLines) this.clarityLines.style.display = on ? '' : 'none';
+  }
+
+  /** Mend the tower: the last crack goes, with a flash of green. */
+  mend(): void {
+    this.cracks.lastElementChild?.remove();
+    this.tower.classList.remove('mended');
+    void this.tower.getBoundingClientRect();
+    this.tower.classList.add('mended');
   }
 
   /** A wrong key: the note that was played, in red, on the tower where the archers loosed, for a moment. */
