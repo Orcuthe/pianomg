@@ -36,6 +36,59 @@ describe('several notes at once', () => {
     expect(s.defeated).toBe(1);
   });
 
+  it('lets a tough target recover after a hit: standing still, not hittable, its new note shown afterwards', () => {
+    const { s, events } = siege({ concurrent: 1, toughness: () => 2, pushBack: 0, recover: 2, travel: { start: 10, min: 10, max: 10, factor: 1 } });
+    s.start(0);
+    const t = s.live[0]!;
+    s.heard({ midi: t.note.pitch.midi, time: 4 });
+    expect(t.hitsLeft).toBe(1);
+    // Stood still at 40% of the road while it recovers, then walks on from there.
+    expect(s.progress(t, 4.5)).toBeCloseTo(0.4);
+    expect(s.progress(t, 5.9)).toBeCloseTo(0.4);
+    expect(s.progress(t, 7)).toBeCloseTo(0.5);
+    // Its new note can't be played before it's lifted…
+    s.heard({ midi: t.note.pitch.midi, time: 5 });
+    expect(t.hitsLeft).toBe(1);
+    // …and its reading time counts from then.
+    s.heard({ midi: t.note.pitch.midi, time: 7 });
+    const hits = events.filter(([e]) => e === 'hit').map(([, v]) => v as TargetEvents['hit']);
+    expect(hits).toHaveLength(2);
+    expect(hits[1]!.reaction).toBeCloseTo(1);
+    expect(hits[1]!.defeated).toBe(true);
+  });
+
+  it('keeps a tough target’s next note near the last, on the same stave, when asked', async () => {
+    const { staffPosition } = await import('../src/index.js');
+    for (let seed = 1; seed <= 30; seed++) {
+      const { s } = siege({ pool: NOTE_SETS.grandStaff(), concurrent: 1, toughness: () => 3, nextNear: 3, random: seededRandom(seed), travel: { start: 10, min: 10, max: 10, factor: 1 } });
+      s.start(0);
+      const t = s.live[0]!;
+      for (let hit = 0; hit < 2; hit++) {
+        const before = t.note;
+        s.heard({ midi: before.pitch.midi, time: 1 + hit });
+        expect(t.note.clef).toBe(before.clef);
+        const steps = Math.abs(staffPosition(t.note.pitch) - staffPosition(before.pitch));
+        expect(steps).toBeGreaterThan(0);
+        expect(steps).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it('sends each target in from the side its note asks for', () => {
+    const { s } = siege({ pool: NOTE_SETS.grandStaff(), count: 30, concurrent: 3, spacing: 0, side: (n) => (n.clef === 'treble' ? 'right' : 'left') });
+    s.start(0);
+    const seen: Array<[string, string]> = [];
+    for (let t = 0; t < 40 && !s.finished; t += 0.5) {
+      s.tick(t);
+      for (const target of s.live) {
+        seen.push([target.note.clef, target.side]);
+        s.heard({ midi: target.note.pitch.midi, time: t });
+      }
+    }
+    expect(seen.length).toBeGreaterThan(10);
+    for (const [clef, side] of seen) expect(side).toBe(clef === 'treble' ? 'right' : 'left');
+  });
+
   it('makes a tough target need a different note for each hit, and pushes it back', () => {
     const { s, events } = siege({ concurrent: 1, toughness: () => 3, travel: { start: 10, min: 10, max: 10, factor: 1 } });
     s.start(0);

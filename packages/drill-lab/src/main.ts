@@ -26,7 +26,7 @@ import {
   type OgreKind,
   type RoadsId,
 } from '@pianomg/keyquest-core';
-import { Battlefield } from './siegeart.js';
+import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
 import { shareFiles } from './share.js';
@@ -332,8 +332,8 @@ function fitBattlefield() {
     }, 0);
   const main = getComputedStyle(document.querySelector('main')!);
   const room = innerHeight - others - parseFloat(main.paddingTop) - parseFloat(main.paddingBottom) - 12;
-  // No taller than the narrowest field (290 high by 560 wide) needs at this width.
-  $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * 290) / 560))}px`;
+  // No taller than the narrowest field needs at this width.
+  $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
 function drillScreen(mode: boolean | 'siege') {
@@ -818,7 +818,12 @@ addEventListener('resize', () => {
 void document.fonts?.load('30px Bravura').then(() => document.body.dataset.screen === 'drill' && view.draw());
 
 // Read-only, for automated play-through tests: which notes the drill is asking.
-(globalThis as { keyquestTest?: object }).keyquestTest = { asking: () => view.asking, ogres: () => siege.liveNotes };
+(globalThis as { keyquestTest?: object }).keyquestTest = {
+  asking: () => view.asking,
+  ogres: () => siege.liveNotes,
+  /** Play a note as if from a keyboard (for automated tests). */
+  play: (midi: number) => inputs.onNote({ type: 'on', midi, time: performance.now() / 1000, source: 'midi', confidence: 1 }),
+};
 
 // The screen keys, and a digital piano in the Android app, start straight away, so a Bluetooth
 // piano reconnects while the village is showing. The microphone and Web MIDI wait for a tap.

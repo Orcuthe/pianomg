@@ -1,5 +1,5 @@
 import { TargetSession, parseNote, type TargetEvents, type TargetSettings } from '@pianomg/drill-engine';
-import type { OgreKind } from '@pianomg/keyquest-core';
+import { OGRE_RECOVERY, type OgreKind } from '@pianomg/keyquest-core';
 import type { Inputs, PlayedKey } from './inputs.js';
 import type { KeyStrip } from './keys.js';
 import type { Battlefield } from './siegeart.js';
@@ -80,7 +80,8 @@ export class SiegeRun {
     this.session = s;
     const defeatedKinds: OgreKind[] = [];
     this.el.title.textContent = opts.title;
-    const expectLive = () => this.inputs.expect(s.live.map((t) => t.note.pitch.midi));
+    // Only the notes showing: an ogre picking its boulder up again isn't showing its new note yet.
+    const expectLive = () => this.inputs.expect(s.live.filter((t) => now() >= t.recoveringUntil).map((t) => t.note.pitch.midi));
     const progress = () => {
       this.el.progress.textContent = `Wave ${opts.waveNumber}`;
       this.el.coming.textContent = `${opts.settings.count - s.defeated - s.breaches}`;
@@ -104,11 +105,25 @@ export class SiegeRun {
       if (defeated) {
         this.field.defeat(target);
         defeatedKinds.push((target.tag ?? 'grunt') as OgreKind);
-        const who = target.tag === 'chieftain' ? 'The chieftain is beaten!' : target.tag === 'brute' ? 'The brute falls!' : 'Down it goes!';
+        const who =
+          target.side === 'left'
+            ? 'Snip! The last rope goes, and down drops the boulder!'
+            : target.tag === 'chieftain'
+              ? 'The chieftain is beaten!'
+              : target.tag === 'brute'
+                ? 'The brute falls!'
+                : 'Down it goes!';
         this.say(who, 'good');
       } else {
         this.field.stagger(target);
-        this.say(`Hit! It staggers and lifts its boulder to a new note: ${target.hitsLeft} more ${target.hitsLeft === 1 ? 'hit' : 'hits'}.`, 'good');
+        setTimeout(() => this.session === s && expectLive(), OGRE_RECOVERY * 1000 + 30);
+        const more = `${target.hitsLeft} more ${target.hitsLeft === 1 ? 'hit' : 'hits'}`;
+        this.say(
+          target.side === 'left'
+            ? `Snip! One vulture flaps off, and the rest haul the boulder to a new note: ${more}.`
+            : `Hit! Its armour flies off, and it picks its boulder up again: ${more}.`,
+          'good',
+        );
       }
       expectLive();
       progress();
@@ -124,13 +139,18 @@ export class SiegeRun {
     s.on('breach', (target) => {
       this.field.breach(target, s.breaches);
       expectLive();
-      this.say('Crash! An ogre reached the wall.', 'bad');
+      this.say(target.side === 'left' ? 'Crash! The vultures swung their boulder into the tower.' : 'Crash! An ogre smashed its boulder into the tower.', 'bad');
       progress();
     });
     s.on('finished', (finished) => {
       if (this.session !== s) return;
-      this.field.clear();
-      opts.onFinished({ finished, defeatedKinds, session: s, completed: !this.stopping });
+      // Let the last knock-out, or the last smash into the tower, play out before the results.
+      const stopped = this.stopping;
+      setTimeout(() => {
+        if (this.session !== s) return;
+        this.field.clear();
+        opts.onFinished({ finished, defeatedKinds, session: s, completed: !stopped });
+      }, stopped ? 0 : 2500);
     });
 
     progress();

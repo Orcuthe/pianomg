@@ -50,6 +50,9 @@ export function hitsFor(kind: OgreKind, power: number): number {
   return Math.max(1, Math.min(3, Math.ceil(OGRES[kind].health / Math.max(1, power))));
 }
 
+/** Seconds a tough ogre takes, after a hit it survives, to pick its boulder up again. */
+export const OGRE_RECOVERY = 1.9;
+
 export interface Wave {
   number: number;
   /** Ogres in the wave. */
@@ -97,6 +100,13 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
     toughness: (i) => hitsFor(w.kinds[i] ?? 'grunt', power),
     tag: (i) => w.kinds[i] ?? 'grunt',
     judge: { fizzle: { wrong: 2, within: 1, cooldown: 1 } },
+    // A tough ogre drops its boulder when hit and picks it up again: the arrow's flight and that
+    // take about this long, and meanwhile it stands still and its new note isn't showing yet.
+    recover: OGRE_RECOVERY,
+    // …onto a note close by on the same stave, so it shifts its boulder rather than leaping.
+    nextNear: 3,
+    // Treble attackers come from the right, for the right hand; bass from the left, for the left.
+    side: (note) => (note.clef === 'treble' ? 'right' : 'left'),
     stats,
   };
 }
