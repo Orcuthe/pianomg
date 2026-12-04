@@ -32,7 +32,7 @@ interface PlayerControl extends HTMLElement {
   player: PracticePlayer | undefined;
 }
 
-const LISTENING_NAMES: Record<Listening, string> = { off: 'Off', keys: 'Screen keys', piano: 'Digital piano', mic: 'Microphone' };
+const LISTENING_NAMES: Record<Listening, string> = { off: 'None', keys: 'Screen keys', piano: 'Digital piano', mic: 'Microphone' };
 const PRACTICE_NAMES: Record<PracticeMode, string> = { listen: 'Hear it', wait: 'Wait for me', along: 'Play along' };
 const PRACTICE_HINTS: Record<PracticeMode, string> = {
   listen: 'PianOMG plays the music. The hands row picks which hands you hear.',

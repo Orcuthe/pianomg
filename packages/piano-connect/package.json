@@ -1,0 +1,34 @@
+{
+  "name": "@pianomg/piano-connect",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The shared Input settings for PianOMG and KeyQuest: the input names, a panel that connects a digital piano by USB or Bluetooth with plain-language help for each problem, the indicator text for the main page, and a compatibility report to share.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pianomg/native-midi": "workspace:^"
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/core": "8.6.2",
+    "@types/node": "^22.10.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

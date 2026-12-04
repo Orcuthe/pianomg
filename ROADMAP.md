@@ -13,7 +13,8 @@ What is built, what comes next, and ideas parked for later. The original design 
 ## Built
 
 - **Drill engine** (`@pianomg/drill-engine`): one-at-a-time drills, and several notes live at once (`TargetSession`). Records accuracy, speed and mix-ups per note, and brings weak notes round more often.
-- **Microphone and MIDI**: room check, a confirm check that ignores knocks and voices, forgiving octaves on the microphone, and USB MIDI in the Android app.
+- **Microphone and MIDI**: room check, a confirm check that ignores knocks and voices, forgiving octaves on the microphone, and USB and Bluetooth MIDI in both Android apps (Bluetooth found and reconnected by the app itself, with plain help for each problem).
+- **Input settings, the same in both apps** (`@pianomg/piano-connect`): None (PianOMG only), Screen keys, Digital piano (MIDI), Microphone; checks shown only for the input they concern; an indicator on the main page; a compatibility report to send when something won't connect.
 - **KeyQuest app**: players, the village, a practice room.
 - **The Forge**: Iron, Silver and Deep-bronze; dagger, buckler and longsword; cold and hot forging; dark quench; item quality, edge and power; your gear.
 - **Defend the Village** (single player): ogres carry boulder-notes along the stave towards the wall from both sides. Tough ogres need several hits, each on a new note, so a weaker weapon means more reading. Waves, gold and blueprint scraps.
@@ -23,7 +24,8 @@ What is built, what comes next, and ideas parked for later. The original design 
 1. **The Alchemy Lab**: calm, untimed practice of each child's weakest notes, brewed into potions. It is the place to "tend" familiars (below).
 2. **Forge, further**: plate armour (switching staves) and the greatsword (two notes together, digital piano), unlocked by blueprint scraps from Defend the Village; Obsidian (sharps and flats) and Star-metal (ledger lines).
 3. **Something to spend gold on**: potions, familiars' food, Forge upgrades.
-4. **Traversal**: fill in the missing note of each bar, in time, with the music playing. This reuses the practice app's play-along scoring and backing tracks.
+4. **Traversal**: fill in the missing note of each bar, in time, with the music playing. This reuses the practice app's play-along scoring and backing tracks, and brings KeyQuest the timing check (shown for Digital piano and Microphone, as in PianOMG).
+6. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
 5. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief.
 
 ## Ideas, agreed in principle

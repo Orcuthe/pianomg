@@ -83,7 +83,7 @@ export async function runMicCheck(
   progress: (p: CheckProgress) => void,
 ): Promise<{ check: MicCheck; latency: number | null; lines: string[] } | { error: string }> {
   const mic = await listening.micForCheck();
-  if (!mic) return { error: 'The microphone could not be started. Choose Microphone under Listening to see why.' };
+  if (!mic) return { error: 'The microphone could not be started. Choose Microphone under Input to see why.' };
   const ctx = audio.ensure();
   // Start from the defaults, so the old findings don't colour the new ones.
   mic.calibrate(null);

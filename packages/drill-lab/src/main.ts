@@ -37,11 +37,21 @@ import { Inputs } from './inputs.js';
 import { KeyStrip } from './keys.js';
 import { GrandStave } from './stave.js';
 import { Store, type InputChoice } from './store.js';
+import { nativeMidiAvailable, type NativeMidiDevice } from '@pianomg/native-midi';
+import {
+  INPUT_ABOUT,
+  INPUT_LABELS,
+  compatibilityReport,
+  definePianoConnect,
+  inputIndicator,
+  type InputKind,
+  type PianoConnectElement,
+} from '@pianomg/piano-connect';
 import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } from './text.js';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -88,6 +98,7 @@ function show(screen: Screen) {
   if (screen === 'gear') renderGear();
   if (screen === 'siege') renderSiege();
   if (screen === 'diag') renderDiag();
+  if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
 }
 
@@ -127,11 +138,6 @@ $('switchPlayer').addEventListener('click', () => {
 });
 
 // ---- The village ----
-const inputSelect = $<HTMLSelectElement>('input');
-const micStrictBox = $<HTMLInputElement>('micStrict');
-inputSelect.value = store.device.input;
-micStrictBox.checked = store.device.micStrict;
-
 function renderHome() {
   const player = store.player;
   if (!player) return show('players');
@@ -145,14 +151,63 @@ function renderHome() {
     count === 0
       ? 'Nothing forged yet.'
       : `${count} ${count === 1 ? 'item' : 'items'}.` + (weapon ? ` Best weapon: ${weapon.name}.` : '') + (armour ? ` Best armour: ${armour.name}.` : '');
-  $('micRow').hidden = inputSelect.value !== 'mic';
+  showIndicator();
 }
-inputSelect.addEventListener('change', () => {
-  store.device.input = inputSelect.value as InputChoice;
+$('inputChip').addEventListener('click', () => show('settings'));
+$('toSettings').addEventListener('click', () => show('settings'));
+
+// ---- Settings: the input, the piano, the microphone, players and help ----
+definePianoConnect();
+const pianoConnect = $<PianoConnectElement>('pianoConnect');
+const micStrictBox = $<HTMLInputElement>('micStrict');
+micStrictBox.checked = store.device.micStrict;
+const KINDS: InputChoice[] = ['screen', 'midi', 'mic'];
+const kindOf = (choice: InputChoice): InputKind => (choice === 'screen' ? 'screen' : choice);
+
+/** The pianos Inputs says are connected, marked Bluetooth when it's the one the panel connected. */
+let pianos: NativeMidiDevice[] = [];
+inputs.onDevices = (devices) => {
+  const bt = pianoConnect.bluetooth;
+  pianos = devices.map((d) => ({ ...d, bluetooth: bt?.state === 'connected' && d.name === bt.piano?.name }));
+  pianoConnect.devices = pianos;
+  showIndicator();
+};
+pianoConnect.addEventListener('change', () => showIndicator());
+
+function showIndicator() {
+  const { text, ok } = inputIndicator(kindOf(store.device.input), pianos, pianoConnect.bluetooth);
+  const chip = $('inputChip');
+  chip.textContent = text;
+  chip.classList.toggle('warn', !ok);
+}
+
+function renderSettings() {
+  const current = store.device.input;
+  $('inputChoices').replaceChildren(
+    ...KINDS.map((choice) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(choice === current));
+      b.textContent = INPUT_LABELS[kindOf(choice)];
+      b.addEventListener('click', () => chooseInput(choice));
+      return b;
+    }),
+  );
+  $('inputAbout').textContent = INPUT_ABOUT[kindOf(current)];
+  $('midiBox').hidden = current !== 'midi';
+  $('micBox').hidden = current !== 'mic';
+  renderPlayerAdmin();
+}
+
+function chooseInput(choice: InputChoice) {
+  store.device.input = choice;
   store.persist();
-  $('micRow').hidden = inputSelect.value !== 'mic';
+  renderSettings();
+  showIndicator();
   void inputs.connect();
-});
+}
+
 micStrictBox.addEventListener('change', () => {
   store.device.micStrict = micStrictBox.checked;
   store.persist();
@@ -170,6 +225,66 @@ $('roomCheck').addEventListener('click', async () => {
     button.disabled = false;
   }
 });
+
+/** Removing a player takes two taps, and says what will be lost. */
+let removing: string | null = null;
+function renderPlayerAdmin() {
+  const rows = store.save.players.map((p) => {
+    const row = document.createElement('div');
+    row.className = 'playerrow';
+    const name = document.createElement('span');
+    name.textContent = p.name;
+    const b = document.createElement('button');
+    b.className = 'small';
+    b.textContent = removing === p.id ? `Tap again to remove ${p.name} and all their progress` : 'Remove';
+    b.addEventListener('click', () => {
+      if (removing !== p.id) {
+        removing = p.id;
+        return renderPlayerAdmin();
+      }
+      removing = null;
+      store.remove(p.id);
+      if (!store.player) return show('players');
+      renderPlayerAdmin();
+    });
+    row.append(name, b);
+    return row;
+  });
+  const note = document.createElement('p');
+  note.className = 'about';
+  note.textContent = 'Add players from "Switch player" in the village.';
+  $('playerAdmin').replaceChildren(...rows, note);
+}
+
+let reportText = '';
+$('makeReport').addEventListener('click', async () => {
+  reportText = await compatibilityReport({
+    app: 'KeyQuest',
+    lines: [`Input: ${INPUT_LABELS[kindOf(store.device.input)]}`, `Pianos connected: ${pianos.map((d) => d.name).join(', ') || 'none'}`],
+  });
+  $<HTMLTextAreaElement>('reportText').value = reportText;
+  $('reportStatus').textContent = '';
+  $('reportBox').hidden = false;
+});
+$('shareReport').addEventListener('click', async () => {
+  try {
+    $('reportStatus').textContent = await shareFiles('KeyQuest compatibility report', reportText, [
+      { name: 'keyquest-compatibility.txt', bytes: new TextEncoder().encode(reportText), mime: 'text/plain' },
+    ]);
+  } catch (error) {
+    $('reportStatus').textContent = `Couldn't share: ${(error as Error).message}. Use Copy instead.`;
+  }
+});
+$('copyReport').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(reportText);
+    $('reportStatus').textContent = 'Copied.';
+  } catch {
+    $<HTMLTextAreaElement>('reportText').select();
+    $('reportStatus').textContent = 'Select all and copy the text above.';
+  }
+});
+
 $('toForge').addEventListener('click', () => show('forge'));
 $('toGear').addEventListener('click', () => show('gear'));
 $('toDefend').addEventListener('click', () => show('siege'));
@@ -259,7 +374,7 @@ function refreshPractice(load = false) {
     landmarksBox.checked = typeof c.landmarks === 'boolean' ? c.landmarks : true;
   }
   $('deckRow').hidden = setSelect.value !== 'deck';
-  const onMic = inputSelect.value === 'mic' && styleSelect.value === 'octaves';
+  const onMic = store.device.input === 'mic' && styleSelect.value === 'octaves';
   $('styleAbout').textContent =
     STYLE_TEXT[styleSelect.value as DrillStyleName].about + (onMic ? ' Best on a digital piano: the microphone sometimes hears a note an octave out.' : '');
   $('setupError').textContent = '';
@@ -628,7 +743,10 @@ $('diagStart').addEventListener('click', async () => {
 });
 $('diagStop').addEventListener('click', () => checkup.stop());
 $('diagAgain').addEventListener('click', renderDiag);
-$('diagBack').addEventListener('click', () => checkup.stop());
+$('diagBack').addEventListener('click', () => {
+  checkup.stop();
+  show('settings');
+});
 $('diagShare').addEventListener('click', async () => {
   if (!diagResult) return;
   const status = $('diagShareStatus');
@@ -693,6 +811,9 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 // Read-only, for automated play-through tests: which notes the drill is asking.
 (globalThis as { keyquestTest?: object }).keyquestTest = { asking: () => view.asking, ogres: () => siege.liveNotes };
 
-if (store.device.input === 'screen') void inputs.connect();
+// The screen keys, and a digital piano in the Android app, start straight away, so a Bluetooth
+// piano reconnects while the village is showing. The microphone and Web MIDI wait for a tap.
+if (store.device.input === 'screen' || (store.device.input === 'midi' && nativeMidiAvailable())) void inputs.connect();
 else $('inputStatus').textContent = 'Connects when you start.';
+showIndicator();
 show(store.player ? 'home' : 'players');
