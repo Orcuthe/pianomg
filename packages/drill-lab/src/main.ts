@@ -686,7 +686,9 @@ async function startSiege() {
   await inputs.connect();
   const choice = { ...siegeChoice };
   const w = waveOf(choice.wave);
-  const settings = withMicRule(siegeTargets(choice, bestGear(player).weapon, store.stats));
+  const base = siegeTargets(choice, bestGear(player).weapon, store.stats);
+  // Vultures keep a flock's width apart, which depends on how long the road is on this screen.
+  const settings = withMicRule({ ...base, convoy: base.convoy && { sides: base.convoy.sides, get gap() { return field.flockGap(); } } });
   drillScreen('siege');
   siege.run({
     title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${roadsOf(choice.roads).name}`,

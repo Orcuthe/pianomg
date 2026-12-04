@@ -44,6 +44,11 @@ export interface Target {
   recoveringUntil: number;
   /** Where it stands while recovering (its progress, 0 to 1). */
   recoveringAt: number;
+  /**
+   * Standing still only because another target was pushed back into it (see
+   * `TargetSettings.convoy`): unlike recovering, it can still be hit.
+   */
+  held: boolean;
   /** Free for the app's own use, such as which kind of raider it is. */
   tag?: string;
 }
@@ -83,6 +88,13 @@ export interface TargetSettings {
    * steps (lines and spaces) from the last, so it never jumps across the field. Default: any note.
    */
   nextNear?: number;
+  /**
+   * Targets on these sides travel as a convoy: all at the speed of the first on the road, so none
+   * catches another up, and at least `gap` (a share of the road) apart. A target pushed back into
+   * the one behind pushes that one back too, and it waits while the one in front recovers. A new
+   * target only comes on that side when there is room at the start. Default: none.
+   */
+  convoy?: { sides: readonly Side[]; gap: number };
   judge?: Partial<Pick<JudgeSettings, 'octave' | 'micOctave' | 'minConfidence' | 'fizzle'>>;
   selection?: Selection;
   stats?: StatsBook;
@@ -217,7 +229,7 @@ export class TargetSession {
     if (note.time < this.cooldownUntil) return this.emit('ignored', { note, reason: 'cooldown' });
     // Earliest deadline first, so a key matching two targets stops the nearer one. A recovering
     // target's new note isn't showing yet, so it can't be hit or played at.
-    const live = [...this._live].filter((t) => note.time >= t.recoveringUntil).sort((a, b) => a.deadline - b.deadline);
+    const live = [...this._live].filter((t) => t.held || note.time >= t.recoveringUntil).sort((a, b) => a.deadline - b.deadline);
     for (const target of live) {
       const match = this.matches(target.note, note);
       if (match) return this.hit(target, note, match === 'octave');
@@ -236,14 +248,20 @@ export class TargetSession {
   }
 
   private spawn(now: number) {
+    // In a convoy, a new target only comes on a side with room at the start of its road.
+    const sideOf = this.settings.side;
+    const roomFor = (n: DrillNote) => !sideOf || !this.inConvoy(sideOf(n)) || this.roomOn(sideOf(n), now);
+    const note = this.freshNote(undefined, roomFor);
+    if (!roomFor(note)) return;
     const index = this.spawned++;
     const toughness = Math.max(1, Math.round(this.settings.toughness?.(index) ?? 1));
-    const travel = this.travelTime();
-    const note = this.freshNote();
+    const side: Side = sideOf ? sideOf(note) : this.random() < 0.5 ? 'left' : 'right';
+    const convoy = this.inConvoy(side) ? this._live.filter((t) => t.side === side) : [];
+    const travel = convoy[0]?.travel ?? this.travelTime();
     const target: Target = {
       id: this.nextId++,
       index,
-      side: this.settings.side ? this.settings.side(note) : this.random() < 0.5 ? 'left' : 'right',
+      side,
       note,
       hitsLeft: toughness,
       toughness,
@@ -254,6 +272,7 @@ export class TargetSession {
       wrongForNote: 0,
       recoveringUntil: 0,
       recoveringAt: 0,
+      held: false,
       tag: this.settings.tag?.(index),
     };
     this._live.push(target);
@@ -263,12 +282,12 @@ export class TargetSession {
   }
 
   /** A note not already carried by a live target, so one key never answers two. */
-  private freshNote(avoid?: DrillNote): DrillNote {
+  private freshNote(avoid?: DrillNote, allowed?: (n: DrillNote) => boolean): DrillNote {
     const taken = new Set(this._live.map((t) => t.note.pitch.midi));
     if (avoid) taken.add(avoid.pitch.midi);
     const near = avoid && this.settings.nextNear !== undefined ? this.settings.nextNear : null;
     const ok = (n: DrillNote) =>
-      !taken.has(n.pitch.midi) && (near === null || (n.clef === avoid!.clef && Math.abs(staffPosition(n.pitch) - staffPosition(avoid!.pitch)) <= near));
+      !taken.has(n.pitch.midi) && (!allowed || allowed(n)) && (near === null || (n.clef === avoid!.clef && Math.abs(staffPosition(n.pitch) - staffPosition(avoid!.pitch)) <= near));
     // The generator favours the notes the learner finds hardest: ask it first.
     let note = this.generator.next().notes[0]!;
     for (let i = 0; i < 40 && !ok(note); i++) note = this.generator.next().notes[0]!;
@@ -325,6 +344,10 @@ export class TargetSession {
       // Staggered: pushed back a little, and the next hit needs a different note.
       target.note = this.freshNote(note);
       target.wrongForNote = 0;
+      // Hit while held up by another: it was standing still, so let the clock catch up first.
+      if (target.held && played.time < target.recoveringUntil) target.deadline -= target.recoveringUntil - played.time;
+      target.held = false;
+      const was = this.progress(target, played.time);
       const pushed = Math.min(played.time + target.travel, target.deadline + target.travel * this.settings.pushBack);
       const recover = this.settings.recover ?? 0;
       target.recoveringAt = this.progress({ ...target, deadline: pushed, recoveringUntil: 0 }, played.time);
@@ -332,9 +355,49 @@ export class TargetSession {
       // The clock stops while it recovers: it carries on from where it stood.
       target.deadline = pushed + recover;
       target.noteShown = played.time + recover;
+      if (this.inConvoy(target.side)) this.shunt(target, was, played.time);
     }
     this.emit('hit', { target, note, reaction, defeated, octaveSlip });
     this.tick(played.time);
+  }
+
+  /** Whether a convoy side has room for another at the start of its road. */
+  private roomOn(side: Side, now: number): boolean {
+    const gap = this.settings.convoy?.gap ?? 0;
+    return this._live.every((t) => t.side !== side || this.progress(t, now) >= gap);
+  }
+
+  private inConvoy(side: Side): boolean {
+    return !!this.settings.convoy?.sides.includes(side);
+  }
+
+  /**
+   * `front` was pushed back from `was`: push back any in the convoy behind it that it would run
+   * into, each keeping the gap to the one in front, and hold them still while `front` recovers.
+   */
+  private shunt(front: Target, was: number, now: number) {
+    const gap = this.settings.convoy!.gap;
+    const until = Math.max(now, front.recoveringUntil);
+    let ahead = this.progress(front, now);
+    const behind = this._live
+      .filter((t) => t !== front && t.side === front.side && this.progress(t, now) < was)
+      .sort((a, b) => this.progress(b, now) - this.progress(a, now));
+    for (const t of behind) {
+      const at = this.progress(t, now);
+      const room = Math.max(0, ahead - gap);
+      if (at <= room && until <= now) {
+        ahead = at;
+        continue;
+      }
+      const stand = Math.min(at, room);
+      // Recovering from its own hit: it stays unhittable, and waits at least as long as the front.
+      const recovering = !t.held && now < t.recoveringUntil;
+      t.held = !recovering;
+      t.recoveringAt = stand;
+      t.recoveringUntil = Math.max(until, recovering ? t.recoveringUntil : 0);
+      t.deadline = t.recoveringUntil + (1 - stand) * t.travel;
+      ahead = stand;
+    }
   }
 
   private wrongKey(played: PlayedNote, live: Target[]) {

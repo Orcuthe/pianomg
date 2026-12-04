@@ -95,6 +95,8 @@ interface Arrow {
 
 export class Battlefield {
   private svg!: SVGSVGElement;
+  /** When each attacker was last placed, for smooth knock-backs. */
+  private readonly placed = new Map<number, number>();
   private layers!: { bodies: SVGGElement; rocks: SVGGElement; fx: SVGGElement };
   private tower!: SVGGElement;
   private cracks!: SVGGElement;
@@ -125,6 +127,15 @@ export class Battlefield {
   }
 
   /** Where the roads start (clear of the clefs) and end (at the tower, close enough to strike it). */
+  /**
+   * Room a vulture flock needs on its road, as a share of the road: a three-bird flock is about 100 units
+   * across, so on a narrow screen only one fits at a time.
+   */
+  flockGap(): number {
+    const [from, to] = this.road('left');
+    return Math.min(0.95, 110 / Math.max(1, Math.abs(to - from)));
+  }
+
   private road(side: 'left' | 'right'): [number, number] {
     return side === 'left' ? [128, this.wallX - WALL_HALF - 30] : [this.W - 72, this.wallX + WALL_HALF + 30];
   }
@@ -263,7 +274,12 @@ export class Battlefield {
     const sprite = this.sprites.get(target.id);
     if (!sprite) return;
     const [from, to] = this.road(target.side);
-    sprite.x = from + (to - from) * progress;
+    const x = from + (to - from) * progress;
+    // Knocked back, or shunted by a flock knocked into it: slide there rather than jump.
+    const t = performance.now() / 1000;
+    const dt = Math.min(0.1, t - (this.placed.get(target.id) ?? t));
+    this.placed.set(target.id, t);
+    sprite.x = Math.abs(x - sprite.x) < 2.5 || !dt ? x : sprite.x + (x - sprite.x) * Math.min(1, dt * 7);
   }
 
   /** A hit that didn't stop it: when the arrow lands, it drops its boulder and lifts it to its new note. */
