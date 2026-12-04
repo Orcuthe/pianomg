@@ -197,11 +197,18 @@ button:disabled{opacity:.45;cursor:default}
 #labDoneScreen .itemcard{display:flex;align-items:center;gap:16px}
 #brewBottle{flex:none;width:72px}
 #brewBottle svg{display:block;width:72px;height:auto}
-#belt{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0}
-#belt button{display:flex;align-items:center;gap:6px;min-height:44px;padding:2px 12px 2px 6px;font-size:15px}
-#belt button svg{flex:none}
+#belt{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0;pointer-events:none}
+#belt .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px 2px 4px;border-radius:999px;background:var(--panel,#f2f2f6);font-size:14px;transition:opacity .4s}
+#belt .chip.working{outline:2px solid var(--gold)}
+#belt .chip.used{opacity:.35;text-decoration:line-through}
+#belt .chip svg{flex:none}
+.takes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
+.takes .note{grid-column:1/-1;margin:0}
+.choice.take{display:flex;flex-direction:row;align-items:center;gap:10px;text-align:left}
+.choice.take svg{flex:none}
+.choice.take strong{display:block}
 @media (prefers-reduced-motion:reduce){#cauldron *{animation:none!important}}
-@media (max-height:520px){#cauldron{height:56px}#belt button{min-height:36px;font-size:13px}}
+@media (max-height:520px){#cauldron{height:56px}#belt .chip{font-size:12px}}
 </style>
 </head>
 <body data-screen="players">
@@ -271,6 +278,7 @@ button:disabled{opacity:.45;cursor:default}
       <button class="choice" id="cold"><strong>Cold forging</strong><span>Practice. No clock. Take your time.</span></button>
       <button class="choice" id="hot"><strong>Hot forging</strong><span id="hotWhy">Strike while the iron's hot.</span></button>
     </div>
+    <div id="forgeTakeBox" hidden><h3>Potions to take to the anvil</h3><div id="forgeTake" class="takes"></div></div>
     <label class="check" style="margin-top:14px"><input type="checkbox" id="darkQuench"> Dark quench: no landmark lines, for a stronger item</label>
     <p id="forgeReady" class="note"></p>
     <div class="row"><button id="startForge" class="go">Start practising</button></div>
@@ -328,6 +336,8 @@ button:disabled{opacity:.45;cursor:default}
       <span id="waveAbout" class="about"></span>
     </div>
     <p id="weaponLine" class="note"></p>
+    <h3>Potions to take into battle</h3>
+    <div id="siegeTake" class="takes"></div>
     <div class="row"><button id="startSiege" class="go">Defend!</button></div>
   </section>
 

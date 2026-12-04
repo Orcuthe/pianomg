@@ -8,6 +8,10 @@ import type { Player } from './players.js';
  * strength. Potions help a little in Defend the Village and at the Forge, and never read for the
  * child. Brewing is free; gold buys rare ingredients (a stronger potion), potions ready-made
  * (expensive), and more shelf space.
+ *
+ * Hands stay on the keys: before a battle or a hot forging the child chooses which potions to
+ * take, and each is used by itself when it is needed (see `Satchel`). One not needed goes back on
+ * the shelf.
  */
 
 export type PotionId = 'clarity' | 'mending' | 'steady' | 'slowing';
@@ -204,12 +208,67 @@ export function potionsFor(player: Player, place: PotionPlace): Array<Potion & {
   return player.potions.map((p, at) => ({ ...p, at })).filter((p) => potionKind(p.potion).where.includes(place));
 }
 
-/** Take a potion off the shelf to drink it. */
-export function drink(player: Player, at: number): Potion | null {
-  const p = player.potions[at];
-  if (!p) return null;
-  player.potions.splice(at, 1);
-  return p;
+/**
+ * When each potion is needed, used by itself:
+ * - clarity: at a wrong key, the lines light for a while;
+ * - mending: when the tower is breached, one breach mended for each of its charges;
+ * - steady hand: at a wrong key at the Forge, no crack, for each of its charges;
+ * - slowing: when a raider comes close to the tower, they all stand still.
+ */
+export const WHEN_NEEDED: Record<PotionId, string> = {
+  clarity: 'Lights up by itself at a wrong key.',
+  mending: 'Mends the tower by itself when it is breached.',
+  steady: 'Steadies your hand by itself at a wrong key.',
+  slowing: 'Stops the raiders by itself when one comes close to the tower.',
+};
+
+/** Uses in one potion: steady hand and mending have one for each wrong key or breach; the others, one. */
+export const chargesOf = (p: Potion): number => (p.potion === 'steady' || p.potion === 'mending' ? potionAmount(p) : 1);
+
+/**
+ * The potions taken into a battle or a forging. Each is used when it's needed: the bottle leaves
+ * the shelf the first time, and its charges last the rest of the game. Potions never needed stay
+ * on the shelf. `taken` must be the player's own potion objects, from `player.potions`.
+ */
+export class Satchel {
+  private readonly charges = new Map<Potion, number>();
+
+  constructor(
+    private readonly player: Player,
+    readonly taken: readonly Potion[],
+  ) {}
+
+  /** Whether a potion of this kind is still to hand. */
+  has(kind: PotionId): boolean {
+    return this.taken.some((p) => p.potion === kind && (this.charges.get(p) ?? 1) > 0);
+  }
+
+  /** Use a charge of a potion of this kind: the potion, for its strength, or null if none is left. */
+  use(kind: PotionId): Potion | null {
+    for (const p of this.taken) {
+      if (p.potion !== kind) continue;
+      let left = this.charges.get(p);
+      if (left === undefined) {
+        left = chargesOf(p);
+        const at = this.player.potions.indexOf(p);
+        if (at >= 0) this.player.potions.splice(at, 1);
+      }
+      if (left <= 0) continue;
+      this.charges.set(p, left - 1);
+      return p;
+    }
+    return null;
+  }
+
+  /** Uses left in a potion taken: all of them until it's first needed. */
+  left(p: Potion): number {
+    return this.charges.get(p) ?? chargesOf(p);
+  }
+
+  /** Potions opened in this game. */
+  get used(): Potion[] {
+    return this.taken.filter((p) => this.charges.has(p));
+  }
 }
 
 /** Read saved potions back, keeping what is valid and what fits the shelf. */
