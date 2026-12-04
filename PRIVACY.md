@@ -1,6 +1,6 @@
 # PianOMG privacy policy
 
-_Last updated 3 December 2026._
+_Last updated 4 December 2026._
 
 PianOMG is a free, open-source piano practice app. It has no adverts, no tracking and no analytics, and it never sells or shares anything about you.
 
@@ -14,13 +14,15 @@ The Shared screen connects to a private, invite-only library run by the person w
 
 - your **email address** and **password** (stored as a secure hash), used only to sign you in;
 - the **name you joined with**, which the library's keeper can see;
-- for keepers, the pieces, folders and invite codes they add.
+- which locked books you've opened with their password;
+- pieces you suggest or add, and reports you make (the keeper sees who suggested a piece, but not who reported one);
+- for keepers, the folders, book passwords and invite codes they make.
 
 It doesn't keep anything about your practice. Your pieces and results stay on your device even when you add a piece from the library.
 
 ## Deleting your account
 
-On the Shared screen, tap **Delete my account**, then tap again to confirm. Your account, email address and name are deleted straight away. Pieces you added to the library as a keeper stay for the other members, unless you remove them first.
+On the Shared screen, tap **Delete my account**, then tap again to confirm. Your account, email address and name are deleted straight away. Pieces you added to the library stay for the other members, unless you remove them first.
 
 ## Contact
 

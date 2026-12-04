@@ -1,9 +1,9 @@
 import type { Folder, PieceFormat } from './types.js';
 
 /** The folders from the top of the library down to `id`, inclusive. Empty for the top itself. */
-export function folderTrail(folders: readonly Folder[], id: string | null): Folder[] {
+export function folderTrail<F extends Pick<Folder, 'id' | 'parentId'>>(folders: readonly F[], id: string | null): F[] {
   const byId = new Map(folders.map((f) => [f.id, f]));
-  const trail: Folder[] = [];
+  const trail: F[] = [];
   const seen = new Set<string>();
   for (let f = id ? byId.get(id) : undefined; f && !seen.has(f.id); f = f.parentId ? byId.get(f.parentId) : undefined) {
     seen.add(f.id);
@@ -13,7 +13,7 @@ export function folderTrail(folders: readonly Folder[], id: string | null): Fold
 }
 
 /** The folders directly inside `parentId` (null: the top), sorted by name as people expect ("Book 2" before "Book 10"). */
-export function childFolders(folders: readonly Folder[], parentId: string | null): Folder[] {
+export function childFolders<F extends Pick<Folder, 'parentId' | 'name'>>(folders: readonly F[], parentId: string | null): F[] {
   return folders
     .filter((f) => f.parentId === parentId)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));

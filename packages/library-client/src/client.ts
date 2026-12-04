@@ -1,5 +1,5 @@
 import { decodeFile, encodeFile, fileFormat, normaliseTags } from './helpers.js';
-import type { Folder, Invite, Member, NewPiece, PieceFile, PieceFormat, PieceSummary, Status } from './types.js';
+import type { Folder, Invite, Member, NewPiece, PieceFile, PieceFormat, PieceSummary, Status, ToCheck } from './types.js';
 
 export interface LibraryConfig {
   /** The Supabase project's URL, like https://abcd.supabase.co */
@@ -63,9 +63,21 @@ interface PieceRow {
   bars: number;
   size: number;
   added_at: string;
+  added_by: string | null;
+  status: 'waiting' | 'shared';
+  hidden: boolean;
 }
 
-const PIECE_COLUMNS = 'id,folder_id,title,composer,tags,file_name,format,bars,size,added_at';
+interface FolderRow {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  locked?: boolean;
+}
+
+const PIECE_COLUMNS = 'id,folder_id,title,composer,tags,file_name,format,bars,size,added_at,added_by,status,hidden';
+const FOLDER_COLUMNS = 'id,parent_id,name,locked';
+const toFolder = (r: FolderRow): Folder => ({ id: r.id, parentId: r.parent_id, name: r.name, locked: r.locked ?? false });
 /** The largest file the library takes. A big MusicXML file is a few hundred kilobytes. */
 const MAX_FILE_BYTES = 2_500_000;
 
@@ -80,6 +92,9 @@ const toPiece = (r: PieceRow): PieceSummary => ({
   bars: r.bars,
   size: r.size,
   addedAt: r.added_at,
+  addedBy: r.added_by ?? null,
+  status: r.status ?? 'shared',
+  hidden: r.hidden ?? false,
 });
 
 const byTitle = (a: PieceSummary, b: PieceSummary) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
@@ -137,7 +152,8 @@ export class LibraryClient {
   // ---- membership ------------------------------------------------------------------------
 
   async status(): Promise<Status> {
-    return this.rpc<Status>('library_status', {});
+    const status = await this.rpc<Status>('library_status', {});
+    return { ...status, toCheck: status.toCheck ?? 0 };
   }
 
   /** Join with an invite code. The very first person needs no code and becomes the keeper. */
@@ -161,8 +177,8 @@ export class LibraryClient {
 
   /** Every folder in the library (a family library has dozens, not thousands). */
   async folders(): Promise<Folder[]> {
-    const rows = await this.rest<Array<{ id: string; parent_id: string | null; name: string }>>('GET', 'library_folders?select=id,parent_id,name');
-    return rows.map((r) => ({ id: r.id, parentId: r.parent_id, name: r.name }));
+    const rows = await this.rest<FolderRow[]>('GET', `library_folders?select=${FOLDER_COLUMNS}`);
+    return rows.map(toFolder);
   }
 
   /** The pieces directly in a folder (null: the top of the library), by title. */
@@ -179,6 +195,24 @@ export class LibraryClient {
     return rows.map(toPiece);
   }
 
+  /** Open a locked folder (a book) with its password. Everything inside it then shows, for good. */
+  async unlock(folderId: string, password: string): Promise<void> {
+    const result = await this.rpc<{ ok?: boolean; error?: string }>('library_unlock', { folder: folderId, password });
+    if (result.error === 'too_many_tries') throw new LibraryError('too_many_tries', 'Too many wrong passwords. Please wait an hour, then try again.');
+    if (!result.ok) throw new LibraryError('bad_code', 'That password isn’t right. Check it with the library’s keeper.');
+  }
+
+  /** The locked folders this person has opened with their password. */
+  async unlocked(): Promise<Set<string>> {
+    const rows = await this.rest<Array<{ folder_id: string }>>('GET', 'library_unlocks?select=folder_id');
+    return new Set(rows.map((r) => r.folder_id));
+  }
+
+  /** Report a piece (wrong notes, or it shouldn't be shared). It's hidden until a keeper looks at it. */
+  async report(pieceId: string, reason: string): Promise<void> {
+    await this.rpc('library_report', { piece: pieceId, reason: reason.trim().slice(0, 500) });
+  }
+
   async download(piece: Pick<PieceSummary, 'id' | 'fileName' | 'format'>): Promise<PieceFile> {
     const rows = await this.rest<Array<{ data: string }>>('GET', `library_files?select=data&piece_id=eq.${encodeURIComponent(piece.id)}`);
     if (!rows[0]) throw new LibraryError('not_found', 'That piece has been taken out of the library.');
@@ -188,8 +222,8 @@ export class LibraryClient {
   // ---- keeping the library (keepers only; the server refuses anyone else) -----------------
 
   async makeFolder(name: string, parentId: string | null): Promise<Folder> {
-    const [row] = await this.rest<Array<{ id: string; parent_id: string | null; name: string }>>('POST', 'library_folders', { name: tidyName(name), parent_id: parentId });
-    return { id: row!.id, parentId: row!.parent_id, name: row!.name };
+    const [row] = await this.rest<FolderRow[]>('POST', `library_folders?select=${FOLDER_COLUMNS}`, { name: tidyName(name), parent_id: parentId });
+    return toFolder(row!);
   }
 
   async renameFolder(id: string, name: string): Promise<void> {
@@ -201,6 +235,42 @@ export class LibraryClient {
     await this.rest('DELETE', `library_folders?id=eq.${encodeURIComponent(id)}`);
   }
 
+  /**
+   * Lock a folder with a password (a book), change its password, or pass null to open it to every
+   * member again. Members who already typed the old password keep their access.
+   */
+  async setPassword(folderId: string, password: string | null): Promise<void> {
+    if (password !== null && password.trim().length < 4) throw new LibraryError('bad_input', 'Please use at least 4 characters for the password.');
+    await this.rpc('library_set_password', { folder: folderId, password: password === null ? null : password.trim() });
+  }
+
+  /** Each locked folder's password, by folder id, for keepers to give out. */
+  async passwords(): Promise<Map<string, string>> {
+    const rows = await this.rest<Array<{ folder_id: string; code: string }>>('GET', 'library_book_codes?select=folder_id,code');
+    return new Map(rows.map((r) => [r.folder_id, r.code]));
+  }
+
+  /** Suggested and reported pieces waiting for a keeper, newest first. */
+  async toCheck(): Promise<ToCheck[]> {
+    const [rows, reports] = await Promise.all([
+      this.rest<PieceRow[]>('GET', `library_pieces?select=${PIECE_COLUMNS}&or=(status.eq.waiting,hidden.is.true)&order=added_at.desc`),
+      this.rest<Array<{ piece_id: string; reason: string; at: string }>>('GET', 'library_reports?select=piece_id,reason,at&order=at'),
+    ]);
+    return rows.map((r) => ({
+      piece: toPiece(r),
+      reports: reports.filter((x) => x.piece_id === r.id).map((x) => ({ reason: x.reason, at: x.at })),
+    }));
+  }
+
+  /** Put a suggested or reported piece into the library for everyone, clearing its reports. */
+  async approve(pieceId: string): Promise<void> {
+    await this.rpc('library_approve', { piece: pieceId });
+  }
+
+  /**
+   * Add a piece. A keeper's goes straight into the library. Anyone else's is a suggestion: only
+   * they and the keepers see it until a keeper approves it, and it can't go in a locked folder.
+   */
   async addPiece(piece: NewPiece): Promise<PieceSummary> {
     const format = fileFormat(piece.fileName);
     if (!format) throw new LibraryError('bad_file', 'The library takes MusicXML (.musicxml, .xml, .mxl) and MIDI (.mid) files.');
