@@ -20,8 +20,11 @@ import {
  *   clock; armour trains steady reading, longer rows of notes to play straight through;
  * - the heat: cold forging is practice, with no clock, and makes nothing; hot forging makes the
  *   item, once the metal's notes are known.
- * How well it is forged sets the item's quality, and its edge. Forging an item Fine or better opens
- * the next blueprint of its kind, and the next metal up.
+ * Hot forging uses ingots of the metal, which raiders carry in Defend the Village: the finer the
+ * metal, the rarer, and the later in the waves it turns up. Finer metals are also tougher (more
+ * strikes) and more exacting (a higher standard for each quality). How well it is forged sets the
+ * item's quality, and its edge. A new blueprint takes the skill (the one before it forged Fine or
+ * better) and the blueprint itself, pieced together from scraps.
  */
 
 export type MetalTier = 'Primitive' | 'Standard' | 'Refined' | 'Exotic' | 'Mythic';
@@ -116,8 +119,8 @@ export const TIERS = {
   onehand: { kind: 'weapon', name: 'Standard one-handed', about: 'Skips: thirds, fourths and fifths', shapes: [w(p(2), 2), p(3), p(4), p(2, 2)], strikes: 5 },
   heavy: { kind: 'weapon', name: 'Heavy & versatile', about: 'Runs of steps and skips', shapes: [p(1, 1, 1), p(2, 1), p(1, 2), p(2, 2, 2)], strikes: 5 },
   twohand: { kind: 'weapon', name: 'Two-handed & devastating', about: 'Big leaps: sixths, sevenths and octaves', shapes: [w(p(5), 2), p(6), p(7), p(4, 3)], strikes: 5 },
-  hide: { kind: 'armour', name: 'Leather & light', about: 'Rows of three: steps', shapes: [p(1, 1), p(1, -1), p(-1, 1)], strikes: 6 },
-  mail: { kind: 'armour', name: 'Padding & mail', about: 'Rows of four: steps, the odd skip', shapes: [p(1, 1, 1), p(1, 1, -1), p(1, -1, -1), p(2, -1, 1)], strikes: 5 },
+  simple: { kind: 'armour', name: 'Simple pieces', about: 'Rows of three: steps', shapes: [p(1, 1), p(1, -1), p(-1, 1)], strikes: 6 },
+  mail: { kind: 'armour', name: 'Mail', about: 'Rows of four: steps, the odd skip', shapes: [p(1, 1, 1), p(1, 1, -1), p(1, -1, -1), p(2, -1, 1)], strikes: 5 },
   guard: { kind: 'armour', name: 'Guards & shields', about: 'Rows of five: steps and skips', shapes: [p(1, 1, 1, 1), p(1, 1, -1, -1), p(2, -1, 2, -1), p(1, 2, 1, -2)], strikes: 5 },
   plate: { kind: 'armour', name: 'Plate', about: 'Rows of six', shapes: [p(1, 1, 1, -1, -1), p(2, -1, 2, -1, 2), p(1, 1, 2, -1, -1), p(2, 2, -1, -1, 1)], strikes: 4 },
   harness: { kind: 'armour', name: 'Full harness', about: 'Rows of eight', shapes: [p(1, 1, 1, 1, -1, -1, -1), p(2, -1, 2, -1, 2, -1, 2), p(1, 2, 1, -2, -1, 2, 1), p(2, 2, 2, -1, -1, -1, 1)], strikes: 4 },
@@ -149,10 +152,10 @@ const WEAPON_LIST: Array<[TierId, string[]]> = [
   ['twohand', ['Claymore', 'Greatsword', 'Zweihänder', 'Dane axe', 'Greataxe', "Executioner's axe"]],
 ];
 const ARMOUR_LIST: Array<[TierId, Array<[string, ArmourForm]>]> = [
-  ['hide', [['Leather cap', 'helm'], ['Buckler', 'shield'], ['Bracers', 'limbs'], ['Leather jerkin', 'body'], ['Skull cap', 'helm']]],
-  ['mail', [['Gambeson', 'body'], ['Chain coif', 'helm'], ['Round shield', 'shield'], ['Studded jerkin', 'body'], ['Chain shirt', 'body']]],
+  ['simple', [['Skull cap', 'helm'], ['Buckler', 'shield'], ['Bracers', 'limbs'], ['Nasal helm', 'helm'], ['Gorget', 'body']]],
+  ['mail', [['Chain coif', 'helm'], ['Mail mittens', 'limbs'], ['Round shield', 'shield'], ['Chain shirt', 'body'], ['Mail chausses', 'limbs']]],
   ['guard', [['Gauntlets', 'limbs'], ['Greaves', 'limbs'], ['Vambraces', 'limbs'], ['Spangenhelm', 'helm'], ['Heater shield', 'shield'], ['Hauberk', 'body']]],
-  ['plate', [['Breastplate', 'body'], ['Pauldrons', 'limbs'], ['Full helm', 'helm'], ['Kite shield', 'shield'], ['Brigandine', 'body']]],
+  ['plate', [['Breastplate', 'body'], ['Pauldrons', 'limbs'], ['Full helm', 'helm'], ['Kite shield', 'shield'], ['Cuirass', 'body']]],
   ['harness', [['Tower shield', 'shield'], ['Great helm', 'helm'], ['Half plate', 'body'], ['Gothic plate', 'body'], ['Full plate', 'body']]],
 ];
 
@@ -228,7 +231,7 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
     shapes: b.shapes,
     selection: 'adaptive',
     stats,
-    end: { items: b.strikes },
+    end: { items: strikesFor(choice) },
     ...(beat ? { beat: true } : {}),
   };
 }
@@ -284,12 +287,31 @@ export function scoreForging(results: readonly ItemResult[]): ForgingScore {
   return { notes, accuracy: judged === 0 ? 0 : (judged - cracks) / judged, cracks, cooled, typicalReaction: median(reactions) };
 }
 
-export function qualityFor(accuracy: number): Quality {
+/** The metal tiers, from the commonest and most forgiving to the rarest and most exacting. */
+export const METAL_TIERS: readonly MetalTier[] = ['Primitive', 'Standard', 'Refined', 'Exotic', 'Mythic'];
+export const metalTier = (id: MetalId): number => METAL_TIERS.indexOf(metal(id).tier);
+
+/**
+ * Quality from first-try accuracy. Finer metals are more exacting: Fine takes 94% in copper or
+ * soft iron, rising to 98% in the mythic metals; Flawless always takes every note.
+ */
+export function qualityFor(accuracy: number, metalId: MetalId = 'softiron'): Quality {
+  const give = [1.2, 1, 0.8, 0.6, 0.4][metalTier(metalId)] ?? 1;
   if (accuracy >= 1) return 'flawless';
-  if (accuracy >= 0.95) return 'fine';
-  if (accuracy >= 0.8) return 'tempered';
-  if (accuracy >= 0.6) return 'crude';
+  if (accuracy >= 1 - 0.05 * give - 1e-9) return 'fine';
+  if (accuracy >= 1 - 0.2 * give - 1e-9) return 'tempered';
+  if (accuracy >= 1 - 0.4 * give - 1e-9) return 'crude';
   return 'cracked';
+}
+
+/** Strikes to forge a blueprint in a metal: finer metals take longer to work, one more a tier. */
+export const strikesFor = (choice: Pick<ForgeChoice, 'blueprint' | 'metal'>): number => blueprint(choice.blueprint).strikes + metalTier(choice.metal);
+
+/** Ingots a blueprint takes: more for the bigger weapons and the heavier armour. */
+export function ingotCost(id: BlueprintId): number {
+  const b = blueprint(id);
+  const costs = b.kind === 'weapon' ? [1, 1, 2, 3, 4] : [1, 2, 3, 4, 6];
+  return costs[TIER_ORDER[b.kind].indexOf(b.tier)] ?? 1;
 }
 
 /**
@@ -337,7 +359,7 @@ export function itemName(i: Pick<Item, 'blueprint' | 'metal' | 'quality' | 'edge
 /** Make the item a forging earned. */
 export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], made = Date.now()): Item {
   const score = scoreForging(results);
-  const quality = qualityFor(score.accuracy);
+  const quality = qualityFor(score.accuracy, choice.metal);
   const edge = edgeFor(score, choice.hot);
   const b = blueprint(choice.blueprint);
   const power = Math.max(
@@ -359,7 +381,7 @@ export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], m
 
 // ---- What's open ----
 
-/** Fine or better: the standard that opens the next blueprint and the next metal. */
+/** Fine or better: the standard that gives the skill for the next blueprint. */
 export const opensNext = (q: Quality): boolean => q === 'fine' || q === 'flawless';
 
 interface Progress {
@@ -368,18 +390,13 @@ interface Progress {
   opened?: readonly BlueprintId[];
 }
 
-/** Metals open to forge: Copper, and each one above a metal something was forged Fine or better in. */
-export function openMetals(p: Progress): Set<MetalId> {
-  const good = new Set(p.inventory.filter((i) => opensNext(i.quality)).map((i) => i.metal));
-  const out = new Set<MetalId>([METALS[0]!.id]);
-  METALS.forEach((m, i) => {
-    if (i > 0 && good.has(METALS[i - 1]!.id)) out.add(m.id);
-  });
-  return out;
+/** Metals a player has come across: any they hold or have held ingots of, or made something in. */
+export function metalsFound(p: Progress & { found?: readonly MetalId[] }): Set<MetalId> {
+  return new Set<MetalId>([...(p.found ?? []), ...p.inventory.map((i) => i.metal)]);
 }
 
 const listOf = (b: Blueprint) => (b.kind === 'weapon' ? WEAPONS : ARMOURS);
-const TIER_ORDER: Record<ItemKind, readonly TierId[]> = { weapon: ['light', 'sidearm', 'onehand', 'heavy', 'twohand'], armour: ['hide', 'mail', 'guard', 'plate', 'harness'] };
+export const TIER_ORDER: Record<ItemKind, readonly TierId[]> = { weapon: ['light', 'sidearm', 'onehand', 'heavy', 'twohand'], armour: ['simple', 'mail', 'guard', 'plate', 'harness'] };
 
 /** Scraps that piece a blueprint together: more for the heavier tiers. */
 export function scrapCost(id: BlueprintId): number {
@@ -422,11 +439,7 @@ export function nextToPiece(p: Progress, kind: ItemKind): Blueprint | null {
 }
 
 /** How to open a locked metal or blueprint, in plain words. */
-export function howToOpen(what: { metal: MetalId } | { blueprint: BlueprintId }, p?: Progress & { scraps?: number }): string {
-  if ('metal' in what) {
-    const i = METALS.findIndex((m) => m.id === what.metal);
-    return i <= 0 ? '' : `Hot-forge anything in ${METALS[i - 1]!.name.toLowerCase()}, Fine or better, to open.`;
-  }
+export function howToOpen(what: { blueprint: BlueprintId }, p?: Progress & { scraps?: number }): string {
   const b = blueprint(what.blueprint);
   const list = listOf(b);
   const i = list.findIndex((x) => x.id === b.id);
