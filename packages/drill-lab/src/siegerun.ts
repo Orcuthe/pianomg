@@ -5,6 +5,8 @@ import type { KeyStrip } from './keys.js';
 import type { Battlefield } from './siegeart.js';
 
 const now = () => performance.now() / 1000;
+/** How far along the road a raider counts as close to the tower (a slowing draught's moment). */
+const NEAR = 0.8;
 
 export interface SiegeOutcome {
   finished: TargetEvents['finished'];
@@ -28,6 +30,8 @@ interface Elements {
 export class SiegeRun {
   private session: TargetSession | null = null;
   private stopping = false;
+  private onNear: (() => void) | null = null;
+  private readonly near = new Set<number>();
 
   constructor(
     private readonly field: Battlefield,
@@ -40,7 +44,15 @@ export class SiegeRun {
       if (s?.running) {
         const t = now();
         s.tick(t);
-        for (const target of s.live) this.field.place(target, s.progress(target, t));
+        for (const target of s.live) {
+          const at = s.progress(target, t);
+          this.field.place(target, at);
+          // Close to the tower: four fifths of the way there.
+          if (at >= NEAR && this.onNear && !this.near.has(target.id)) {
+            this.near.add(target.id);
+            this.onNear();
+          }
+        }
       }
       requestAnimationFrame(frame);
     };
@@ -95,7 +107,20 @@ export class SiegeRun {
     this.el.feedback.dataset.tone = tone;
   }
 
-  run(opts: { title: string; waveNumber: number; walls: number; settings: TargetSettings; landmarks: boolean; onFinished(outcome: SiegeOutcome): void }): void {
+  run(opts: {
+    title: string;
+    waveNumber: number;
+    walls: number;
+    settings: TargetSettings;
+    landmarks: boolean;
+    onFinished(outcome: SiegeOutcome): void;
+    /** For potions used when needed: a wrong key; a breach (before the wall is counted down); a raider close to the tower. */
+    onWrong?(): void;
+    onBreach?(): void;
+    onNear?(): void;
+  }): void {
+    this.onNear = opts.onNear ?? null;
+    this.near.clear();
     this.stopping = false;
     this.landmarks = opts.landmarks;
     clearTimeout(this.lightTimer);
@@ -162,12 +187,14 @@ export class SiegeRun {
       this.field.shoot(played, null);
       this.field.miss(played);
       this.say(`That was ${w.played}: missed!`, 'bad');
+      opts.onWrong?.();
     });
     s.on('fizzle', () => this.say('Too much bashing! Steady: read the boulder first.', 'bad'));
     s.on('breach', (target) => {
       this.field.breach(target, s.breaches);
       expectLive();
       this.say(target.side === 'left' ? 'Crash! The vultures swung their boulder into the tower.' : 'Crash! An ogre smashed its boulder into the tower.', 'bad');
+      opts.onBreach?.();
       progress();
     });
     s.on('finished', (finished) => {

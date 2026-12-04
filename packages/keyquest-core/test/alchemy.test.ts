@@ -10,7 +10,7 @@ import {
   brewStrength,
   buyPotion,
   buyShelf,
-  drink,
+  Satchel,
   emptySave,
   forgeItem,
   parseSave,
@@ -96,11 +96,28 @@ describe('the Alchemy Lab', () => {
     expect(shelve(p, { potion: 'mending', strength: 'good' })).toBe(true);
     expect(potionsFor(p, 'forge').map((x) => x.potion)).toEqual(['clarity', 'steady']);
     expect(potionsFor(p, 'siege').map((x) => x.potion)).toEqual(['clarity', 'slowing', 'mending']);
-    expect(drink(p, 1)).toEqual({ potion: 'steady', strength: 'strong' });
-    expect(p.potions).toHaveLength(3);
+    expect(p.potions).toHaveLength(4);
     const back = parseSave(JSON.parse(JSON.stringify({ version: 2, players: [p], current: p.id }))).players[0]!;
     expect(back).toMatchObject({ shelf: 4, potions: p.potions });
     expect(RARE_PRICE).toBeGreaterThan(0);
+  });
+
+  it('uses potions taken into a game only when needed, and keeps the rest on the shelf', () => {
+    const p = addPlayer(emptySave(), 'Ted', 1);
+    p.shelf = 5;
+    for (const potion of [{ potion: 'steady', strength: 'good' }, { potion: 'clarity', strength: 'weak' }, { potion: 'mending', strength: 'strong' }, { potion: 'slowing', strength: 'good' }] as const) shelve(p, potion);
+    const bag = new Satchel(p, p.potions.slice(0, 3));
+    expect(bag.has('slowing')).toBe(false); // left on the shelf
+    expect(bag.use('steady')?.strength).toBe('good');
+    expect(p.potions.map((x) => x.potion)).toEqual(['clarity', 'mending', 'slowing']);
+    expect(bag.use('steady')).not.toBeNull(); // two charges
+    expect(bag.use('steady')).toBeNull();
+    expect(bag.has('steady')).toBe(false);
+    expect(bag.use('mending')).not.toBeNull();
+    expect(bag.has('mending')).toBe(true); // strong: a second breach
+    // Clarity wasn't needed: it stays on the shelf.
+    expect(bag.used.map((x) => x.potion)).toEqual(['steady', 'mending']);
+    expect(p.potions.map((x) => x.potion)).toEqual(['clarity', 'slowing']);
   });
 
   it('names potions and says what they do', () => {
