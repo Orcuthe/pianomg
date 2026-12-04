@@ -119,9 +119,6 @@ export interface SiegeRewards {
   scraps: number;
 }
 
-/** Scraps that piece together a blueprint: they open the next weapon or armour early. */
-export const SCRAPS_NEEDED = 5;
-
 /**
  * What a defence earned: gold for every ogre stopped (half, if the village fell), a bonus for
  * holding without a breach, and now and then a blueprint scrap (one in four ogres; always one

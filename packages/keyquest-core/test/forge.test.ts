@@ -12,7 +12,11 @@ import {
   nextLocked,
   openBlueprints,
   openMetals,
-  useScraps,
+  nextToPiece,
+  pieceTogether,
+  practiceGold,
+  scrapCost,
+  skilledFor,
   addPlayer,
   bestGear,
   currentPlayer,
@@ -134,33 +138,47 @@ describe('the Forge', () => {
     expect(heatAvailable(stats.readiness(metal('bronze').notes())).reason).toMatch(/every note/);
   });
 
-  it('opens the next blueprint and metal for an item forged Fine or better', () => {
-    const save = emptySave();
-    const p = addPlayer(save, 'Ted', 1);
+  it('opens the next metal for an item forged Fine or better', () => {
+    const p = addPlayer(emptySave(), 'Ted', 1);
     expect([...openMetals(p)]).toEqual(['copper']);
-    expect([...openBlueprints(p)].sort()).toEqual(['leathercap', 'shiv']);
-    expect(howToOpen({ blueprint: 'utilityknife' })).toBe('Hot-forge a shiv, Fine or better, to open.');
     expect(howToOpen({ metal: 'softiron' })).toBe('Hot-forge anything in copper, Fine or better, to open.');
     p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 0.7, reaction: 1 }, new StatsBook(), 5).item);
-    expect(openBlueprints(p).has('utilityknife')).toBe(false);
+    expect(openMetals(p).has('softiron')).toBe(false);
     p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 1, reaction: 1 }).item);
-    expect(openBlueprints(p).has('utilityknife')).toBe(true);
     expect(openMetals(p).has('softiron')).toBe(true);
     expect(openMetals(p).has('bronze')).toBe(false);
-    expect(openBlueprints(p).has('dagger')).toBe(false);
   });
 
-  it('opens the next blueprint early for five scraps', () => {
-    const save = emptySave();
-    const p = addPlayer(save, 'Ted', 1);
-    p.scraps = 4;
-    expect(useScraps(p, 'weapon')).toBeNull();
-    p.scraps = 7;
-    expect(useScraps(p, 'weapon')).toBe('utilityknife');
-    expect(p.scraps).toBe(2);
+  it('opens the next blueprint with both the skill and the blueprint, pieced together from scraps', () => {
+    const p = addPlayer(emptySave(), 'Ted', 1);
+    expect([...openBlueprints(p)].sort()).toEqual(['leathercap', 'shiv']);
+    expect(howToOpen({ blueprint: 'utilityknife' }, p)).toBe('Needs a Fine shiv, hot-forged, and the blueprint (2 scraps from Defend the Village).');
+    // The skill alone isn't enough...
+    p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 1, reaction: 1 }).item);
+    expect(openBlueprints(p).has('utilityknife')).toBe(false);
+    expect(howToOpen({ blueprint: 'utilityknife' }, { ...p, scraps: 1 })).toBe('Skill: done. Still needs the blueprint (2 scraps from Defend the Village): you have 1.');
+    // ...and the blueprint is pieced together in order, when there are enough scraps.
+    p.scraps = 1;
+    expect(pieceTogether(p, 'utilityknife')).toBe(false);
+    p.scraps = 9;
+    expect(pieceTogether(p, 'dagger')).toBe(false);
+    expect(pieceTogether(p, 'utilityknife')).toBe(true);
+    expect(p.scraps).toBe(7);
     expect(openBlueprints(p).has('utilityknife')).toBe(true);
+    // A blueprint in hand still needs the skill.
+    expect(pieceTogether(p, 'dagger')).toBe(true);
+    expect(openBlueprints(p).has('dagger')).toBe(false);
+    expect(howToOpen({ blueprint: 'dagger' }, p)).toBe('Blueprint: in hand. Still needs a Fine utility knife, hot-forged.');
     expect(nextLocked(p, 'weapon')?.id).toBe('dagger');
-    expect(parseSave(JSON.parse(JSON.stringify(save))).players[0]!.opened).toEqual(['utilityknife']);
+    expect(nextToPiece(p, 'weapon')?.id).toBe('stiletto');
+    expect(scrapCost('executionersaxe')).toBe(5);
+    expect(parseSave(JSON.parse(JSON.stringify({ version: 2, players: [p], current: p.id }))).players[0]!.opened).toEqual(['utilityknife', 'dagger']);
+  });
+
+  it('pays a little gold for practice', () => {
+    expect(practiceGold(0)).toBe(1);
+    expect(practiceGold(8)).toBe(2);
+    expect(practiceGold(18)).toBe(6);
   });
 });
 
@@ -194,8 +212,10 @@ describe('players', () => {
     expect(p.inventory.map((i) => i.metal)).toEqual(['softiron', 'bronze', 'wroughtiron']);
     expect(p.inventory.map((i) => i.name)).toEqual(['Fine Soft iron dagger', 'Fine Bronze dagger', 'Fine Wrought iron dagger']);
     expect(p.scraps).toBe(2);
-    // Things made before still count: a Fine dagger in soft iron opens the stiletto and bronze.
-    expect(openBlueprints(p).has('stiletto')).toBe(true);
+    // Things made before still count: daggers can still be forged, and a Fine one in soft iron
+    // opens bronze, and is the skill for the stiletto (whose blueprint is still to find).
+    expect(openBlueprints(p).has('dagger')).toBe(true);
+    expect(skilledFor(p, 'stiletto')).toBe(true);
     expect(openMetals(p).has('bronze')).toBe(true);
     // In a version 2 save, silver and bronze are themselves (iron isn't a metal any more).
     expect(parseSave({ ...old, version: 2 }).players[0]!.inventory.map((i) => i.metal)).toEqual(['silver', 'bronze']);

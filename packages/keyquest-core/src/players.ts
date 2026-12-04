@@ -1,5 +1,5 @@
-import { BLUEPRINTS, METALS, isBlueprint, itemName, nextLocked, type BlueprintId, type Item, type ItemKind, type MetalId } from './forge.js';
-import { ROADS, SCRAPS_NEEDED, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
+import { BLUEPRINTS, METALS, blueprint, isBlueprint, itemName, nextToPiece, scrapCost, type BlueprintId, type Item, type MetalId } from './forge.js';
+import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
 import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
 
 /**
@@ -19,7 +19,7 @@ export interface Player {
   gold: number;
   /** Blueprint scraps collected and not yet used. */
   scraps: number;
-  /** Blueprints opened early with scraps. */
+  /** Blueprints pieced together from scraps. */
   opened: BlueprintId[];
   /** The highest wave held on each road. */
   waves: Partial<Record<RoadsId, number>>;
@@ -153,15 +153,16 @@ export function recordDefence(player: Player, choice: SiegeChoice, rewards: Sieg
   if (rewards.held && choice.wave > (player.waves[choice.roads] ?? 0)) player.waves[choice.roads] = choice.wave;
 }
 
-/**
- * Use scraps from Defend the Village to open the next weapon or armour early. Returns the
- * blueprint opened, or null if there weren't enough scraps or nothing is left to open.
- */
-export function useScraps(player: Player, kind: ItemKind): BlueprintId | null {
-  if (player.scraps < SCRAPS_NEEDED) return null;
-  const next = nextLocked(player, kind);
-  if (!next) return null;
-  player.scraps -= SCRAPS_NEEDED;
-  player.opened.push(next.id);
-  return next.id;
+/** Piece a blueprint together from scraps. Returns false if it isn't next or there aren't enough. */
+export function pieceTogether(player: Player, id: BlueprintId): boolean {
+  const b = blueprint(id);
+  if (nextToPiece(player, b.kind)?.id !== id || player.scraps < scrapCost(id)) return false;
+  player.scraps -= scrapCost(id);
+  player.opened.push(id);
+  return true;
+}
+
+/** Gold for a practice (cold forging): one for every three notes struck true first time, at least one. */
+export function practiceGold(notesTrue: number): number {
+  return Math.max(1, Math.floor(notesTrue / 3));
 }

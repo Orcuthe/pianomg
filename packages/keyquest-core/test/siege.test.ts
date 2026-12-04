@@ -3,7 +3,6 @@ import { StatsBook, TargetSession, seededRandom, simulateTargets } from '@pianom
 import {
   OGRES,
   ROADS,
-  SCRAPS_NEEDED,
   STICK_POWER,
   addPlayer,
   emptySave,
@@ -82,7 +81,7 @@ describe('progress', () => {
     recordDefence(p, { roads: 'landmarks', wave: 2 }, { held: false, defeated: 4, gold: 5, scraps: 3 });
     expect(p.gold).toBe(26);
     expect(nextWave(p, 'landmarks')).toBe(2);
-    expect(p.scraps).toBe(SCRAPS_NEEDED);
+    expect(p.scraps).toBe(5);
     const back = parseSave(JSON.parse(JSON.stringify(save)));
     expect(back.players[0]).toMatchObject({ gold: 26, scraps: 5, waves: { landmarks: 1 } });
   });

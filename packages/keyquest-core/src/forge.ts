@@ -357,7 +357,7 @@ export const opensNext = (q: Quality): boolean => q === 'fine' || q === 'flawles
 
 interface Progress {
   inventory: readonly Pick<Item, 'blueprint' | 'metal' | 'quality'>[];
-  /** Blueprints opened early with scraps from Defend the Village. */
+  /** Blueprints pieced together from scraps found in Defend the Village. */
   opened?: readonly BlueprintId[];
 }
 
@@ -371,15 +371,35 @@ export function openMetals(p: Progress): Set<MetalId> {
   return out;
 }
 
-/** Blueprints open to forge: the first of each kind, each after one forged Fine or better, and any opened with scraps. */
+const listOf = (b: Blueprint) => (b.kind === 'weapon' ? WEAPONS : ARMOURS);
+const TIER_ORDER: Record<ItemKind, readonly TierId[]> = { weapon: ['light', 'sidearm', 'onehand', 'heavy', 'twohand'], armour: ['hide', 'mail', 'guard', 'plate', 'harness'] };
+
+/** Scraps that piece a blueprint together: more for the heavier tiers. */
+export function scrapCost(id: BlueprintId): number {
+  const b = blueprint(id);
+  return [2, 2, 3, 4, 5][TIER_ORDER[b.kind].indexOf(b.tier)] ?? 5;
+}
+
+/** Blueprints in hand: the first of each kind, any pieced together from scraps, and any already forged. */
+export function heldBlueprints(p: Progress): Set<BlueprintId> {
+  return new Set<BlueprintId>([WEAPONS[0]!.id, ARMOURS[0]!.id, ...(p.opened ?? []), ...p.inventory.map((i) => i.blueprint)]);
+}
+
+/** Whether the skill is there for a blueprint: the one before it forged Fine or better. */
+export function skilledFor(p: Progress, id: BlueprintId): boolean {
+  const list = listOf(blueprint(id));
+  const i = list.findIndex((b) => b.id === id);
+  return i <= 0 || p.inventory.some((x) => x.blueprint === list[i - 1]!.id && opensNext(x.quality));
+}
+
+/**
+ * Blueprints open to forge. It takes both the skill (the one before forged Fine or better) and the
+ * blueprint itself (pieced together from scraps). Anything already forged stays open.
+ */
 export function openBlueprints(p: Progress): Set<BlueprintId> {
-  const good = new Set(p.inventory.filter((i) => opensNext(i.quality)).map((i) => i.blueprint));
-  const out = new Set<BlueprintId>(p.opened ?? []);
-  for (const list of [WEAPONS, ARMOURS])
-    list.forEach((b, i) => {
-      if (i === 0 || good.has(list[i - 1]!.id)) out.add(b.id);
-    });
-  return out;
+  const held = heldBlueprints(p);
+  const owned = new Set(p.inventory.map((i) => i.blueprint));
+  return new Set(BLUEPRINTS.filter((b) => owned.has(b.id) || (held.has(b.id) && skilledFor(p, b.id))).map((b) => b.id));
 }
 
 /** The first blueprint of a kind not open yet, or null when every one is. */
@@ -388,14 +408,28 @@ export function nextLocked(p: Progress, kind: ItemKind): Blueprint | null {
   return (kind === 'weapon' ? WEAPONS : ARMOURS).find((b) => !open.has(b.id)) ?? null;
 }
 
+/** The next blueprint of a kind still to piece together from scraps, or null when all are in hand. */
+export function nextToPiece(p: Progress, kind: ItemKind): Blueprint | null {
+  const held = heldBlueprints(p);
+  return (kind === 'weapon' ? WEAPONS : ARMOURS).find((b) => !held.has(b.id)) ?? null;
+}
+
 /** How to open a locked metal or blueprint, in plain words. */
-export function howToOpen(what: { metal: MetalId } | { blueprint: BlueprintId }): string {
+export function howToOpen(what: { metal: MetalId } | { blueprint: BlueprintId }, p?: Progress & { scraps?: number }): string {
   if ('metal' in what) {
     const i = METALS.findIndex((m) => m.id === what.metal);
     return i <= 0 ? '' : `Hot-forge anything in ${METALS[i - 1]!.name.toLowerCase()}, Fine or better, to open.`;
   }
   const b = blueprint(what.blueprint);
-  const list = b.kind === 'weapon' ? WEAPONS : ARMOURS;
+  const list = listOf(b);
   const i = list.findIndex((x) => x.id === b.id);
-  return i <= 0 ? '' : `Hot-forge a ${list[i - 1]!.name.toLowerCase()}, Fine or better, to open.`;
+  if (i <= 0) return '';
+  const skill = `a Fine ${list[i - 1]!.name.toLowerCase()}`;
+  const scraps = `the blueprint (${scrapCost(b.id)} scraps from Defend the Village)`;
+  if (!p) return `Needs ${skill}, and ${scraps}.`;
+  const skilled = skilledFor(p, b.id);
+  const held = heldBlueprints(p).has(b.id);
+  if (skilled && !held) return `Skill: done. Still needs ${scraps}${p.scraps !== undefined ? `: you have ${p.scraps}` : ''}.`;
+  if (held && !skilled) return `Blueprint: in hand. Still needs ${skill}, hot-forged.`;
+  return `Needs ${skill}, hot-forged, and ${scraps}.`;
 }

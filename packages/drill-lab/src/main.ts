@@ -10,12 +10,14 @@ import {
   howToOpen,
   isBlueprint,
   isMetal,
-  nextLocked,
   openBlueprints,
   openMetals,
   opensNext,
   qualityFor,
-  useScraps,
+  pieceTogether,
+  practiceGold,
+  nextToPiece,
+  scrapCost,
   type TierId,
   type Quality,
   PlayerNameError,
@@ -28,7 +30,6 @@ import {
   metal as metalOf,
   scoreForging,
   ROADS,
-  SCRAPS_NEEDED,
   hitsFor,
   nextWave,
   recordDefence,
@@ -566,7 +567,7 @@ function drawForgeChoices() {
       if (b.tier !== t) els.push(tierLabel(TIERS[(t = b.tier) as TierId].name));
       const isOpen = open.has(b.id);
       const best = player.inventory.filter((i) => i.blueprint === b.id).sort((x, y) => QUALITY_RANK[y.quality] - QUALITY_RANK[x.quality])[0];
-      const about = isOpen ? `${b.about}. ${b.strikes} strikes${best ? ` · best: ${QUALITY_NAMES[best.quality]}` : ''}` : howToOpen({ blueprint: b.id });
+      const about = isOpen ? `${b.about}. ${b.strikes} strikes${best ? ` · best: ${QUALITY_NAMES[best.quality]}` : ''}` : howToOpen({ blueprint: b.id }, player);
       const button = choiceButton(b.name, about, b.id === forgeChoice.blueprint, isOpen, () => {
         forgeChoice.blueprint = b.id;
         saveForgeChoice();
@@ -578,24 +579,24 @@ function drawForgeChoices() {
     $(host).replaceChildren(...els, ...moreLine(list.length - shown.length, host === 'weapons' ? 'weapons' : 'pieces of armour'));
   }
 
-  // Scraps from Defend the Village open the next blueprint early.
+  // Blueprints are pieced together from scraps found in Defend the Village, in order.
   const scrapLine = $('scrapLine');
-  scrapLine.hidden = player.scraps === 0;
-  scrapLine.replaceChildren(`Blueprint scraps: ${player.scraps}. ${player.scraps >= SCRAPS_NEEDED ? 'Piece five together to open the next blueprint early:' : `Five piece together a blueprint, to open the next weapon or armour early.`}`);
-  if (player.scraps >= SCRAPS_NEEDED) {
-    for (const kind of ['weapon', 'armour'] as const) {
-      const next = nextLocked(player, kind);
-      if (!next) continue;
-      const b = Object.assign(document.createElement('button'), { className: 'small', textContent: `Open the ${next.name.toLowerCase()}` });
-      b.style.margin = '6px 8px 0 0';
-      b.addEventListener('click', () => {
-        const id = useScraps(player, kind);
-        if (id) forgeChoice.blueprint = id;
-        saveForgeChoice();
-        drawForgeChoices();
-      });
-      scrapLine.append(document.createElement('br'), b);
-    }
+  const pieces = (['weapon', 'armour'] as const).map((k) => nextToPiece(player, k)).filter((b): b is NonNullable<typeof b> => !!b);
+  scrapLine.hidden = false;
+  scrapLine.replaceChildren(
+    `Blueprint scraps: ${player.scraps}. ` +
+      (pieces.length ? `Next to piece together: ${pieces.map((b) => `${b.name.toLowerCase()} (${scrapCost(b.id)})`).join(', ')}. Raiders in Defend the Village carry scraps.` : 'Every blueprint is in hand.'),
+  );
+  for (const next of pieces) {
+    if (player.scraps < scrapCost(next.id)) continue;
+    const b = Object.assign(document.createElement('button'), { className: 'small', textContent: `Piece together the ${next.name.toLowerCase()} blueprint (${scrapCost(next.id)} scraps)` });
+    b.style.margin = '8px 8px 0 0';
+    b.addEventListener('click', () => {
+      pieceTogether(player, next.id);
+      store.persist();
+      drawForgeChoices();
+    });
+    scrapLine.append(document.createElement('br'), b);
   }
 
   const m = metalOf(forgeChoice.metal);
@@ -685,6 +686,10 @@ $('startForge').addEventListener('click', async () => {
         $('forgedCard').hidden = true;
         $('forgedTitle').textContent = heat.open ? 'Practice done: ready for the heat!' : 'Practice done';
         const lines = forgedLines({ quality: qualityFor(score.accuracy), edge: null, hot: false, darkQuench: !forgeLandmarks(choice), metal: m.id }, score, summary, heat);
+        const gold = practiceGold(score.notes - score.cooled - score.cracks);
+        player.gold += gold;
+        store.persist();
+        lines.unshift(`+${gold} gold for the practice. You have ${player.gold}.`);
         if (heat.open) lines.push(`Choose Hot forging to make the ${b.name.toLowerCase()} for real.`);
         $('forgedLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
         if (heat.open) {
@@ -707,7 +712,11 @@ $('startForge').addEventListener('click', async () => {
       const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
       for (const x of newBlueprints) lines.push(`New blueprint: the ${x.name.toLowerCase()}!`);
       for (const x of newMetals) lines.push(`New metal: ${x.name.toLowerCase()} (${x.about.charAt(0).toLowerCase()}${x.about.slice(1)}).`);
-      if (!opensNext(item.quality) && !newBlueprints.length) lines.push('Forge it Fine or better to open the next blueprint, and the next metal.');
+      if (!opensNext(item.quality) && !newBlueprints.length) lines.push('Forge it Fine or better for the skill to make the next one, and to open the next metal.');
+      else if (opensNext(item.quality) && !newBlueprints.length) {
+        const next = BLUEPRINTS[BLUEPRINTS.findIndex((x) => x.id === b.id) + 1];
+        if (next && next.kind === b.kind && !openBlueprints(player).has(next.id)) lines.push(`You have the skill for the ${next.name.toLowerCase()}. ${howToOpen({ blueprint: next.id }, player).replace(/^Skill: done\. /, '')}`);
+      }
       $('forgedLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
       show('forged');
     },
@@ -797,7 +806,7 @@ async function startSiege() {
         asked ? `${firstTry} of ${asked} boulders read right first time (${Math.round((firstTry / asked) * 100)}%).` : '',
         rewards.gold ? `+${rewards.gold} gold. You now have ${player.gold}.` : `No gold this time. You have ${player.gold}.`,
         rewards.scraps
-          ? `Found ${rewards.scraps === 1 ? 'a blueprint scrap' : `${rewards.scraps} blueprint scraps`}. You have ${player.scraps}${player.scraps >= SCRAPS_NEEDED ? ': enough to open the next blueprint early, at the Forge.' : ` of the ${SCRAPS_NEEDED} that open the next blueprint early.`}`
+          ? `Found ${rewards.scraps === 1 ? 'a blueprint scrap' : `${rewards.scraps} blueprint scraps`}. You have ${player.scraps}: piece blueprints together at the Forge.`
           : '',
         ...debrief(finished).filter((l) => l.startsWith('Needs work') || l.startsWith('Mix-ups') || l.startsWith('Most mistakes') || l.startsWith('Several') || l.startsWith('Slowed down')),
         finished.held ? `Wave ${choice.wave + 1} is ready when you are.` : 'Try the wave again, or forge a stronger weapon first.',
@@ -1013,7 +1022,7 @@ function renderGear() {
   $('gearEmpty').hidden = items.length > 0;
   $('gearPurse').textContent =
     `Gold: ${player.gold}.` +
-    (player.scraps ? ` Blueprint scraps: ${player.scraps} (${SCRAPS_NEEDED} open the next blueprint early, at the Forge).` : ' No blueprint scraps yet: raiders sometimes carry them.');
+    (player.scraps ? ` Blueprint scraps: ${player.scraps}, to piece blueprints together at the Forge.` : ' No blueprint scraps yet: raiders sometimes carry them.');
   $('gearList').replaceChildren(
     ...items.map((item) => {
       const card = document.createElement('article');
