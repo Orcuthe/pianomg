@@ -16,6 +16,8 @@ export class Inputs {
   onNote: (note: PlayedKey) => void = () => {};
   /** Text about the connection, for the screen. */
   onStatus: (text: string) => void = () => {};
+  /** Every note the microphone reports, before one is chosen per strike (for the check-up). */
+  onRawMic: ((note: PlayedKey) => void) | null = null;
   mic: MicInput | null = null;
   private midi: MidiInput | null = null;
   private nativeMidi: NativeMidiAccess | null = null;
@@ -56,6 +58,7 @@ export class Inputs {
    * being asked for, otherwise the surest.
    */
   private fromMic(note: PlayedKey): void {
+    this.onRawMic?.(note);
     this.micBatch.push(note);
     if (this.micBatch.length === 1) queueMicrotask(() => this.flushMic());
   }

@@ -240,6 +240,23 @@ export class MicInput {
     });
   }
 
+  /**
+   * Start recording the microphone until `stopRecording()`, for diagnostics. Notes are still
+   * reported meanwhile. `startedAt` is the page clock (seconds) when recording began, to line the
+   * audio up with the notes heard.
+   */
+  startRecording(): { startedAt: number } {
+    this.recording = { mic: [], reference: [] };
+    return { startedAt: performance.now() / 1000 };
+  }
+
+  /** Stop a recording begun with `startRecording()` and return it. */
+  stopRecording(): MicRecording {
+    const recording = this.recording ?? { mic: [], reference: [] };
+    this.recording = null;
+    return { mic: join(recording.mic), reference: join(recording.reference), sampleRate: this.context.sampleRate };
+  }
+
   /** The microphone's loudness just now, 0 to 1. */
   get level(): number {
     return this.listener.level;

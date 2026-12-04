@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -169,6 +169,8 @@ svg.shake{animation:shake .35s}
           <button id="roomCheck" type="button" class="small">Check the room</button>
           <span id="roomStatus" class="about">Three seconds of quiet, so everyday noise isn't taken for notes.</span>
           <label class="check"><input type="checkbox" id="micStrict"> The octave must be exact (the microphone sometimes hears a note an octave out)</label>
+          <button id="toDiag" type="button" class="small">Microphone check-up</button>
+          <span class="about">If notes are being misheard: play every white note in turn and share what the microphone heard.</span>
         </div>
       </div>
     </div>
@@ -266,6 +268,36 @@ svg.shake{animation:shake .35s}
       <button id="siegeAgain" class="go">Next wave</button>
       <button id="siegeChange">Change roads</button>
       <button class="back">Back to the village</button>
+    </div>
+  </section>
+
+  <section id="diagScreen" aria-label="Microphone check-up">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Microphone check-up</h2><button class="small back" id="diagBack">Back to the village</button></div>
+    <div id="diagSetup">
+      <p class="about" style="margin-top:8px">This isn't a game: it's a test of the microphone. The app shows one note at a time, on the stave and lit on the keyboard. Play exactly that key, firmly, then wait for the next. It goes up the white keys and back down, a few times over, and records everything the microphone heard, with the sound itself, so you can share it.</p>
+      <div class="grid" style="margin-top:12px">
+        <label>Range<select id="diagRange"><option value="middle">Middle: C3 to C5 (15 white keys)</option><option value="wide">Wide: C2 to C6 (29 white keys)</option></select></label>
+        <label>Times up and down<select id="diagRounds"><option value="1">Once</option><option value="2" selected>Twice</option><option value="3">Three times</option></select></label>
+      </div>
+      <p id="diagAbout" class="note"></p>
+      <p id="diagError" class="err" role="alert"></p>
+      <div class="row"><button id="diagStart" class="go">Start the check-up</button></div>
+    </div>
+    <div id="diagRun" hidden>
+      <div class="status"><strong id="diagPrompt" style="font-size:30px"></strong><span id="diagCount" class="muted"></span><button id="diagStop" class="small">Stop</button></div>
+      <div id="diagStave"></div>
+      <canvas id="diagKeys" aria-hidden="true" style="display:block;width:100%;height:110px;margin-top:8px;border-radius:8px"></canvas>
+      <p id="diagHeard" class="about" style="font-size:20px;margin-top:10px" aria-live="polite"></p>
+    </div>
+    <div id="diagDone" hidden>
+      <p id="diagSummary" class="note"></p>
+      <div class="row">
+        <button id="diagShare" class="go">Share the report and recording</button>
+        <button id="diagCopy">Copy the report</button>
+        <button id="diagAgain">Do it again</button>
+      </div>
+      <p id="diagShareStatus" class="about"></p>
+      <label style="margin-top:14px">The report<textarea id="diagReport" readonly spellcheck="false" style="min-height:260px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace"></textarea></label>
     </div>
   </section>
 

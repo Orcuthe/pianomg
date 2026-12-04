@@ -27,6 +27,9 @@ import {
   type RoadsId,
 } from '@pianomg/keyquest-core';
 import { Battlefield } from './siegeart.js';
+import { Checkup, type CheckupResult } from './checkup.js';
+import { RANGES, type RangeId } from './diag.js';
+import { shareFiles } from './share.js';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture } from './forgeart.js';
@@ -38,7 +41,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -62,8 +65,15 @@ const siege = new SiegeRun(field, strip, inputs, {
   wall: $('hudWall'),
 });
 
+const checkup = new Checkup(inputs, new GrandStave($('diagStave')), new KeyStrip($<HTMLCanvasElement>('diagKeys')), {
+  prompt: $('diagPrompt'),
+  count: $('diagCount'),
+  heard: $('diagHeard'),
+});
+
 inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
+  if (checkup.active) return checkup.picked(note);
   if (siege.active) siege.heard(note);
   else view.heard(note);
 };
@@ -77,6 +87,7 @@ function show(screen: Screen) {
   if (screen === 'forge') renderForge();
   if (screen === 'gear') renderGear();
   if (screen === 'siege') renderSiege();
+  if (screen === 'diag') renderDiag();
   window.scrollTo(0, 0);
 }
 
@@ -577,6 +588,67 @@ $('siegeAgain').addEventListener('click', () => {
   void startSiege();
 });
 $('siegeChange').addEventListener('click', () => show('siege'));
+
+// ---- Microphone check-up ----
+let diagResult: CheckupResult | null = null;
+function renderDiag() {
+  $('diagSetup').hidden = false;
+  $('diagRun').hidden = true;
+  $('diagDone').hidden = true;
+  $('diagError').textContent = '';
+  aboutDiag();
+}
+function aboutDiag() {
+  const range = $<HTMLSelectElement>('diagRange').value as RangeId;
+  const rounds = Number($<HTMLSelectElement>('diagRounds').value);
+  const keys = range === 'middle' ? 15 : 29;
+  const notes = rounds * (2 * keys - 2) + 1;
+  $('diagAbout').textContent = `${notes} notes, about ${Math.ceil((notes * 2.2) / 60)} minutes. ${RANGES[range].name}. Use the piano you normally play, in its usual place, with the tablet where it usually sits. Best done in a normally quiet room: talking and other sounds will be recorded too.`;
+}
+$('diagRange').addEventListener('change', aboutDiag);
+$('diagRounds').addEventListener('change', aboutDiag);
+$('toDiag').addEventListener('click', () => show('diag'));
+$('diagStart').addEventListener('click', async () => {
+  $('diagError').textContent = '';
+  $('diagSetup').hidden = true;
+  $('diagRun').hidden = false;
+  try {
+    const result = await checkup.run($<HTMLSelectElement>('diagRange').value as RangeId, Number($<HTMLSelectElement>('diagRounds').value), store.device.roomThreshold ?? null);
+    $('diagRun').hidden = true;
+    if (!result) return renderDiag();
+    diagResult = result;
+    $('diagSummary').textContent = result.summary;
+    $<HTMLTextAreaElement>('diagReport').value = result.report;
+    $('diagShareStatus').textContent = '';
+    $('diagDone').hidden = false;
+  } catch (error) {
+    renderDiag();
+    $('diagError').textContent = (error as Error).message;
+  }
+});
+$('diagStop').addEventListener('click', () => checkup.stop());
+$('diagAgain').addEventListener('click', renderDiag);
+$('diagBack').addEventListener('click', () => checkup.stop());
+$('diagShare').addEventListener('click', async () => {
+  if (!diagResult) return;
+  const status = $('diagShareStatus');
+  try {
+    status.textContent = await shareFiles('KeyQuest microphone check-up', diagResult.summary, diagResult.files);
+  } catch (error) {
+    status.textContent = `Couldn't share: ${(error as Error).message}. Use "Copy the report" instead.`;
+  }
+});
+$('diagCopy').addEventListener('click', async () => {
+  const box = $<HTMLTextAreaElement>('diagReport');
+  try {
+    await navigator.clipboard.writeText(box.value);
+    $('diagShareStatus').textContent = 'Copied. Paste it into a message to share it.';
+  } catch {
+    box.focus();
+    box.select();
+    $('diagShareStatus').textContent = 'The report is selected: copy it from here.';
+  }
+});
 
 // ---- Gear ----
 function renderGear() {

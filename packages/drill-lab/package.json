@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3",
     "@pianomg/drill-engine": "workspace:^",
     "@pianomg/keyquest-core": "workspace:^",
     "@pianomg/mic-input": "workspace:^",
