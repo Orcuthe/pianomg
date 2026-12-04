@@ -50,6 +50,9 @@ export function hitsFor(kind: OgreKind, power: number): number {
   return Math.max(1, Math.min(3, Math.ceil(OGRES[kind].health / Math.max(1, power))));
 }
 
+/** Least room between vulture flocks, as a share of the road. */
+export const VULTURE_GAP = 0.3;
+
 /** Seconds a tough ogre takes, after a hit it survives, to pick its boulder up again. */
 export const OGRE_RECOVERY = 1.9;
 
@@ -107,6 +110,9 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
     nextNear: 3,
     // Treble attackers come from the right, for the right hand; bass from the left, for the left.
     side: (note) => (note.clef === 'treble' ? 'right' : 'left'),
+    // The vultures fly in a convoy: all at one speed, never closing up, and a flock knocked back
+    // into the one behind knocks that one back too.
+    convoy: { sides: ['left'], gap: VULTURE_GAP },
     stats,
   };
 }

@@ -19,16 +19,22 @@ const BIRD = 1.0 * K;
 /** The knot above the boulder, where the ropes meet. */
 const KNOT = -14 * K;
 const ROCK_RX = 8.6;
+/**
+ * Where each bird flies, relative to the knot, in sample units. The ropes are long, so the birds
+ * fly well above the stave's other notes: a flock with a low note is drawn in front of one with
+ * a higher note, and long ropes keep its birds clear of that higher flock's boulder.
+ */
+const ROPE = 80;
 const FORMATION: Record<number, Array<[number, number]>> = {
-  1: [[0, -50]],
+  1: [[0, -50 - ROPE]],
   2: [
-    [-30, -48],
-    [32, -58],
+    [-30, -48 - ROPE],
+    [32, -58 - ROPE],
   ],
   3: [
-    [-50, -46],
-    [2, -66],
-    [50, -50],
+    [-50, -46 - ROPE],
+    [2, -66 - ROPE],
+    [50, -50 - ROPE],
   ],
 };
 

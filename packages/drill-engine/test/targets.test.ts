@@ -163,3 +163,51 @@ describe('several notes at once', () => {
     expect(known.travelTime()).toBeLessThan(fresh.travelTime());
   });
 });
+
+describe('a convoy', () => {
+  const convoy = (over: Partial<ConstructorParameters<typeof TargetSession>[0]> = {}) =>
+    siege({ concurrent: 3, spacing: 3, side: () => 'left', convoy: { sides: ['left'], gap: 0.3 }, ...over });
+
+  it('keeps every target on its side at the first one\'s speed', () => {
+    const { s } = convoy({ toughness: () => 3, pushBack: 0, travel: { start: 10, min: 2, max: 12, factor: 1 } });
+    s.start(0);
+    // A quick answer would speed later targets up, but not in a convoy.
+    s.heard({ midi: s.live[0]!.note.pitch.midi, time: 0.5 });
+    s.tick(1);
+    s.tick(4);
+    s.tick(7.5);
+    expect(s.live.length).toBeGreaterThan(1);
+    for (const t of s.live) expect(t.travel).toBe(10);
+  });
+
+  it('knocks the one behind back too, keeping the gap, and holds it while the front recovers', () => {
+    const { s } = convoy({ toughness: () => 2, pushBack: 0.3, recover: 2, travel: { start: 10, min: 10, max: 10, factor: 1 } });
+    s.start(0);
+    s.tick(3);
+    const [front, back] = s.live;
+    expect(s.progress(front!, 4)).toBeCloseTo(0.4);
+    expect(s.progress(back!, 4)).toBeCloseTo(0.1);
+    s.heard({ midi: front!.note.pitch.midi, time: 4 });
+    // Front knocked back to 10%; the one behind, which was at 10%, goes back to the start.
+    expect(s.progress(front!, 5)).toBeCloseTo(0.1);
+    expect(s.progress(back!, 5)).toBeCloseTo(0);
+    // Both wait while the front recovers, then set off together, still apart.
+    expect(s.progress(back!, 5.9)).toBeCloseTo(0);
+    expect(s.progress(front!, 8) - s.progress(back!, 8)).toBeCloseTo(0.1);
+    // The one held up can still be hit while it waits.
+    s.heard({ midi: back!.note.pitch.midi, time: 5 });
+    expect(s.live.find((t) => t.id === back!.id)?.hitsLeft ?? 0).toBe(1);
+  });
+
+  it('only sends another along a side when there is room at its start', () => {
+    const { s } = convoy({ count: 12, lives: 99, concurrent: 4, spacing: 0.1, side: (n) => (n.clef === 'treble' ? 'right' : 'left'), travel: { start: 10, min: 10, max: 10, factor: 1 } });
+    s.start(0);
+    for (let t = 0; t < 60; t += 0.1) {
+      s.tick(t);
+      const left = s.live.filter((x) => x.side === 'left').map((x) => s.progress(x, t)).sort((a, b) => b - a);
+      for (let i = 1; i < left.length; i++) expect(left[i - 1]! - left[i]!).toBeGreaterThanOrEqual(0.3 - 1e-9);
+    }
+    expect(s.results.length).toBe(12);
+  });
+
+});
