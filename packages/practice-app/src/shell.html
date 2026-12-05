@@ -68,10 +68,22 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .hint{margin-top:20px;font-size:15px}
 /* Practice */
 .back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:600;min-height:44px}
-.stage{margin-top:8px;border:1px solid var(--edge);border-radius:16px;padding:14px 14px 10px;background:var(--bg)}
-.titleRow{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;padding:0 4px 8px}
-.titleRow small{color:var(--muted);font-size:15px}
-.strip{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--edge)}
+.stage{display:flex;flex-direction:column}
+/* The practice screen fits the screen: the music takes whatever height the controls leave, so the page never scrolls. */
+body[data-screen=practice] .band{height:100vh;height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;padding-top:calc(8px + var(--safe-top));padding-bottom:calc(8px + var(--safe-bottom))}
+body[data-screen=practice] .bar{width:100%;max-width:1240px;margin:0 auto}
+body[data-screen=practice] .brand{font-size:22px}
+body[data-screen=practice] nav a{min-height:40px;padding:6px 12px}
+body[data-screen=practice] nav a[href="#/"]::before{content:"← ";white-space:pre}
+body[data-screen=practice] main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%}
+body[data-screen=practice] #practiceScreen{display:flex;flex-direction:column;flex:1;min-height:0}
+body[data-screen=practice] .stage{flex:1;min-height:0}
+.titleRow{flex:1 1 0;min-width:0;display:flex;gap:2px 12px;align-items:baseline;overflow:hidden}
+.titleRow h2{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;margin:0}
+.titleRow small{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 10 auto}
+.starsButton{gap:6px;padding:0 14px;font-weight:700;white-space:nowrap}
+.starsButton i{font-style:normal;color:var(--star);font-size:19px}
+.strip{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--edge)}
 .pgroup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .plabel{font-size:14px;font-weight:600;color:var(--muted)}
 #listenStatus{margin:0;font-size:14px;color:var(--muted)}
@@ -83,22 +95,37 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .deviceTimings li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--edge)}
 .deviceTimings li>span{flex:1;min-width:0}
 .deviceTimings li .muted{display:block;font-size:14px}
-#listenAlert{margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--err);color:var(--err);font-size:15px}
-.topBar{justify-content:space-between;gap:10px;padding:10px 12px}
+#listenAlert{display:block;margin:0 0 8px;padding:10px 14px;border-radius:12px;border:1px solid var(--err);color:var(--err);font-size:15px;text-decoration:none}
+#listenAlert[hidden]{display:none}
+#listenAlert::after{content:" ›";font-weight:700}
+.topBar{flex-wrap:nowrap;gap:10px;padding:8px 10px}
 .transport{display:flex;gap:8px}
-#playButton{font-size:19px;min-width:120px}
+#playButton{font-size:18px;min-width:104px}
 #playButton[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .topBar svg{width:20px;height:20px;flex:none}
 #restart{padding:0 14px}
-.handsStrip .pgroup{flex:1 1 auto}
-.handsStrip pianomg-view-mode{flex:1 1 auto;max-width:360px}
+.handsStrip{gap:6px 10px}
+.handsStrip .pgroup{gap:6px;flex-wrap:nowrap}
+.handTick{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 10px 0 8px;border:1px solid var(--edge);border-radius:10px;background:var(--bg);font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
+.handTick input{width:20px;height:20px;margin:0;accent-color:var(--hand)}
+.handTick i{width:14px;height:10px;border-radius:3px;background:var(--hand)}
+.handTick:has(input:checked){border-color:var(--hand)}
+button.speed,.loopToggle{min-height:40px;padding:0 10px;font-size:15px;font-weight:600}
+button.speed[aria-pressed=true],.loopToggle[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.loopToggle[aria-pressed=true]{background:var(--loopBand);border-color:var(--star);color:var(--ink)}
+.help{margin-left:auto;width:40px;min-height:40px;padding:0;border-radius:50%;font-weight:800;font-size:17px}
+.helpList{margin:0;padding-left:20px;display:grid;gap:10px;font-size:15px}
+.helpList i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+dialog.sheet.small{max-width:520px}
+.reportButtons{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .meter{display:none;width:120px;height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--edge);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s linear}
 body[data-listening=mic] .meter{display:block}
 body[data-listening=off] .judged{display:none}
 body:not([data-listening=off]) .offNote{display:none}
-#feedback{flex-basis:100%;margin:0;font-size:20px;font-weight:700;min-height:1.4em}
-#feedback:empty{display:none}
+/* What to play next, or how it went: its own line, kept even when empty so the music doesn't jump. */
+#feedback{order:10;flex-basis:100%;margin:0;font-size:18px;font-weight:700;min-height:1.4em;line-height:1.4}
+body[data-listening=off] #feedback:empty{display:none}
 #feedback[data-tone=good]{color:var(--ok)}
 #feedback[data-tone=bad]{color:var(--err)}
 #feedback[data-tone=meh]{color:var(--warn)}
@@ -107,23 +134,26 @@ body:not([data-listening=off]) .offNote{display:none}
 .check input{width:20px;height:20px;margin:0;accent-color:var(--lh)}
 .check:has(input:disabled){opacity:.5;cursor:default}
 pianomg-view-mode{max-width:100%}
-#sheetScroll{max-height:clamp(220px,36vh,380px);overflow:auto;border-radius:10px;cursor:pointer;-webkit-overflow-scrolling:touch}
-.rollBox{position:relative;height:clamp(240px,42vh,440px)}
+#views{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;position:relative}
+#sheetBox{position:relative;flex:1 1 0;min-height:0;display:flex}
+#sheetScroll{flex:1;min-height:0;overflow:auto;border-radius:10px;cursor:pointer;-webkit-overflow-scrolling:touch}
+.rollBox{position:relative;flex:1 1 0;min-height:0}
 .rollBox canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;touch-action:none}
-#views{display:grid;gap:4px;position:relative}
-/* Sheet music, falling notes and keyboard each fold away under their own header. */
-.foldRow{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between}
-button.fold{justify-self:start;justify-content:flex-start;min-height:40px;padding:0 12px 0 10px;border:1px solid transparent;background:none;color:var(--muted);font-size:14px;font-weight:600;border-radius:10px;gap:10px}
-button.fold::before{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-4px;transition:transform .15s}
-button.fold[aria-expanded=false]{border:1px dashed var(--edge);background:var(--panel)}
-button.fold[aria-expanded=false]::before{transform:rotate(-45deg);margin:0 2px 0 -2px}
-button.fold[aria-expanded=false]::after{content:"Show";font-weight:500;font-size:13px}
-button.fold[hidden]{display:none}
-#views[data-sheet=false] #sheetScroll{display:none}
-#views[data-sheet=false] .rollBox{height:clamp(300px,60vh,640px)}
-#views[data-falling=false] #sheetScroll{max-height:clamp(260px,56vh,620px)}
-#views[data-falling=false] .rollBox{height:clamp(64px,9vw,96px)}
+#views[data-sheet=false] #sheetBox{display:none}
+#views[data-falling=false] .rollBox{flex:none;height:clamp(64px,9vw,96px)}
 #views[data-falling=false][data-keys=false] .rollBox{display:none}
+#views[data-sheet=true][data-falling=true] #sheetBox{flex-grow:1.2}
+/* Each part hides with a button in its top right corner; hidden parts come back from the bottom right. */
+.hideParts{position:absolute;top:6px;right:6px;z-index:1;display:flex;gap:6px}
+.showParts{position:absolute;bottom:6px;right:6px;z-index:1;display:flex;gap:6px}
+button.fold,button.show{min-height:34px;padding:0 10px;font-size:13px;font-weight:600;border-radius:999px;gap:6px;background:color-mix(in srgb,var(--panel) 88%,transparent);color:var(--muted);border:1px solid var(--edge);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+button.fold::before{content:"";width:7px;height:7px;border-left:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg);margin-top:4px}
+button.show::before{content:"+";font-size:16px;font-weight:700;line-height:1}
+button.fold[hidden],button.show[hidden]{display:none}
+#views[data-falling=false] .rollBox .hideParts{top:50%;transform:translateY(-50%)}
+/* Keep the show buttons clear of the keyboard: above the keyboard strip, or top left when the sheet is hidden. */
+#views[data-falling=false][data-keys=true] .showParts{bottom:calc(clamp(64px,9vw,96px) + 12px)}
+#views[data-sheet=false] .showParts{top:6px;left:6px;bottom:auto;right:auto}
 /* The count-in: a big countdown over the music. */
 #countdown{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);width:148px;height:148px;border-radius:50%;display:grid;place-content:center;justify-items:center;gap:4px;background:color-mix(in srgb,var(--bg) 90%,transparent);border:4px solid var(--rh);box-shadow:0 8px 30px rgba(0,0,0,.18);pointer-events:none}
 #countdown[hidden]{display:none}
@@ -133,13 +163,8 @@ button.fold[hidden]{display:none}
 #countDots i.on{background:var(--rh)}
 #countWhat{font-size:13px;font-weight:600;color:var(--muted)}
 #sheetNote{color:var(--muted);font-size:15px;margin:0 4px 8px}
-.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);padding:8px 4px 0}
-.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
-.controlsGrid{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:stretch}
-.bandLine{margin:12px 0 0}
-.bandLine b{font-size:17px}
-.chord{margin-left:auto}
-.chord b{font-size:20px;font-weight:800;min-width:2.5em;display:inline-block}
+.bandLine{white-space:nowrap}
+.bandLine #chordNow{font-size:18px;font-weight:800;min-width:2.2em;display:inline-block}
 body[data-backing=off] .bandLine{display:none}
 body[data-backing=off] #options .volume{display:none}
 .volume{flex-wrap:nowrap}
@@ -170,7 +195,7 @@ pianomg-view-mode::part(choice){box-shadow:inset 0 0 0 1px var(--edge)}
 .hearMyPart .check{font-size:15px;font-weight:600}
 body:not([data-practice=along]) .hearMyPart{display:none}
 #backingNote{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
-.report{margin-top:16px;border:2px solid var(--lh);border-radius:16px;padding:16px 18px}
+.report{padding:4px 2px}
 .reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 #overall{font-size:34px;font-weight:800;letter-spacing:-.02em}
 #summary{font-size:17px;margin:4px 0 12px}
@@ -178,7 +203,7 @@ body:not([data-practice=along]) .hearMyPart{display:none}
 .chips li,.barGrid li{display:flex;gap:8px;padding:8px 12px;border-radius:10px;background:var(--panel);font-size:15px}
 .ok span,.score.ok{color:var(--ok)}.meh span,.score.meh{color:var(--warn)}.bad span,.score.bad{color:var(--err)}
 #tryLoop{background:var(--lh);border-color:var(--lh);color:#fff}
-.historyBox{margin-top:16px;border:1px solid var(--edge);border-radius:16px;padding:16px 18px}
+.historyBox{padding:0}
 .runs{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .runs li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:15px}
 .runs .score{font-weight:800;min-width:3.2em}
@@ -338,61 +363,99 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
 
     <!-- Practice -->
     <section id="practiceScreen" aria-label="Practise">
-      <a class="back" href="#/">← Your pieces</a>
       <div class="stage">
-        <div class="titleRow"><h2 id="pieceTitle">Loading…</h2><small id="composer"></small></div>
         <div class="strip topBar">
           <div class="transport">
             <button id="playButton" class="primary" type="button" aria-pressed="false">Play</button>
             <button id="restart" type="button" aria-label="Back to start" title="Back to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
           </div>
+          <div class="titleRow"><h2 id="pieceTitle">Loading…</h2><small id="composer"></small></div>
+          <button id="openProgress" class="starsButton" type="button" aria-haspopup="dialog" aria-controls="progress" title="Your progress on this piece"><i aria-hidden="true">★</i><span id="starsNow"></span></button>
           <button id="openOptions" type="button" aria-haspopup="dialog" aria-controls="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Options</button>
         </div>
-        <p id="listenAlert" role="status" hidden></p>
-        <div class="strip handsStrip" aria-label="Hands">
-          <div class="pgroup"><span class="plabel" id="handsLabel">Hear</span><pianomg-view-mode id="youPlay" value="both" label="Hands" options="left:Left,both:Both,right:Right"></pianomg-view-mode></div>
+        <a id="listenAlert" href="#/settings" role="status" hidden></a>
+        <div class="strip handsStrip" aria-label="Hands, speed and loop">
+          <div class="pgroup hands" role="group" aria-labelledby="handsLabel">
+            <span class="plabel" id="handsLabel">Hear</span>
+            <label class="handTick" style="--hand:var(--lh)"><input type="checkbox" id="tickLeft"><i aria-hidden="true"></i>Left hand</label>
+            <label class="handTick" style="--hand:var(--rh)"><input type="checkbox" id="tickRight"><i aria-hidden="true"></i>Right hand</label>
+            <pianomg-view-mode id="youPlay" value="both" label="Hands" options="left:Left,both:Both,right:Right" hidden></pianomg-view-mode>
+          </div>
+          <div class="pgroup speeds" role="group" aria-label="Speed">
+            <button type="button" class="speed" data-speed="0.75" aria-pressed="false">75%</button>
+            <button type="button" class="speed" data-speed="1" aria-pressed="false">100%</button>
+            <button type="button" id="speedMore" class="speed" aria-haspopup="dialog" aria-controls="speedSheet" aria-pressed="false" title="Other speeds">…</button>
+          </div>
+          <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
+          <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
           <p id="feedback" aria-live="polite" data-tone=""></p>
+          <button type="button" id="helpButton" class="help" aria-haspopup="dialog" aria-controls="help" aria-label="Help">?</button>
         </div>
         <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
-        <div id="views" data-sheet="true" data-falling="true" data-keys="true">
-          <button type="button" class="fold" id="foldSheet" data-part="sheet" aria-expanded="true" aria-controls="sheetScroll">Sheet music</button>
-          <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
-          <div class="foldRow">
-            <button type="button" class="fold" data-part="falling" aria-expanded="true" aria-controls="roll">Falling notes</button>
-            <button type="button" class="fold" data-part="keys" aria-expanded="true" aria-controls="roll">Keyboard</button>
+        <div id="views" data-sheet="true" data-falling="false" data-keys="false">
+          <div id="sheetBox">
+            <div id="sheetScroll"><div id="sheet" aria-label="Sheet music. Tap a bar to jump there."></div></div>
+            <div class="hideParts"><button type="button" class="fold" id="foldSheet" data-part="sheet" aria-expanded="true" aria-controls="sheetScroll">Hide sheet music</button></div>
           </div>
-          <div class="rollBox"><canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard. Tap a key to play it."></canvas></div>
+          <div class="rollBox">
+            <canvas id="roll" role="img" aria-label="Falling notes onto a piano keyboard. Tap a key to play it."></canvas>
+            <div class="hideParts">
+              <button type="button" class="fold" data-part="falling" aria-expanded="true" aria-controls="roll">Hide falling notes</button>
+              <button type="button" class="fold" data-part="keys" aria-expanded="true" aria-controls="roll">Hide keyboard</button>
+            </div>
+          </div>
+          <div class="showParts" aria-label="Show">
+            <button type="button" class="show" data-part="sheet">Sheet music</button>
+            <button type="button" class="show" data-part="falling">Falling notes</button>
+            <button type="button" class="show" data-part="keys">Keyboard</button>
+          </div>
           <div id="countdown" role="status" hidden><b id="countNum"></b><span id="countDots" aria-hidden="true"></span><span id="countWhat"></span></div>
         </div>
-        <div class="legend"><span><i style="background:var(--lh)"></i>Left hand</span><span><i style="background:var(--rh)"></i>Right hand</span><span><i style="background:var(--loopBand)"></i>Loop</span><span>Numbers are fingers; slanted grey ones are suggestions. Tap a bar to jump there. Space bar plays and pauses.</span></div>
       </div>
 
-      <div class="controlsGrid">
+      <!-- Other speeds: the slider, for anything besides 75% and 100%. -->
+      <dialog id="speedSheet" class="sheet small" aria-labelledby="speedTitle">
+        <div class="sheetTop"><h2 id="speedTitle">Speed</h2><button type="button" data-close>Done</button></div>
         <pianomg-tempo id="tempo"></pianomg-tempo>
-        <pianomg-loop id="loop" compact></pianomg-loop>
-      </div>
-      <div class="strip bandLine" aria-label="Backing band">
-        <span class="plabel">Band</span> <b id="bandNow"></b>
-        <span class="chord" aria-live="off"><span class="plabel">Chord</span> <b id="chordNow">–</b></span>
-      </div>
+        <pianomg-loop id="loop" compact hidden></pianomg-loop>
+      </dialog>
 
-      <section id="report" class="report" aria-label="How it went" hidden>
-        <div class="reportTop"><h3>How it went</h3><span id="overall"></span></div>
-        <p id="summary"></p>
-        <ul id="sectionStars" class="sectionStars"></ul>
-        <p id="starHint" class="muted"></p>
-        <ul id="bars" class="chips"></ul>
-        <button id="tryLoop" type="button">Loop those bars</button>
-      </section>
+      <!-- How a run went: opens by itself at the end of a run. -->
+      <dialog id="reportSheet" class="sheet" aria-labelledby="reportTitle">
+        <section id="report" class="report" aria-label="How it went">
+          <div class="reportTop"><h3 id="reportTitle">How it went</h3><span id="overall"></span></div>
+          <p id="summary"></p>
+          <ul id="sectionStars" class="sectionStars"></ul>
+          <p id="starHint" class="muted"></p>
+          <ul id="bars" class="chips"></ul>
+          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button type="button" data-close class="primary">Done</button></div>
+        </section>
+      </dialog>
 
-      <section class="historyBox" aria-labelledby="historyTitle">
-        <div class="progressTop"><h3 id="historyTitle">Your progress on this piece</h3><span id="starTotal" class="muted"></span></div>
-        <ol id="sectionList" class="sectionList" aria-label="Sections. Tap one to loop it."></ol>
-        <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play along at 100% speed. Tap a section to loop it.</p>
-        <div id="history"></div>
-        <p class="muted offNote">The input is set to None, so new runs aren’t marked. Choose an input in Options to add them.</p>
-      </section>
+      <!-- Progress: the stars for each section, from the star button. -->
+      <dialog id="progress" class="sheet" aria-labelledby="historyTitle">
+        <div class="sheetTop"><h2 id="historyTitle">Your progress on this piece</h2><button type="button" data-close>Done</button></div>
+        <section class="historyBox">
+          <p id="starTotal" class="muted"></p>
+          <ol id="sectionList" class="sectionList" aria-label="Sections. Tap one to loop it."></ol>
+          <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play along at 100% speed. Tap a section to loop it.</p>
+          <div id="history"></div>
+          <p class="muted offNote">The input is set to None, so new runs aren’t marked. Choose an input in Options to add them.</p>
+        </section>
+      </dialog>
+
+      <!-- Help: what the colours and numbers mean. -->
+      <dialog id="help" class="sheet small" aria-labelledby="helpTitle">
+        <div class="sheetTop"><h2 id="helpTitle">Help</h2><button type="button" data-close>Done</button></div>
+        <ul class="helpList">
+          <li><i style="background:var(--lh)"></i>Left hand notes are blue, <i style="background:var(--rh)"></i>right hand notes are coral. Tick the hands you want.</li>
+          <li><i style="background:var(--loopBand)"></i>Looped bars are shaded yellow. Press Loop, then tap the first and last bar.</li>
+          <li>Numbers above and below the notes are fingers. Slanted grey ones are suggestions.</li>
+          <li>Tap a bar to jump there. The space bar plays and pauses.</li>
+          <li>Show or hide the sheet music, falling notes and keyboard with the buttons in their corners.</li>
+        </ul>
+      </dialog>
 
       <!-- Practice options: the choices usually set once a session, in groups that fold. -->
       <dialog id="options" class="sheet" aria-labelledby="optionsTitle">
@@ -415,7 +478,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <details class="group">
           <summary>What you see<span class="val" id="sumLook"></span></summary>
           <div class="groupBody">
-            <p class="muted">Fold away the sheet music, falling notes or keyboard with their headers on the practice screen.</p>
+            <p class="muted">Show or hide the sheet music, falling notes and keyboard with the buttons in their corners on the practice screen.</p>
             <div class="looks">
               <label class="check"><input type="checkbox" id="colorByHand">Colour by hand</label>
               <label class="check"><input type="checkbox" id="fingering">Finger numbers</label>

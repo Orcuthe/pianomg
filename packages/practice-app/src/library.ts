@@ -101,6 +101,8 @@ export const DEFAULT_SETTINGS: PieceSettings = {
   practice: 'listen',
   youPlay: 'right',
   view: 'both',
+  // New pieces start with the sheet music only; falling notes and the keyboard are a tap away.
+  shown: { sheet: true, falling: false, keys: false },
   metronome: false,
   backing: 'off',
   hearMyPart: false,
