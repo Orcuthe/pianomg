@@ -107,11 +107,18 @@ export function makeTune(pool: readonly DrillNote[], stage: Stage, random: Rando
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)]!;
   for (let bar = 0; bar < TUNE_BARS; bar++) {
     const last = bar === TUNE_BARS - 1;
-    const rhythm = last ? [4] : bar === TUNE_BARS - 2 ? pick([[2, 2], [1, 1, 2]]) : pick(RHYTHMS);
+    // The first stages are four crotchets a bar throughout, so the child's note is every fourth,
+    // always the same length. Later stages mix the rhythms, and end on a held note.
+    const steady = stage <= 2;
+    const rhythm = steady ? [1, 1, 1, 1] : last ? [4] : bar === TUNE_BARS - 2 ? pick([[2, 2], [1, 1, 2]]) : pick(RHYTHMS);
     let beat = 0;
     rhythm.forEach((length, i) => {
-      if (last) at = homeIndex;
-      else if (!(bar === 0 && i === 0)) {
+      if (last && i === rhythm.length - 1) at = homeIndex;
+      else if (last && steady && i === rhythm.length - 2) {
+        // Lead home by step.
+        at = homeIndex + (at >= homeIndex ? 1 : -1);
+        at = Math.max(0, Math.min(pool.length - 1, at));
+      } else if (!(bar === 0 && i === 0)) {
         const r = random();
         const step = r < 0.6 ? 1 : r < 0.85 ? 2 : r < 0.92 ? 0 : 3;
         const dir = random() < 0.5 ? -1 : 1;

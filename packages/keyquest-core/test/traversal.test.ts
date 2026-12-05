@@ -31,7 +31,7 @@ describe('Traversal', () => {
   it('writes eight full bars, moving mostly by step, ending held at home', () => {
     const pool = journeyNotes('valley', 'right');
     for (let seed = 1; seed < 30; seed++) {
-      const tune = makeTune(pool, 1, seededRandom(seed));
+      const tune = makeTune(pool, 3, seededRandom(seed));
       for (let bar = 0; bar < TUNE_BARS; bar++) {
         const inBar = tune.notes.filter((n) => n.bar === bar);
         expect(inBar.reduce((s, n) => s + n.length, 0)).toBe(BEATS);
@@ -45,6 +45,18 @@ describe('Traversal', () => {
       expect(tune.chords[TUNE_BARS - 1]!.name).toBe('C');
       expect(tune.chords[TUNE_BARS - 2]!.name).toBe('G');
     }
+  });
+
+  it('keeps to four crotchets a bar at first, the child playing every fourth, ending at home', () => {
+    const pool = journeyNotes('fields', 'right');
+    for (const stage of [1, 2] as const) {
+      const tune = makeTune(pool, stage, seededRandom(9));
+      expect(tune.notes.every((n) => n.length === 1)).toBe(true);
+      expect(tune.notes).toHaveLength(TUNE_BARS * 4);
+      expect(tune.notes[tune.notes.length - 1]!.note.pitch.name).toBe('C4');
+    }
+    const one = makeTune(pool, 1, seededRandom(9));
+    expect(one.notes.filter((n) => n.child).map((n) => n.beat)).toEqual(Array(TUNE_BARS).fill(3));
   });
 
   it('marks the child\'s notes for each stage', () => {

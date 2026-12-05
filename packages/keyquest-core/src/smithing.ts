@@ -9,6 +9,7 @@ import {
   heldBlueprints,
   ingotCost,
   listOfKind,
+  madeEver,
   metal,
   metalSuits,
   openBlueprints,
@@ -73,12 +74,12 @@ export function recordPractice(player: Player, choice: Pick<ForgeChoice, 'bluepr
 
 /** Passing practices in a metal so far (anything already hot-forged in it counts as passed). */
 export function metalPasses(player: Player, id: MetalId): number {
-  const made = player.inventory.some((i) => i.metal === id && i.hot !== false);
+  const made = (player.history ?? []).some((i) => i.metal === id) || player.inventory.some((i) => i.metal === id && i.hot !== false);
   return Math.max(player.practice.metals[id] ?? 0, made ? passesNeeded(id) : 0);
 }
 export const metalOpen = (player: Player, id: MetalId): boolean => metalPasses(player, id) >= passesNeeded(id);
 /** Whether an item has had its passing practice (or has been made already). */
-export const itemPractised = (player: Player, id: BlueprintId): boolean => player.practice.items.includes(id) || player.inventory.some((i) => i.blueprint === id);
+export const itemPractised = (player: Player, id: BlueprintId): boolean => player.practice.items.includes(id) || madeEver(player).some((i) => i.blueprint === id);
 
 // ---- The best of each item ----
 
@@ -100,7 +101,7 @@ export function bestOf(player: Player, id: BlueprintId): Item | null {
 }
 
 /** The master forge opens for an item once it has been forged Flawless. */
-export const masterOpen = (player: Player, id: BlueprintId): boolean => player.inventory.some((i) => i.blueprint === id && i.quality === 'flawless');
+export const masterOpen = (player: Player, id: BlueprintId): boolean => madeEver(player).some((i) => i.blueprint === id && i.quality === 'flawless');
 
 // ---- What the Master Forger asks ----
 
@@ -218,3 +219,54 @@ export function charms(player: Player): Charms {
 /** Gold with the ring of fortune's share added. */
 export const withFortune = (gold: number, c: Charms): number => Math.round(gold * (1 + c.gold));
 
+// ---- One of each: keeping, selling and smelting ----
+
+/** Whether `a` is a better piece than `b`: master-forged first, then quality, then power. */
+export function better(a: Item, b: Item): boolean {
+  const ka = [a.master ? 1 : 0, RANK[a.quality], a.power];
+  const kb = [b.master ? 1 : 0, RANK[b.quality], b.power];
+  for (let i = 0; i < 3; i++) if (ka[i] !== kb[i]) return ka[i]! > kb[i]!;
+  return false;
+}
+
+/**
+ * A hot forging is done: it goes in the record, and on the rack if it's the first of its kind or
+ * better than the one there. The rack holds one of each item. Returns what happened.
+ */
+export function keepForging(player: Player, item: Item): { kept: boolean; replaced: Item | null } {
+  player.history.push({ blueprint: item.blueprint, metal: item.metal, quality: item.quality, ...(item.master ? { master: true } : {}) });
+  const at = player.inventory.findIndex((i) => i.blueprint === item.blueprint);
+  if (at < 0) {
+    player.inventory.push(item);
+    return { kept: true, replaced: null };
+  }
+  const old = player.inventory[at]!;
+  if (!better(item, old)) return { kept: false, replaced: null };
+  player.inventory[at] = item;
+  return { kept: true, replaced: old };
+}
+
+/** Gold for selling a piece: more for a stronger one. */
+export const sellPrice = (item: Item): number => Math.max(2, Math.round(item.power * 3));
+/** Ingots back for smelting a piece down: half what it took, rounded up. */
+export const smeltBack = (item: Item): number => Math.ceil(ingotCost(item.blueprint) / 2);
+
+/** Sell a piece. Its skill stays in the record; the slot on the rack is ready to forge again. */
+export function sellItem(player: Player, id: string): number {
+  const at = player.inventory.findIndex((i) => i.id === id);
+  if (at < 0) return 0;
+  const [item] = player.inventory.splice(at, 1);
+  const gold = sellPrice(item!);
+  player.gold += gold;
+  return gold;
+}
+
+/** Smelt a piece down, for some of its metal back. */
+export function smeltItem(player: Player, id: string): number {
+  const at = player.inventory.findIndex((i) => i.id === id);
+  if (at < 0) return 0;
+  const [item] = player.inventory.splice(at, 1);
+  const n = smeltBack(item!);
+  player.metals[item!.metal] = (player.metals[item!.metal] ?? 0) + n;
+  return n;
+}

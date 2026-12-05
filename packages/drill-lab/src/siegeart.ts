@@ -124,8 +124,9 @@ export class Battlefield {
     requestAnimationFrame(frame);
   }
 
+  /** The tower stands at the left, just after the clefs; every raider comes in from the right. */
   private get wallX(): number {
-    return this.W / 2;
+    return 62 + WALL_HALF;
   }
 
   /** Where the roads start (clear of the clefs) and end (at the tower, close enough to strike it). */
@@ -134,12 +135,14 @@ export class Battlefield {
    * across, so on a narrow screen only one fits at a time.
    */
   flockGap(): number {
-    const [from, to] = this.road('left');
+    const [from, to] = this.road('right');
     return Math.min(0.95, 110 / Math.max(1, Math.abs(to - from)));
   }
 
+  /** Both lanes run from the right edge to the tower: vultures on the treble, ogres on the bass. */
   private road(side: 'left' | 'right'): [number, number] {
-    return side === 'left' ? [128, this.wallX - WALL_HALF - 30] : [this.W - 72, this.wallX + WALL_HALF + 30];
+    void side;
+    return [this.W - 40, this.wallX + WALL_HALF + 30];
   }
 
   /** Draw the empty field: sky, meadow, staves, clefs and the tower. */
@@ -242,9 +245,9 @@ export class Battlefield {
     // A slit window, centred in a course (a stave space).
     const slit = (x: number, y: number, w = 4, h = 8) =>
       `<rect x="${(x - w / 2 - 2).toFixed(1)}" y="${(y - h / 2 - 1.5).toFixed(1)}" width="${w + 4}" height="${h + 3}" rx="2" fill="#ebe7de"/><rect x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w}" height="${h}" rx="1.5" fill="#4a453d"/>`;
-    // Treble slits on the right, facing the ogres' road; bass on the left, facing the vultures'.
+    // Slits on the right face, where the raiders come from: the treble's and the bass's.
     for (let i = 0; i < 4; i++) s += slit(x1 - 6, TREBLE_BOTTOM - SPACE / 2 - i * SPACE);
-    for (let i = 0; i < 4; i++) s += slit(x0 + 6, BASS_BOTTOM - SPACE / 2 - i * SPACE);
+    for (let i = 0; i < 4; i++) s += slit(x1 - 6, BASS_BOTTOM - SPACE / 2 - i * SPACE);
     // The door, at the foot of the tower.
     const d0 = this.wallX - 11;
     const d1 = this.wallX + 11;
@@ -269,15 +272,20 @@ export class Battlefield {
   /** A new ogre at the start of its road. */
   spawn(target: Target): void {
     let sprite: Attacker;
-    if (target.side === 'left') {
-      // Bass, from the left: a flock of vultures, one bird for each hit it takes.
-      sprite = new VultureFlock(this.layers, this.fx, target.hitsLeft, 1, noteY(target.note), ledgers(target.note), FIELD_H - 22);
+    if (target.side === 'right') {
+      // Treble: a flock of vultures, one bird for each hit it takes, flying in from the right.
+      sprite = new VultureFlock(this.layers, this.fx, target.hitsLeft, -1, noteY(target.note), ledgers(target.note), FIELD_H - 22);
     } else {
+      // Bass: an ogre, lumbering in from the right.
       const kind = KINDS[target.tag ?? 'grunt'] ?? KINDS.grunt!;
       const look: OgreLook = { ...kind, armour: armourFor(target.hitsLeft), facing: 1 };
       sprite = new OgreSprite(this.layers, this.fx, look, noteY(target.note), ledgers(target.note));
     }
     this.sprites.set(target.id, sprite);
+    // Straight to the start of its road: no slide from wherever a new sprite begins.
+    this.placed.delete(target.id);
+    const [from] = this.road(target.side);
+    sprite.x = from;
     this.place(target, 0);
   }
 
@@ -325,13 +333,14 @@ export class Battlefield {
    */
   shoot(note: DrillNote, at: { target: Target; progress: number } | null): void {
     const y = noteY(note);
-    // A miss flies along its own stave's road: treble to the right, bass to the left.
-    const sides: Array<'left' | 'right'> = at ? [at.target.side] : [note.clef === 'treble' ? 'right' : 'left'];
+    // Every arrow flies right, from the tower's right face; a miss flies off the edge.
+    const sides: Array<'left' | 'right'> = at ? [at.target.side] : ['right'];
     for (const side of sides) {
-      const dir = side === 'left' ? -1 : 1;
+      void side;
+      const dir = 1;
       const from = this.wallX + dir * (WALL_HALF + 3);
       const sprite = at ? this.sprites.get(at.target.id) : null;
-      const to = sprite ? () => sprite.boulder[0] - dir * 10 : () => (side === 'left' ? 6 : this.W - 6);
+      const to = sprite ? () => sprite.boulder[0] - dir * 10 : () => this.W - 6;
       const dist = Math.abs(to() - from);
       const g = el('g', { transform: `translate(${from} ${y}) scale(${dir} 1)` }, this.layers.fx);
       g.innerHTML = `<path d="M-10 0 L6 0" stroke="#5a3c20" stroke-width="1.8"/><path d="M8 0 L2.5 -2.8 L2.5 2.8Z" fill="#3b4148"/><path d="M-10 0 L-13 -2.6 M-10 0 L-13 2.6 M-7 0 L-10 -2.6 M-7 0 L-10 2.6" stroke="#f1ead8" stroke-width="1.3" stroke-linecap="round"/>`;
@@ -348,11 +357,11 @@ export class Battlefield {
     if (!sprite) return;
     this.sprites.delete(target.id);
     this.leaving.add(sprite);
-    const face = this.wallX + (target.side === 'left' ? -WALL_HALF : WALL_HALF);
+    const face = this.wallX + WALL_HALF;
     sprite.smash(
       face,
       (x, y) => {
-        const s = target.side === 'left' ? 1 : -1;
+        const s = -1;
         el('path', { d: `M${x} ${y} l${s * 6} -4 l${s * 4} 2 l${s * 5} -7 M${x + s * 6} ${y - 4} l${s * 2} 7 l${s * 6} 4 M${x} ${y} l${s * 4} 6 l${-s * 1} 5` }, this.cracks);
         this.tower.classList.remove('shake');
         void this.tower.getBoundingClientRect();
@@ -394,6 +403,7 @@ export class Battlefield {
     for (const a of this.arrows) a.el.remove();
     this.arrows = [];
     this.incoming.clear();
+    this.placed.clear();
     this.fx?.clear();
     this.order = '';
   }

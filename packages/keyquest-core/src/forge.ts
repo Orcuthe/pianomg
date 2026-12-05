@@ -366,6 +366,17 @@ export function edgeFor(score: ForgingScore, hot: boolean): Edge | null {
   return null;
 }
 
+/** A line in the forging record: what was made, in what, and how well. */
+export interface ForgingRecord {
+  blueprint: BlueprintId;
+  metal: MetalId;
+  quality: Quality;
+  master?: boolean;
+}
+
+/** Everything made: the record, and anything in hand that isn't in it (made before it was kept). */
+export const madeEver = (p: { inventory: readonly Pick<Item, 'blueprint' | 'metal' | 'quality'>[]; history?: readonly ForgingRecord[] }): ReadonlyArray<Pick<ForgingRecord, 'blueprint' | 'metal' | 'quality' | 'master'>> => [...(p.history ?? []), ...p.inventory];
+
 /** Something made at the Forge. Plain data, kept in the player's inventory. */
 export interface Item {
   id: string;
@@ -436,13 +447,15 @@ export const opensNext = (q: Quality): boolean => q === 'fine' || q === 'flawles
 
 interface Progress {
   inventory: readonly Pick<Item, 'blueprint' | 'metal' | 'quality'>[];
+  /** Everything ever hot-forged, kept when pieces are sold or smelted: skill isn't lost with the piece. */
+  history?: readonly ForgingRecord[];
   /** Blueprints pieced together from scraps found in Defend the Village. */
   opened?: readonly BlueprintId[];
 }
 
 /** Metals a player has come across: any they hold or have held ingots of, or made something in. */
 export function metalsFound(p: Progress & { found?: readonly MetalId[] }): Set<MetalId> {
-  return new Set<MetalId>([...(p.found ?? []), ...p.inventory.map((i) => i.metal)]);
+  return new Set<MetalId>([...(p.found ?? []), ...madeEver(p).map((i) => i.metal)]);
 }
 
 const listOf = (b: Blueprint) => listOfKind(b.kind);
@@ -460,14 +473,14 @@ export function scrapCost(id: BlueprintId): number {
 
 /** Blueprints in hand: the first of each kind, any pieced together from scraps, and any already forged. */
 export function heldBlueprints(p: Progress): Set<BlueprintId> {
-  return new Set<BlueprintId>([WEAPONS[0]!.id, ARMOURS[0]!.id, SPECIALS[0]!.id, ...(p.opened ?? []), ...p.inventory.map((i) => i.blueprint)]);
+  return new Set<BlueprintId>([WEAPONS[0]!.id, ARMOURS[0]!.id, SPECIALS[0]!.id, ...(p.opened ?? []), ...madeEver(p).map((i) => i.blueprint)]);
 }
 
 /** Whether the skill is there for a blueprint: the one before it forged Fine or better. */
 export function skilledFor(p: Progress, id: BlueprintId): boolean {
   const list = listOf(blueprint(id));
   const i = list.findIndex((b) => b.id === id);
-  return i <= 0 || p.inventory.some((x) => x.blueprint === list[i - 1]!.id && opensNext(x.quality));
+  return i <= 0 || madeEver(p).some((x) => x.blueprint === list[i - 1]!.id && opensNext(x.quality));
 }
 
 /**
@@ -476,7 +489,7 @@ export function skilledFor(p: Progress, id: BlueprintId): boolean {
  */
 export function openBlueprints(p: Progress): Set<BlueprintId> {
   const held = heldBlueprints(p);
-  const owned = new Set(p.inventory.map((i) => i.blueprint));
+  const owned = new Set(madeEver(p).map((i) => i.blueprint));
   return new Set(BLUEPRINTS.filter((b) => owned.has(b.id) || (held.has(b.id) && skilledFor(p, b.id))).map((b) => b.id));
 }
 

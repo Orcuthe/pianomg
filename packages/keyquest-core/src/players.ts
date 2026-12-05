@@ -1,4 +1,5 @@
-import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type Item, type MetalId } from './forge.js';
+import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type ForgingRecord, type Item, type MetalId } from './forge.js';
+import { better } from './smithing.js';
 import { parseJourneys, type JourneyProgress } from './traversal.js';
 import { SHELF_PRICES, SHELF_START, parsePotions, type Potion } from './alchemy.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
@@ -36,6 +37,8 @@ export interface Player {
   shelf: number;
   /** Traversal: each journey's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
+  /** Every hot forging, kept when pieces are sold or smelted. */
+  history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
   practice: { metals: Partial<Record<MetalId, number>>; items: BlueprintId[] };
 }
@@ -61,7 +64,7 @@ export function addPlayer(save: Save, name: string, now = Date.now(), stats: unk
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!clean) throw new PlayerNameError('Type a name first.');
   if (save.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new PlayerNameError(`There's already a player called ${clean}.`);
-  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'], potions: [], shelf: SHELF_START, journeys: {}, practice: { metals: {}, items: [] } };
+  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'], potions: [], shelf: SHELF_START, journeys: {}, practice: { metals: {}, items: [] }, history: [] };
   save.players.push(player);
   save.current = player.id;
   return player;
@@ -117,6 +120,32 @@ function parsePractice(data: unknown): Player['practice'] {
   };
 }
 
+function parseHistory(data: unknown): ForgingRecord[] {
+  if (!Array.isArray(data)) return [];
+  return data
+    .map((r) => (r && typeof r === 'object' ? { ...(r as ForgingRecord), blueprint: renamed((r as ForgingRecord).blueprint) as BlueprintId } : null))
+    .filter((r): r is ForgingRecord => !!r && isBlueprint(r.blueprint) && isMetal(r.metal) && typeof r.quality === 'string')
+    .map((r) => ({ blueprint: r.blueprint, metal: r.metal, quality: r.quality, ...(r.master ? { master: true } : {}) }));
+}
+
+/**
+ * Saves from before the rack held one of each: everything made goes in the record, the best of
+ * each item stays on the rack, and the rest are smelted down for their metal.
+ */
+function oneOfEach(player: Player, hadHistory: boolean) {
+  if (!hadHistory) player.history = player.inventory.map((i) => ({ blueprint: i.blueprint, metal: i.metal, quality: i.quality, ...(i.master ? { master: true } : {}) }));
+  const best = new Map<BlueprintId, Item>();
+  for (const i of player.inventory) {
+    const held = best.get(i.blueprint);
+    if (!held || better(i, held)) best.set(i.blueprint, i);
+  }
+  for (const i of player.inventory) {
+    if (best.get(i.blueprint) === i) continue;
+    player.metals[i.metal] = (player.metals[i.metal] ?? 0) + Math.ceil(ingotCost(i.blueprint) / 2);
+  }
+  player.inventory = player.inventory.filter((i) => best.get(i.blueprint) === i);
+}
+
 /** Version 1's three metals, as the fourteen name them: iron and the two staves. */
 const OLD_METALS: Record<string, MetalId> = { iron: 'softiron', silver: 'bronze', bronze: 'wroughtiron' };
 
@@ -167,7 +196,9 @@ export function parseSave(data: unknown): Save {
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
       journeys: parseJourneys(p.journeys),
       practice: parsePractice(p.practice),
+      history: parseHistory(p.history),
     });
+    oneOfEach(players[players.length - 1]!, Array.isArray(p.history));
   }
   const current = typeof d.current === 'string' && players.some((p) => p.id === d.current) ? d.current : null;
   return { version: 2, players, current };

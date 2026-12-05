@@ -159,7 +159,7 @@ export class SiegeRun {
         this.field.defeat(target);
         defeatedKinds.push((target.tag ?? 'grunt') as OgreKind);
         const who =
-          target.side === 'left'
+          target.side === 'right'
             ? 'Snip! The last rope goes, and down drops the boulder!'
             : target.tag === 'chieftain'
               ? 'The chieftain is beaten!'
@@ -172,7 +172,7 @@ export class SiegeRun {
         setTimeout(() => this.session === s && expectLive(), OGRE_RECOVERY * 1000 + 30);
         const more = `${target.hitsLeft} more ${target.hitsLeft === 1 ? 'hit' : 'hits'}`;
         this.say(
-          target.side === 'left'
+          target.side === 'right'
             ? `Snip! One vulture flaps off, and the rest haul the boulder to a new note: ${more}.`
             : `Hit! Its armour flies off, and it picks its boulder up again: ${more}.`,
           'good',
@@ -193,7 +193,7 @@ export class SiegeRun {
     s.on('breach', (target) => {
       this.field.breach(target, s.breaches);
       expectLive();
-      this.say(target.side === 'left' ? 'Crash! The vultures swung their boulder into the tower.' : 'Crash! An ogre smashed its boulder into the tower.', 'bad');
+      this.say(target.side === 'right' ? 'Crash! The vultures swung their boulder into the tower.' : 'Crash! An ogre smashed its boulder into the tower.', 'bad');
       opts.onBreach?.();
       progress();
     });

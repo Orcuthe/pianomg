@@ -108,11 +108,11 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
     recover: OGRE_RECOVERY,
     // …onto a note close by on the same stave, so it shifts its boulder rather than leaping.
     nextNear: 3,
-    // Treble attackers come from the right, for the right hand; bass from the left, for the left.
+    // Two lanes, both coming in from the right: vultures with the treble's notes, ogres with the bass's.
     side: (note) => (note.clef === 'treble' ? 'right' : 'left'),
     // The vultures fly in a convoy: all at one speed, never closing up, and a flock knocked back
     // into the one behind knocks that one back too.
-    convoy: { sides: ['left'], gap: VULTURE_GAP },
+    convoy: { sides: ['right'], gap: VULTURE_GAP },
     stats,
   };
 }

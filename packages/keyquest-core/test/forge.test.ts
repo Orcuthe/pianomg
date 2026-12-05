@@ -228,8 +228,9 @@ describe('players', () => {
     const item = (metalId: string) => ({ id: metalId, blueprint: 'dagger', metal: metalId, quality: 'fine', edge: null, darkQuench: false, hot: false, name: 'old', power: 4, made: 1, accuracy: 1, typicalReaction: 1 });
     const old = { version: 1, current: 'a', players: [{ id: 'a', name: 'Ted', inventory: [item('iron'), item('silver'), item('bronze')], scraps: { plate: 2 } }] };
     const p = parseSave(old).players[0]!;
-    expect(p.inventory.map((i) => i.metal)).toEqual(['softiron', 'bronze', 'wroughtiron']);
-    expect(p.inventory.map((i) => i.name)).toEqual(['Fine Soft iron dagger', 'Fine Bronze dagger', 'Fine Wrought iron dagger']);
+    // One of each on the rack now: the first of three equal daggers stays, the others are smelted.
+    expect(p.inventory.map((i) => [i.metal, i.name])).toEqual([['softiron', 'Fine Soft iron dagger']]);
+    expect(p.history.map((i) => i.metal)).toEqual(['softiron', 'bronze', 'wroughtiron']);
     expect(p.scraps).toBe(2);
     // Things made before still count: daggers can still be forged, and a Fine one is the skill
     // for the stiletto (whose blueprint is still to find). Their metals count as found, and they
@@ -237,9 +238,9 @@ describe('players', () => {
     expect(openBlueprints(p).has('dagger')).toBe(true);
     expect(skilledFor(p, 'stiletto')).toBe(true);
     expect([...metalsFound(p)].sort()).toEqual(['bronze', 'copper', 'softiron', 'wroughtiron']);
-    expect(p.metals).toEqual({ copper: 4 });
+    expect(p.metals).toEqual({ copper: 4, bronze: 1, wroughtiron: 1 });
     // In a version 2 save, silver and bronze are themselves (iron isn't a metal any more).
-    expect(parseSave({ ...old, version: 2 }).players[0]!.inventory.map((i) => i.metal)).toEqual(['silver', 'bronze']);
+    expect(parseSave({ ...old, version: 2 }).players[0]!.history.map((i) => i.metal)).toEqual(['silver', 'bronze']);
   });
 
   it('finds the best weapon and armour', () => {
