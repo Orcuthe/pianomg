@@ -19,8 +19,11 @@ export interface DrillTheme {
   itemDone?(r: ItemResult): string | undefined;
   /** Each frame while asking: how much of the time limit is left, 0 to 1, or null when untimed. */
   tick?(share: number | null): void;
-  /** Show the clock only through `tick` (say, metal cooling), with no bar draining away. */
-  quietClock?: boolean;
+  /**
+   * A gentler clock: the bar still shows the time left, but cools from bright orange to a dull red,
+   * with no sudden change of colour near the end.
+   */
+  calmClock?: boolean;
 }
 
 export interface DrillRun {
@@ -67,7 +70,15 @@ export class DrillView {
         const share = left !== null && limit ? Math.min(1, left / limit) : null;
         if (share !== null) {
           this.el.heatFill.style.width = `${share * 100}%`;
-          this.el.heatFill.dataset.cool = share < 0.33 ? '1' : '';
+          if (this.theme.calmClock) {
+            // Bright orange metal (hue 34) slowly cooling to deep red (hue 8).
+            const hue = 8 + 26 * share;
+            const light = 38 + 16 * share;
+            this.el.heatFill.style.background = `hsl(${hue.toFixed(0)} 90% ${light.toFixed(0)}%)`;
+          } else {
+            this.el.heatFill.style.background = '';
+            this.el.heatFill.dataset.cool = share < 0.33 ? '1' : '';
+          }
         }
         this.theme.tick?.(share);
       }
@@ -138,8 +149,8 @@ export class DrillView {
       this.inputs.expect(item.notes.map((n) => n.pitch.midi));
       this.el.progress.textContent = total ? `${index + 1} of ${total}` : `${index + 1}`;
       this.el.countIn.hidden = true;
-      this.el.heat.hidden = limit === null && !theme.quietClock;
-      this.el.heat.style.visibility = theme.quietClock ? 'hidden' : '';
+      this.el.heat.hidden = limit === null;
+      this.el.heat.style.visibility = '';
       this.say(theme.prompt?.(item, index) ?? (item.notes.length > 1 ? (item.shape === 'chord' ? 'Play these together.' : 'Play these left to right.') : ''));
     });
     s.on('hit', ({ item, noteIndex, note }) => {
