@@ -964,8 +964,8 @@ function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions, pract
       // Practice has no clock: no times shown.
       return r.notes.length === 1 && reaction != null && !practice ? `Clang! ${reaction.toFixed(1)} s` : 'Clang!';
     },
-    // No bar draining away: the metal on the anvil cools, slowly at first, only dimming near the end.
-    quietClock: true,
+    // The bar shows the time left, cooling gently from orange to red; the metal on the anvil cools with it.
+    calmClock: true,
     tick: (share) => {
       if (share !== null) scene.setHeat(Math.sqrt(share));
     },
