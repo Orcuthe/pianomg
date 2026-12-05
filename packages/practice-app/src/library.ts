@@ -143,6 +143,8 @@ export interface Prefs {
   keySound: KeySound;
   /** Bars of clicks before the music starts after Play: 0 (off), 1 or 2. */
   countIn: number;
+  /** True once the count-in has been chosen in Options, so a later change of default leaves it alone. */
+  countInChosen?: boolean;
 }
 
 /** The microphone check's findings, used whenever the microphone listens. */
@@ -166,7 +168,7 @@ export const DEFAULT_PREFS: Prefs = {
   wrongNotes: 'wait',
   micCheck: null,
   keySound: 'auto',
-  countIn: 1,
+  countIn: 2,
 };
 
 /** A piece with what the library knows about practising it. */
@@ -318,6 +320,8 @@ export class Library {
 
   async prefs(): Promise<Prefs> {
     const saved = await this.store.get<Partial<Prefs>>('prefs', 'app');
+    // Before December 2026 the count-in defaulted to 1 bar, too short to get ready in 2/4 or 3/4: move up to 2.
+    if (saved && saved.countIn === 1 && !saved.countInChosen) saved.countIn = 2;
     return { ...DEFAULT_PREFS, ...saved, latency: { ...DEFAULT_PREFS.latency, ...saved?.latency }, look: { ...DEFAULT_PREFS.look, ...saved?.look } };
   }
 

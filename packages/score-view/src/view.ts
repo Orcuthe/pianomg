@@ -97,6 +97,8 @@ export class ScoreView {
   private iterators: unknown[] = [];
   private current = -1;
   private loopBars: [number, number] | null = null;
+  /** Draw only these bars (0-based, inclusive), as for a loop; null draws them all. */
+  private onlyBars: [number, number] | null = null;
   private overlay: SVGGElement | undefined;
   private loopLayer: SVGGElement | undefined;
   private markLayer: SVGGElement | undefined;
@@ -191,6 +193,8 @@ export class ScoreView {
     if (this.map.length === 0) return;
     const index = stepIndexAt(this.map, beat);
     if (index === this.current) return;
+    const bar = this.map[index]?.measureIndex;
+    if (this.onlyBars && bar !== undefined && (bar < this.onlyBars[0] || bar > this.onlyBars[1])) return;
     this.current = index;
     if (this.played) this.markPlayed(null);
     const cursor = this.osmd.cursor;
@@ -236,6 +240,23 @@ export class ScoreView {
     this.setLoopBars(first < 0 ? null : [first, last]);
   }
 
+  /**
+   * Draw only bars `from` to `to` (0-based, inclusive), such as a loop being practised, so nothing beyond it
+   * suggests the music carries on. Pass null to draw the whole piece again. Redraws the sheet when it changes.
+   */
+  showOnlyBars(range: [number, number] | null): void {
+    const next: [number, number] | null = range ? [Math.min(...range), Math.max(...range)] : null;
+    const same = next === this.onlyBars || (next && this.onlyBars && next[0] === this.onlyBars[0] && next[1] === this.onlyBars[1]);
+    if (same) return;
+    this.onlyBars = next;
+    this.draw();
+  }
+
+  /** The bars drawn: all of them, or those given to `showOnlyBars`. */
+  get drawnBars(): [number, number] | null {
+    return this.onlyBars ? [...this.onlyBars] : null;
+  }
+
   /** Listen for taps on a bar. The listener gets the 0-based bar index. Returns an unsubscribe function. */
   onBarClick(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -274,6 +295,8 @@ export class ScoreView {
     rules.RenderFingerings = o.fingering;
     rules.RenderTitle = o.title;
     rules.RenderComposer = o.title;
+    rules.MinMeasureToDrawIndex = this.onlyBars ? this.onlyBars[0] : 0;
+    rules.MaxMeasureToDrawIndex = this.onlyBars ? this.onlyBars[1] : Number.MAX_VALUE;
     this.osmd.setOptions({ defaultColorMusic: o.colors.ink, defaultColorLabel: o.colors.ink, defaultColorTitle: o.colors.ink });
     this.colourNotes();
     this.addSuggestedFingers();
@@ -376,7 +399,7 @@ export class ScoreView {
     this.current = -1;
     cursor.reset();
     cursor.show();
-    this.moveTo(0);
+    this.moveTo(this.onlyBars ? (this.score.measures[this.onlyBars[0]]?.start ?? 0) : 0);
   }
 
   /** The SVG of the (single, endless) page, and a layer of ours on top of it. */
@@ -561,7 +584,8 @@ export class ScoreView {
       const top = first.AbsolutePosition.y - 1.5;
       const bottom = last.AbsolutePosition.y + 4 + 1.5;
       boxes.push({
-        measureIndex,
+        // When only some bars are drawn, the list can start part-way; the source bar knows its place.
+        measureIndex: drawn[0]!.parentSourceMeasure?.measureListIndex ?? measureIndex,
         x: first.AbsolutePosition.x + first.BorderLeft,
         y: top,
         width: first.BorderRight - first.BorderLeft,
@@ -635,6 +659,7 @@ interface CursorNoteLike extends GraphicalNoteLike {
 }
 interface GraphicalMeasureLike {
   PositionAndShape: BoxLike;
+  parentSourceMeasure?: { measureListIndex?: number };
   InitiallyActiveClef?: { ClefType: number; Line: number; OctaveOffset: number };
   staffEntries?: Array<{ graphicalVoiceEntries?: Array<{ notes?: GraphicalNoteLike[] }> }>;
 }

@@ -30,6 +30,13 @@ export interface PianoRollOptions {
   labelCs?: boolean;
   /** Show bar lines and numbers in the falling area. Default true. */
   showBars?: boolean;
+  /**
+   * While a loop is set, draw only the loop, coming round again and again: after its last bar the first comes
+   * next, so nothing beyond the loop suggests the music carries on. Default false.
+   */
+  repeatLoop?: boolean;
+  /** With `repeatLoop`, beats of gap between one time round and the next, such as a one-bar lead-in. Default 0. */
+  loopGap?: number;
   colors?: Partial<RollColors>;
 }
 
@@ -226,8 +233,9 @@ export class PianoRoll {
       const y = (beat: number) => kbTop - (beat - pos) * pxPerBeat;
       const windowEnd = pos + kbTop / pxPerBeat;
 
-      // Shade the loop.
-      if (f.loop) {
+      const repeat = o.repeatLoop && f.loop ? { start: f.loop.start, end: f.loop.end, period: f.loop.end - f.loop.start + Math.max(0, o.loopGap) } : null;
+      // Shade the loop (unless only the loop is drawn).
+      if (f.loop && !repeat) {
         const top = Math.max(0, y(f.loop.end));
         const bottom = Math.min(kbTop, y(f.loop.start));
         if (bottom > top) {
@@ -242,9 +250,9 @@ export class PianoRoll {
         g.font = '600 12px system-ui, sans-serif';
         g.textAlign = 'left';
         g.textBaseline = 'bottom';
-        for (const m of this.score.measures) {
-          if (m.start < pos - 1e-9 || m.start > windowEnd) continue;
-          const yy = Math.round(y(m.start));
+        for (const [m, at] of this.repeated(this.score.measures.map((m) => ({ ...m, duration: 0 })), repeat, pos, windowEnd)) {
+          if (at < pos - 1e-9 || at > windowEnd) continue;
+          const yy = Math.round(y(at));
           g.fillStyle = c.grid;
           g.fillRect(0, yy, W, 1);
           g.fillStyle = c.label;
@@ -252,7 +260,9 @@ export class PianoRoll {
         }
       }
       // Notes: white-key notes first, so notes on black keys stay visible on top.
-      const visible = notesInWindow(this.score.notes, pos, windowEnd);
+      const visible = repeat
+        ? this.repeated(this.score.notes, repeat, pos, windowEnd).map(([n, at]) => ({ ...n, start: at, duration: Math.min(n.duration, repeat.end - n.start) }))
+        : notesInWindow(this.score.notes, pos, windowEnd);
       visible.sort((a, b) => Number(isBlack(byMidi, a)) - Number(isBlack(byMidi, b)));
       for (const n of visible) {
         const key = byMidi.get(n.pitch.midi);
@@ -319,6 +329,31 @@ export class PianoRoll {
         g.fillText(`C${k.midi / 12 - 1}`, k.x + k.width / 2, H - 4);
       }
     }
+  }
+
+  /**
+   * With `repeatLoop`: the items that start inside the loop, each paired with where it is drawn on each time round
+   * that shows between `from` and `to`. Without a loop to repeat, each item at its own start.
+   */
+  private repeated<T extends { start: number; duration: number }>(
+    items: readonly T[],
+    repeat: { start: number; end: number; period: number } | null,
+    from: number,
+    to: number,
+  ): Array<[T, number]> {
+    if (!repeat) return items.filter((i) => i.start < to && i.start + Math.max(i.duration, 0.05) > from).map((i) => [i, i.start]);
+    const inside = items.filter((i) => i.start >= repeat.start - 1e-9 && i.start < repeat.end - 1e-9);
+    const out: Array<[T, number]> = [];
+    for (let k = 0; k < 64; k++) {
+      const shift = k * repeat.period;
+      if (repeat.start + shift > to) break;
+      for (const i of inside) {
+        const at = i.start + shift;
+        const end = at + Math.max(Math.min(i.duration, repeat.end - i.start), 0.05);
+        if (at < to && end > from) out.push([i, at]);
+      }
+    }
+    return out;
   }
 
   /** Redraw every animation frame from a player's position, hands and loop. Returns a function that stops it. */
@@ -454,6 +489,8 @@ function resolveOptions(options: PianoRollOptions) {
     suggestedFingering: options.suggestedFingering ?? null,
     labelCs: options.labelCs ?? true,
     showBars: options.showBars ?? true,
+    repeatLoop: options.repeatLoop ?? false,
+    loopGap: options.loopGap ?? 0,
     colors: { ...DEFAULT_COLORS, ...options.colors },
   } satisfies Required<Omit<PianoRollOptions, 'colors'>> & { colors: RollColors };
 }

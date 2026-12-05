@@ -150,6 +150,8 @@ export class PracticeScreen {
     if (s.loopBars) this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
     this.player.setMetronome(s.metronome);
     this.player.setCountIn(this.prefs.countIn);
+    // A bar's lead-in each time a loop comes round, so there's time to get ready again.
+    this.player.setLoopCountIn(1);
     this.backing = new Accompaniment(score, { instrument: audio.band });
     this.player.addTrack(this.backing);
     this.setBacking(s.backing, false);
@@ -161,6 +163,7 @@ export class PracticeScreen {
       this.rememberPlayer();
       this.showHands();
       this.showSpeedLoop();
+      this.showLoopOnly();
       this.showTransport();
       this.summarise();
     });
@@ -279,6 +282,7 @@ export class PracticeScreen {
       this.wait = wait;
       /** The learner finished the loop, and the music is playing on to its end before going round. */
       let wrapping = false;
+      let rounds = 0;
       this.unhook.push(
         wait.on('correct', (e) => {
           this.clearWrong();
@@ -299,14 +303,23 @@ export class PracticeScreen {
           if (e.next) this.say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good');
         }),
         wait.on('loop', () => {
-          this.finishRun(waitReport(score, wait.results), 'wait');
+          const report = waitReport(score, wait.results);
+          rounds++;
           wait.reset();
-          // The music plays on to the end of the loop, and waits again once it comes round.
+          // Round and round until every note is right first time, or Pause.
+          if (report.overall >= 100) {
+            player.pause();
+            this.finishRun(report, 'wait');
+            this.say(`Perfect! Every note right, round ${rounds}.`, 'good');
+            return;
+          }
+          this.finishRun(report, 'wait', false);
+          // The music plays on to the end of the loop, counts in a bar, and waits again once it comes round.
           if (player.isPlaying) {
             wrapping = true;
             player.holdAt(null);
           }
-          this.say('Round again! Loop started over.', 'good');
+          this.say(`Round ${rounds}: ${report.overall}%. Round again!`, report.overall >= 80 ? 'good' : 'meh');
         }),
         wait.on('finished', (e) => {
           this.say('You reached the end!', 'good');
@@ -347,6 +360,7 @@ export class PracticeScreen {
         }),
       );
       let comingRound: { start: number; end: number } | null = null;
+      let rounds = 0;
       let last = player.position;
       let raf = 0;
       const tick = () => {
@@ -355,9 +369,19 @@ export class PracticeScreen {
           // The music went back: round the loop, or back to the start, an earlier bar, or Play after the end.
           const loop = comingRound;
           comingRound = null;
-          if (loop && at >= loop.start - 1e-6) {
+          if (loop) {
+            const report = flowReport(score, scorer.results);
             scorer.newPass(loop.start, loop.end);
-            this.finishRun(flowReport(score, scorer.results), 'along', false);
+            rounds++;
+            // Round and round, with a bar's lead-in each time, until it's all perfect or Pause.
+            if (report.overall >= 100) {
+              player.pause();
+              this.finishRun(report, 'along');
+              this.say(`Perfect! 100%, round ${rounds}.`, 'good');
+            } else {
+              this.finishRun(report, 'along', false);
+              this.say(`Round ${rounds}: ${report.overall}%. Round again!`, report.overall >= 80 ? 'good' : 'meh');
+            }
           } else {
             // A fresh attempt from here: notes already played can be played again.
             scorer.rewind(at);
@@ -366,7 +390,8 @@ export class PracticeScreen {
           }
         }
         last = at;
-        if (player.isPlaying) {
+        // Not during a count-in: the lead-in before a loop comes round counts down from before the loop.
+        if (player.isPlaying && player.state !== 'counting-in') {
           scorer.update(at);
           this.updateExpected();
         }
@@ -504,6 +529,18 @@ export class PracticeScreen {
     return [Math.max(0, from), to];
   }
 
+  /**
+   * Hands whose falling notes are drawn faint. When listening, the hands the app leaves out;
+   * when the pupil plays, the hands that are not theirs (their own notes always stay bright).
+   */
+  private fadedHands(): Hand[] {
+    const s = this.settings;
+    if (!s) return [];
+    if (this.mode === 'listen') return this.player ? (['right', 'left'] as const).filter((h) => this.player!.isHandMuted(h)) : s.mutedHands;
+    const learner = handsFor(s.youPlay);
+    return (['right', 'left'] as const).filter((h) => !learner.includes(h));
+  }
+
   /** Who the music and falling notes follow: the player, or Wait mode. */
   private follow() {
     for (const stop of this.stopFollowing) stop();
@@ -512,7 +549,7 @@ export class PracticeScreen {
     const where = () => this.musicPosition();
     const target = wait ? { get position() { return where(); }, get settings() { return wait.settings; } } : this.player;
     if (!target) return;
-    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys() })));
+    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target));
   }
 
@@ -772,6 +809,20 @@ export class PracticeScreen {
     loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}` : `Loop bars ${nums[0]}–${nums[1]}`) : 'Loop';
   }
 
+  /**
+   * While looping, the sheet music shows only the looped bars and the falling notes show the loop coming round
+   * again and again (with a gap for the lead-in), so nothing beyond the loop suggests the music carries on.
+   * While choosing the bars, and with no loop, the whole piece shows.
+   */
+  private showLoopOnly() {
+    const loop = this.loopPick === null ? this.player?.loop : null;
+    const bars = loop ? this.loopBars(loop) : null;
+    this.sheet?.showOnlyBars(bars);
+    const first = bars ? this.score?.measures[bars[0]] : undefined;
+    const gap = first ? (first.timeSignature.beats * 4) / first.timeSignature.beatType : 0;
+    this.roll?.setOptions({ repeatLoop: !!bars, loopGap: (this.player?.loopCountInBars ?? 0) * gap });
+  }
+
   /** The Loop button: on, it waits for taps on the first and last bar; off, it clears the loop. */
   private toggleLoop() {
     const player = this.player;
@@ -785,6 +836,7 @@ export class PracticeScreen {
       this.say('Tap the first bar to loop.', '');
     }
     this.showSpeedLoop();
+    this.showLoopOnly();
   }
 
   private pickLoopBar(bar: number) {
@@ -802,6 +854,7 @@ export class PracticeScreen {
       this.prompt();
     }
     this.showSpeedLoop();
+    this.showLoopOnly();
   }
 
   /** The Play button reads Pause while the music plays. */
@@ -955,7 +1008,7 @@ export class PracticeScreen {
     $('metronome').addEventListener('change', (e) => this.player?.setMetronome((e.target as HTMLInputElement).checked));
     $('countIn').addEventListener('change', async (e) => {
       const countIn = Number((e as CustomEvent).detail.value);
-      this.setPrefs(await this.library.savePrefs({ countIn }));
+      this.setPrefs(await this.library.savePrefs({ countIn, countInChosen: true }));
     });
     $('practiceMode').addEventListener('change', (e) => this.setPractice((e as CustomEvent).detail.value));
     // One hands row: in Hear it it picks the hands you hear; in Wait for me and Play along, the hands you play.
