@@ -140,6 +140,13 @@ dialog.sheet.small{max-width:520px}
 .joinIn input{width:20px;height:20px;margin:0}
 .joinIn:has(input:checked){border-style:solid;border-color:var(--ink)}
 body:not([data-practice=listen]) .joinIn{display:none}
+/* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
+body[data-practice=copy] .speeds,body[data-practice=copy] .loopToggle{display:none}
+body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip,body:not([data-practice=copy]) .copyOffer{display:none!important}
+.copyInfo{display:inline-flex;flex-direction:column;line-height:1.2;font-size:13px;color:var(--muted);white-space:nowrap}
+.copyInfo b{font-size:16px;color:var(--ink)}
+.copyOffer{display:inline-flex;gap:6px}
+.copyOffer button,.copySkip{min-height:40px;padding:0 12px;font-size:15px}
 /* Pupils */
 .pupilChip{background:var(--panel)}
 .pupilChip::before{content:"🙂 ";white-space:pre}
@@ -439,6 +446,9 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <button type="button" id="speedMore" class="speed" aria-haspopup="dialog" aria-controls="speedSheet" aria-pressed="false" title="Other speeds">…</button>
           </div>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
+          <span id="copyInfo" class="copyInfo" aria-live="polite"></span>
+          <span id="copyOffer" class="copyOffer" hidden><button id="copyFaster" type="button" class="primary">Again, faster</button><button id="copyNext" type="button">Next section</button></span>
+          <button type="button" id="copySkip" class="copySkip">Skip ›</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
           <p id="feedback" aria-live="polite" data-tone=""></p>
@@ -521,6 +531,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <li><i style="background:var(--loopBand)"></i>Looped bars are shaded yellow. Press Loop, then tap the first and last bar.</li>
           <li>Numbers above and below the notes are fingers. Slanted grey ones are suggestions.</li>
           <li>Tap a bar to jump there. The space bar plays and pauses.</li>
+          <li>In Copy me, I play a bar and you copy it. Two good tries in a row and we move on. Tap a bar to start from its section.</li>
           <li>Show or hide the sheet music, falling notes and keyboard with the buttons in their corners.</li>
         </ul>
       </dialog>

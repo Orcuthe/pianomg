@@ -73,7 +73,7 @@ The aim, in Sam's words: if the app can monitor and confirm 15 minutes of genuin
 
 ## PianOMG: clearer practice modes and Copy me (in progress)
 
-Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmbDngWYB) (5 December 2026). Step 1 (new mode names and cards, who does what, Join in, hand ticks that always mean your part, "Who's practising?") is built; step 2, Copy me, is next.
+Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmbDngWYB) (5 December 2026). Step 1 (new mode names and cards, who does what, Join in, hand ticks that always mean your part, "Who's practising?") and step 2 (Copy me, with package 18 `@pianomg/practice-coach`) are built. Perform and guided practice stay parked.
 
 - **Modes as stages of learning a piece**, each saying who does what, by the pupil's name: Listen ("Tom, you listen while I play", with Join in for the practice-partner mode), Copy me, Learn the notes (was Wait for me), Play in time (was Play along), and later Perform.
 - **Who's practising?**: pupil names, with stars and progress kept for each pupil.

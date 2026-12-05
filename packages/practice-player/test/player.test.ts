@@ -242,6 +242,21 @@ describe('A–B loop', () => {
     expect(metronome.clicks.map(([t]) => t)).toEqual([2.05, 2.55, 3.05, 3.55]);
   });
 
+  it('can end at the loop end instead of going round, and Play starts the loop again', () => {
+    player.setLoopBars(0, 0);
+    player.setLoopCountIn(1);
+    player.play();
+    advanceTo(1.0);
+    player.setStopAtLoopEnd(true);
+    advanceTo(2.2);
+    expect(player.state).toBe('ended');
+    expect(metronome.clicks).toEqual([]);
+    expect(piano.timeline().filter(([n]) => n === 'C5').map(([, t]) => t)).toEqual([0.05]);
+    player.setStopAtLoopEnd(false);
+    player.play();
+    expect(player.position).toBeCloseTo(0, 5);
+  });
+
   it('moves into the loop when set outside the current position', () => {
     player.seek(1);
     player.setLoopBars(1, 1);

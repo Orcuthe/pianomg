@@ -44,7 +44,7 @@ export async function readPieceFile(file: File): Promise<{ fileName: string; dat
 
 /** How to listen to the learner. `off` makes the app a practice partner: it plays, the learner plays along. */
 export type Listening = 'off' | 'piano' | 'mic' | 'keys';
-export type PracticeMode = 'listen' | 'wait' | 'along';
+export type PracticeMode = 'listen' | 'copy' | 'wait' | 'along';
 export type HandChoice = 'right' | 'left' | 'both';
 export type ViewMode = 'sheet' | 'both' | 'falling';
 /** Which parts of the practice screen are open; each folds away on its own. */
@@ -397,6 +397,19 @@ export class Library {
     };
     await this.store.put('sessions', session.id, session);
     return session;
+  }
+
+  private copyKey(pieceId: string, hands: HandChoice) {
+    return `copy:${this.pupil ?? 'anyone'}:${pieceId}:${hands}`;
+  }
+
+  /** Where Copy me got to on a piece, for the pupil practising now and these hands. */
+  async copyState<T>(pieceId: string, hands: HandChoice): Promise<T | undefined> {
+    return this.store.get<T>('prefs', this.copyKey(pieceId, hands));
+  }
+
+  async saveCopyState<T>(pieceId: string, hands: HandChoice, state: T): Promise<void> {
+    await this.store.put('prefs', this.copyKey(pieceId, hands), state);
   }
 
   /** A piece's runs by the pupil practising now, oldest first. */
