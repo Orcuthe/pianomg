@@ -56,6 +56,20 @@ What is built, what comes next, and ideas parked for later. The original design 
 
 Siblings sharing a tablet can see each other's characters and gear. No network needed.
 
+## PianOMG: guided practice (to revisit)
+
+The aim, in Sam's words: if the app can monitor and confirm 15 minutes of genuine, concerted effort that results in measurable improvement, it is serving a noble cause. The problem it answers is children rushing through a piece each day, repeating yesterday's mistakes, and calling it done. Sam wants to get this right, so it is written down here to come back to before anything is built. The full proposal is the [guided practice plan](https://claude.ai/artifact/NULDQqLMGoQbnhVXRnDjNU) (4 December 2026).
+
+- **Players**: a "Who's practising?" screen, so each child has their own pieces, scores and plan, kept on the device.
+- **Check-up**: one full play-through in Play along at a fixed speed, hands and input, scored bar by bar. It starts a plan and is repeated weekly, so scores can fairly be compared.
+- **Focus spots**: up to three stretches of 1 to 4 bars that lose the most marks, each with a short lead-in. Parents can add bars the teacher marked.
+- **A day's session** (about 15 to 20 minutes): a warm-up, then each focus spot climbs a ladder from Wait for me (hands separately if it scored under 60) to Play along at 60%, 80% and the check-up speed. A step is passed with 3 good passes out of the last 4.
+- **Done for today**: every focus spot has climbed a step, or 15 minutes of real playing time on the set loops. That clock pauses when no notes are played, and playing the piece through from the start doesn't count.
+- **Over weeks**: a spot is mended once it holds up on two different days. Check-up again every 7 days, raise the check-up speed as the piece improves, and finish at 90 or more at full speed. No broken streaks.
+- **For parents**: a page behind a 4-digit code, with each day's tick and minutes, check-up scores over time, and the bars coloured before and after.
+- **How it would be built**: phase 7, with a new package 18 (`@pianomg/practice-plan`, the rules only) on top of packages 1, 2, 7 and 16 and the app (9). Steps: 7.1 players and check-ups, 7.2 today's practice, 7.3 days and weeks and the parents page, 7.4 a summary for the teacher.
+- **Open choices**: what makes a day done, how long a day is, how often to check up, how many pieces at once, the parents' lock, hands separately, and teacher's spots. The plan suggests an answer for each; none is decided yet.
+
 ## Parked
 
 ### Two-player co-op in Defend the Village

@@ -36,7 +36,7 @@ const LISTENING_NAMES: Record<Listening, string> = { off: 'None', keys: 'Screen 
 const PRACTICE_NAMES: Record<PracticeMode, string> = { listen: 'Hear it', wait: 'Wait for me', along: 'Play along' };
 const PRACTICE_HINTS: Record<PracticeMode, string> = {
   listen: 'PianOMG plays the music. The hands row picks which hands you hear.',
-  wait: 'The music waits on each note until you play it.',
+  wait: 'The music waits on each note until you play it. Press Play to hear the rest of the music with you.',
   along: 'The music keeps going and PianOMG plays the other hand. Press Play to start.',
 };
 const PART_NAMES: Record<keyof Shown, string> = { sheet: 'Sheet music', falling: 'Falling notes', keys: 'Keyboard' };
@@ -194,7 +194,13 @@ export class PracticeScreen {
         if (id !== this.loadId) return view.dispose();
         this.sheet = view;
         this.follow();
-        view.onBarClick((bar) => (this.wait ? this.wait.seekToBar(bar) : this.player?.seekToBar(bar)));
+        view.onBarClick((bar) => {
+          if (!this.wait) return this.player?.seekToBar(bar);
+          this.wait.seekToBar(bar);
+          this.syncMusic(true);
+          this.updateExpected();
+          this.prompt();
+        });
       } catch (error) {
         $('sheet').textContent = `The sheet music could not be drawn: ${(error as Error).message}`;
       }
@@ -243,6 +249,7 @@ export class PracticeScreen {
     this.unhook = [];
     this.wait = null;
     this.scorer = null;
+    this.player?.holdAt(null);
     this.clearWrong();
     if (!this.listening.judging) next = 'listen';
     if (this.settings) this.settings.practice = next;
@@ -264,6 +271,8 @@ export class PracticeScreen {
       const loop = player.loop;
       const wait = new WaitMode(score, { hands: learner, loopBars: loop ? this.loopBars(loop) : null });
       this.wait = wait;
+      /** The learner finished the loop, and the music is playing on to its end before going round. */
+      let wrapping = false;
       this.unhook.push(
         wait.on('correct', (e) => {
           this.clearWrong();
@@ -277,23 +286,39 @@ export class PracticeScreen {
         }),
         wait.on('step', (e) => {
           this.clearWrong();
+          // Played before the music got there: the music jumps to where they are.
+          if (player.isPlaying && e.step.beat > player.position + 0.25) player.seek(e.step.beat);
+          if (!wrapping) this.syncMusic();
           this.updateExpected();
           if (e.next) this.say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good');
         }),
         wait.on('loop', () => {
           this.finishRun(waitReport(score, wait.results), 'wait');
           wait.reset();
+          // The music plays on to the end of the loop, and waits again once it comes round.
+          if (player.isPlaying) {
+            wrapping = true;
+            player.holdAt(null);
+          }
           this.say('Round again! Loop started over.', 'good');
         }),
         wait.on('finished', (e) => {
           this.say('You reached the end!', 'good');
           this.finishRun(waitReport(score, e.bars), 'wait');
         }),
+        player.on('loop', () => {
+          if (!wrapping) return;
+          wrapping = false;
+          this.syncMusic();
+        }),
         player.on('change', () => {
           const l = player.loop;
+          const before = wait.position;
           wait.setLoopBars(l ? this.loopBars(l) : null);
+          if (wait.position !== before) this.syncMusic(true);
           this.prompt();
         }),
+        () => player.holdAt(null),
       );
       this.prompt();
     } else if (next === 'along') {
@@ -412,6 +437,48 @@ export class PracticeScreen {
     this.listening.expect([...new Set(soon)]);
   }
 
+  /**
+   * Wait for me with the music playing: the music (the other hand, the band and the click) plays in
+   * time and waits at each note the learner is due to play until they play it. With `jump`, the
+   * learner's place moved (a bar tapped, back to start), so the music goes there too.
+   */
+  private syncMusic(jump = false) {
+    const wait = this.wait;
+    const player = this.player;
+    if (!wait || !player) return;
+    if (jump && player.isPlaying) player.seek(wait.position);
+    player.holdAt(wait.finished ? null : wait.position);
+  }
+
+  /** Where the music is: in Wait for me, the music's place while it plays, or else the note waited for. */
+  private musicPosition(): number {
+    const wait = this.wait;
+    const player = this.player;
+    if (wait && player?.isPlaying) {
+      // Playing on freely (to the end of a loop, or of the piece): follow the music.
+      if (player.holdBeat === null) return player.position;
+      return Math.min(player.position, wait.position);
+    }
+    return wait?.position ?? player?.position ?? 0;
+  }
+
+  /** Play or pause. In Wait for me, the music starts from the note being waited for. */
+  private togglePlay() {
+    const player = this.player;
+    if (!player) return;
+    audio.ensure();
+    if (this.wait && !player.isPlaying) {
+      if (this.wait.finished) {
+        this.wait.restart();
+        this.updateExpected();
+        this.prompt();
+      }
+      player.seek(this.wait.position);
+      this.syncMusic();
+    }
+    player.toggle();
+  }
+
   private prompt() {
     if (!this.wait || this.wait.finished) return;
     this.say(`Play ${this.wait.waitingFor.map(noteName).join(' and ')}`, '');
@@ -435,7 +502,9 @@ export class PracticeScreen {
   private follow() {
     for (const stop of this.stopFollowing) stop();
     this.stopFollowing = [];
-    const target = this.wait ?? this.player;
+    const wait = this.wait;
+    const where = () => this.musicPosition();
+    const target = wait ? { get position() { return where(); }, get settings() { return wait.settings; } } : this.player;
     if (!target) return;
     if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target));
@@ -566,7 +635,7 @@ export class PracticeScreen {
       fold.setAttribute('aria-label', `${PART_NAMES[part]}: ${shown[part] ? 'shown. Tap to fold away.' : 'folded away. Tap to show.'}`);
     }
     this.roll?.setOptions({ mode: this.rollMode() });
-    requestAnimationFrame(() => this.roll?.render(this.wait?.position ?? this.player?.position ?? 0));
+    requestAnimationFrame(() => this.roll?.render(this.musicPosition()));
     this.summarise();
   }
 
@@ -702,7 +771,7 @@ export class PracticeScreen {
 
   /**
    * Which hands the app plays, and how loud. Listen plays everything (the learner's muted hands aside).
-   * Play along leaves out the learner's part, or with "Hear my part" plays it quietly as a guide.
+   * Wait for me leaves out the learner's part. Play along leaves it out too, or with "Hear my part" plays it quietly as a guide.
    * Never with the microphone, which would have to ignore the very notes it is listening for.
    */
   private applyHands() {
@@ -714,7 +783,7 @@ export class PracticeScreen {
     // Unless the microphone check found the microphone can't hear the app (headphones).
     const mic = this.listening.micHearsApp;
     const guide = along && s.hearMyPart && !mic;
-    const muted = along ? (guide ? [] : learner) : s.mutedHands;
+    const muted = this.mode === 'listen' ? s.mutedHands : guide ? [] : learner;
     for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
     audio.quietHands = guide ? learner : [];
     const box = $<HTMLInputElement>('hearMyPart');
@@ -750,7 +819,7 @@ export class PracticeScreen {
     $('backingNote').textContent =
       choice === 'off' ? 'A gentle band plays along with the music, at your speed. Try it in Listen or Play along.'
       : mic && choice === 'band' ? 'With the microphone on, the band leaves out its chords so they aren’t mistaken for your notes. Headphones help too.'
-      : this.mode === 'wait' ? 'The band plays when the music plays, in Listen and Play along. Wait for me waits for you instead.'
+      : this.mode === 'wait' ? 'Press Play and the band plays along, waiting with the music for each of your notes.'
       : 'The band follows your speed and the loop.';
   }
 
@@ -765,7 +834,7 @@ export class PracticeScreen {
 
   /** Show the chord at the current position, so a teacher or parent can join in. */
   private showChord() {
-    const beat = this.wait ? this.wait.position : this.player?.position;
+    const beat = this.player ? this.musicPosition() : undefined;
     const chord = beat === undefined ? undefined : this.backing?.chordAt(beat);
     const text = chord ? chord.name : '–';
     const el = $('chordNow');
@@ -808,10 +877,7 @@ export class PracticeScreen {
       // Stars are kept for each hands choice.
       void this.showHistory();
     });
-    $('playButton').addEventListener('click', () => {
-      audio.ensure();
-      this.player?.toggle();
-    });
+    $('playButton').addEventListener('click', () => this.togglePlay());
     $('restart').addEventListener('click', () => {
       this.player?.stop();
       // Wait for me keeps its own place in the music: take that back to the start too.
@@ -861,7 +927,7 @@ export class PracticeScreen {
       const t = e.composedPath()[0];
       if (t instanceof HTMLElement && t.closest('input,select,button,textarea,[role=radio]')) return;
       e.preventDefault();
-      if (!this.wait) this.player.toggle();
+      this.togglePlay();
     });
   }
 }
