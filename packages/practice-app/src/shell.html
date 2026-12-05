@@ -40,7 +40,7 @@ nav a:hover{background:var(--panel)}
 body[data-screen=library] nav a[href="#/"],body[data-screen=shared] nav a[href="#/shared"],body[data-screen=settings] nav a[href="#/settings"]{background:var(--panel)}
 /* Screens */
 main > section{display:none}
-body[data-screen=library] #libraryScreen,body[data-screen=check] #checkScreen,body[data-screen=practice] #practiceScreen,body[data-screen=settings] #settingsScreen,body[data-screen=shared] #sharedScreen{display:block}
+body[data-screen=who] #whoScreen,body[data-screen=library] #libraryScreen,body[data-screen=check] #checkScreen,body[data-screen=practice] #practiceScreen,body[data-screen=settings] #settingsScreen,body[data-screen=shared] #sharedScreen{display:block}
 h1{font-weight:800;font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.02em;margin:12px 0 4px}
 h2{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
 h3{font-size:18px;margin:0 0 8px}
@@ -117,6 +117,55 @@ button.speed[aria-pressed=true],.loopToggle[aria-pressed=true]{background:var(--
 .helpList{margin:0;padding-left:20px;display:grid;gap:10px;font-size:15px}
 .helpList i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
 dialog.sheet.small{max-width:520px}
+/* Modes */
+.modeButton{gap:8px;padding:0 14px;white-space:nowrap;flex:none}
+#modeIcon{font-size:19px;line-height:1}
+.modeList{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.modeCard{width:100%;justify-content:flex-start;align-items:flex-start;text-align:left;gap:14px;padding:14px;min-height:72px;background:var(--panel);font-weight:500}
+.modeCard[aria-pressed=true]{border-color:var(--rh);box-shadow:inset 0 0 0 1px var(--rh)}
+.modeCard:disabled{opacity:.45;cursor:not-allowed}
+.modeCard .modeIcon{font-size:30px;line-height:1.1;flex:none}
+.modeText{display:grid;gap:2px;font-size:14px}
+.modeText b{font-size:18px}
+.modeText small{font-size:13px;font-weight:500}
+.modeSays{font-size:16px;font-weight:600;color:var(--ink);margin:2px 0}
+.modesOff{margin:0 0 10px;padding:10px 14px;border-radius:12px;border:1px solid var(--warn);color:var(--warn);font-size:15px}
+.modeIntro{text-align:center;padding:16px 4px 4px}
+.introIcon{font-size:52px;line-height:1}
+.modeIntro h2{margin:6px 0 4px}
+.introLine{font-size:clamp(22px,3.4vw,28px);font-weight:700;line-height:1.3;margin:8px 0 12px}
+.modeIntro .reportButtons{justify-content:center}
+.modeIntro .reportButtons .primary{min-width:140px;font-size:18px}
+.joinIn{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 10px 0 8px;border:1px dashed var(--edge);border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
+.joinIn input{width:20px;height:20px;margin:0}
+.joinIn:has(input:checked){border-style:solid;border-color:var(--ink)}
+body:not([data-practice=listen]) .joinIn{display:none}
+/* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
+body[data-practice=copy] .speeds,body[data-practice=copy] .loopToggle{display:none}
+body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip,body:not([data-practice=copy]) .copyOffer{display:none!important}
+.copyInfo{display:inline-flex;flex-direction:column;line-height:1.2;font-size:13px;color:var(--muted);white-space:nowrap}
+.copyInfo b{font-size:16px;color:var(--ink)}
+.copyOffer{display:inline-flex;gap:6px}
+.copyOffer button,.copySkip{min-height:40px;padding:0 12px;font-size:15px}
+/* Pupils */
+.pupilChip{background:var(--panel)}
+.pupilChip::before{content:"🙂 ";white-space:pre}
+.pupilList{list-style:none;padding:0;margin:16px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+.pupilList button{width:100%;min-height:88px;font-size:24px;font-weight:700;background:var(--panel);border-radius:18px}
+.pupilList button[aria-current=true]{border-color:var(--rh);box-shadow:inset 0 0 0 1px var(--rh)}
+.addPupil{max-width:480px}
+.addPupil label{font-weight:600;display:block;margin-bottom:6px}
+.addPupil .row{display:flex;gap:8px}
+.addPupil input{flex:1;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:9px 12px;min-height:44px}
+.pupilSettings{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:8px}
+.pupilSettings li{display:flex;align-items:center;gap:10px}
+.pupilSettings li b{flex:1}
+.pupilSettings button{min-height:36px;font-size:14px;padding:0 10px}
+/* Narrower tablets and phones: the top bar keeps to one line by dropping words the icons already say */
+@media (max-width:1000px){.optText{display:none}#openOptions{padding:0 12px}.titleRow small{display:none}}
+@media (max-width:900px){#handsLabel{display:none}}
+@media (max-width:640px){.topBar{flex-wrap:wrap}.titleRow{flex-basis:100%;order:-1;padding:0 4px}.modeButton{margin-left:auto}}
+@media (max-width:420px){#modeName{display:none}.topBar{gap:6px;padding:8px 6px}#playButton{min-width:76px;padding:0 12px}#restart,.modeButton,#openOptions{padding:0 10px}.starsButton{padding:0 10px}.handTick,.joinIn{padding:0 8px 0 6px;font-size:14px}}
 .reportButtons{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .meter{display:none;width:120px;height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--edge);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s linear}
@@ -169,7 +218,6 @@ body[data-backing=off] .bandLine{display:none}
 body[data-backing=off] #options .volume{display:none}
 .volume{flex-wrap:nowrap}
 .volume input{flex:1;accent-color:var(--lh);min-height:44px}
-.hearMyPart{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;font-size:14px}
 .offNote{margin:10px 0 0;font-size:14px}
 /* Practice options sheet */
 dialog.sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:640px;max-height:92vh;max-height:calc(92dvh - var(--safe-top));overflow:auto;border:0;border-radius:20px 20px 0 0;background:var(--bg);color:var(--ink);padding:8px max(16px,var(--safe-right)) max(24px,var(--safe-bottom)) max(16px,var(--safe-left));box-shadow:0 -8px 30px rgba(0,0,0,.2)}
@@ -192,8 +240,6 @@ body[data-listening=off] .groupBody .judged{display:none}
 .more{font-weight:600;text-decoration:none}
 pianomg-view-mode::part(choice){box-shadow:inset 0 0 0 1px var(--edge)}
 #practiceHint:empty{display:none}
-.hearMyPart .check{font-size:15px;font-weight:600}
-body:not([data-practice=along]) .hearMyPart{display:none}
 #backingNote{flex-basis:100%;margin:0;font-size:14px;color:var(--muted)}
 .report{padding:4px 2px}
 .reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -324,7 +370,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
 <div class="band">
   <div class="wrap bar">
     <a class="brand" href="#/">Pian<b>OMG</b></a>
-    <nav aria-label="Main"><a href="#/">Pieces</a><a href="#/shared">Shared</a><a href="#/settings">Settings</a></nav>
+    <nav aria-label="Main"><a id="pupilChip" class="pupilChip" href="#/who" hidden></a><a href="#/">Pieces</a><a href="#/shared">Shared</a><a href="#/settings">Settings</a></nav>
   </div>
 
   <main class="wrap">
@@ -353,6 +399,17 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
       </div>
     </section>
 
+    <!-- Who's practising: each pupil keeps their own stars -->
+    <section id="whoScreen" aria-labelledby="whoTitle">
+      <h1 id="whoTitle">Who’s practising?</h1>
+      <p class="muted" id="whoAbout">Each pupil keeps their own stars and progress. Names stay on this device.</p>
+      <ul id="pupilList" class="pupilList"></ul>
+      <form id="addPupil" class="addPupil">
+        <label for="pupilName">Add a pupil</label>
+        <div class="row"><input id="pupilName" type="text" maxlength="24" autocomplete="off" placeholder="First name or nickname"><button type="submit" class="primary">Add</button></div>
+      </form>
+    </section>
+
     <!-- Import check -->
     <section id="checkScreen" aria-label="Check the piece">
       <a class="back" href="#/">← Your pieces</a>
@@ -370,16 +427,18 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <button id="restart" type="button" aria-label="Back to start" title="Back to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
           </div>
           <div class="titleRow"><h2 id="pieceTitle">Loading…</h2><small id="composer"></small></div>
+          <button id="modeButton" class="modeButton" type="button" aria-haspopup="dialog" aria-controls="modes"><span id="modeIcon" aria-hidden="true">🎧</span><span id="modeName">Listen</span></button>
           <button id="openProgress" class="starsButton" type="button" aria-haspopup="dialog" aria-controls="progress" title="Your progress on this piece"><i aria-hidden="true">★</i><span id="starsNow"></span></button>
-          <button id="openOptions" type="button" aria-haspopup="dialog" aria-controls="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Options</button>
+          <button id="openOptions" type="button" aria-haspopup="dialog" aria-controls="options" aria-label="Options"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><span class="optText">Options</span></button>
         </div>
         <a id="listenAlert" href="#/settings" role="status" hidden></a>
         <div class="strip handsStrip" aria-label="Hands, speed and loop">
           <div class="pgroup hands" role="group" aria-labelledby="handsLabel">
-            <span class="plabel" id="handsLabel">Hear</span>
+            <span class="plabel" id="handsLabel">Your part</span>
             <label class="handTick" style="--hand:var(--lh)"><input type="checkbox" id="tickLeft"><i aria-hidden="true"></i>Left hand</label>
             <label class="handTick" style="--hand:var(--rh)"><input type="checkbox" id="tickRight"><i aria-hidden="true"></i>Right hand</label>
             <pianomg-view-mode id="youPlay" value="both" label="Hands" options="left:Left,both:Both,right:Right" hidden></pianomg-view-mode>
+            <label class="joinIn" title="Leave your part out, so you can play it with the music"><input type="checkbox" id="joinIn">Join in</label>
           </div>
           <div class="pgroup speeds" role="group" aria-label="Speed">
             <button type="button" class="speed" data-speed="0.75" aria-pressed="false">75%</button>
@@ -387,6 +446,9 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <button type="button" id="speedMore" class="speed" aria-haspopup="dialog" aria-controls="speedSheet" aria-pressed="false" title="Other speeds">…</button>
           </div>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
+          <span id="copyInfo" class="copyInfo" aria-live="polite"></span>
+          <span id="copyOffer" class="copyOffer" hidden><button id="copyFaster" type="button" class="primary">Again, faster</button><button id="copyNext" type="button">Next section</button></span>
+          <button type="button" id="copySkip" class="copySkip">Skip ›</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
           <p id="feedback" aria-live="polite" data-tone=""></p>
@@ -414,6 +476,22 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         </div>
       </div>
 
+      <!-- The modes, as cards; picking one says who does what, with one tap to begin. -->
+      <dialog id="modes" class="sheet" aria-labelledby="modesTitle">
+        <div id="modePick">
+          <div class="sheetTop"><h2 id="modesTitle">How shall we practise?</h2><button type="button" data-close>Done</button></div>
+          <p id="modesOff" class="modesOff" hidden><span id="modesOffText"></span> <a href="#/settings">Connect a piano or microphone ›</a></p>
+          <ul id="modeList" class="modeList"></ul>
+        </div>
+        <div id="modeIntro" class="modeIntro" hidden>
+          <span id="introIcon" class="introIcon" aria-hidden="true"></span>
+          <h2 id="introName"></h2>
+          <p id="introLine" class="introLine"></p>
+          <p id="introNoName" class="muted"><a href="#/who">Tell me your name ›</a></p>
+          <div class="reportButtons"><button id="introBack" type="button">Another mode</button><button id="introStart" type="button" class="primary">Start</button></div>
+        </div>
+      </dialog>
+
       <!-- Other speeds: the slider, for anything besides 75% and 100%. -->
       <dialog id="speedSheet" class="sheet small" aria-labelledby="speedTitle">
         <div class="sheetTop"><h2 id="speedTitle">Speed</h2><button type="button" data-close>Done</button></div>
@@ -439,7 +517,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <section class="historyBox">
           <p id="starTotal" class="muted"></p>
           <ol id="sectionList" class="sectionList" aria-label="Sections. Tap one to loop it."></ol>
-          <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play along at 100% speed. Tap a section to loop it.</p>
+          <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play in time at 100% speed. Tap a section to loop it.</p>
           <div id="history"></div>
           <p class="muted offNote">The input is set to None, so new runs aren’t marked. Choose an input in Options to add them.</p>
         </section>
@@ -453,6 +531,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <li><i style="background:var(--loopBand)"></i>Looped bars are shaded yellow. Press Loop, then tap the first and last bar.</li>
           <li>Numbers above and below the notes are fingers. Slanted grey ones are suggestions.</li>
           <li>Tap a bar to jump there. The space bar plays and pauses.</li>
+          <li>In Copy me, I play a bar and you copy it. Two good tries in a row and we move on. Tap a bar to start from its section.</li>
           <li>Show or hide the sheet music, falling notes and keyboard with the buttons in their corners.</li>
         </ul>
       </dialog>
@@ -466,12 +545,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <div class="groupBody">
             <div class="row"><pianomg-view-mode id="listening" value="off" label="Input" options="off:None,keys:Screen keys,piano:Digital piano (MIDI),mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
             <p id="listenStatus" aria-live="polite"></p>
-            <div class="judged">
-              <h4 class="sub">How to practise</h4>
-              <pianomg-view-mode id="practiceMode" value="listen" label="How to practise" options="listen:Hear it,wait:Wait for me,along:Play along"></pianomg-view-mode>
-              <p id="practiceHint" class="muted"></p>
-              <div class="hearMyPart"><label class="check"><input type="checkbox" id="hearMyPart">Hear my part</label> <span id="hearMyPartNote" class="muted"></span></div>
-            </div>
+            <p class="muted">Choose how to practise with the mode button beside the title.</p>
             <a class="more" href="#/settings">Input settings: connect a piano, microphone and timing checks ›</a>
           </div>
         </details>
@@ -536,7 +610,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         </div>
         <div class="card" id="timingCard">
           <h3>Timing check</h3>
-          <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play along then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
+          <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play in time then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
           <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
           <p class="muted" id="latencyNow"></p>
           <ul id="deviceTimings" class="deviceTimings"></ul>
@@ -550,8 +624,8 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <label class="check"><input type="checkbox" id="set-suggestFingers">Suggest missing fingers</label>
             <label class="check"><input type="checkbox" id="set-noteNames">Note names</label>
           </div>
-          <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="wait">In Wait for me</option><option value="both">In Wait for me and Play along</option><option value="off">Off</option></select></div>
-          <p class="muted">A wrong note turns its key pink, with its name, and in Wait for me it appears in pink on the music beside the note you were looking for. In Play along the key just flashes, as the music moves on.</p>
+          <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="wait">In Learn the notes</option><option value="both">In Learn the notes and Play in time</option><option value="off">Off</option></select></div>
+          <p class="muted">A wrong note turns its key pink, with its name, and in Learn the notes it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
         </div>
         <div class="card">
           <h3>Help</h3>
@@ -561,6 +635,12 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <textarea id="reportText" readonly spellcheck="false" aria-label="Compatibility report"></textarea>
             <div class="row"><button id="copyReport" type="button">Copy</button><span id="reportStatus" class="muted" aria-live="polite"></span></div>
           </div>
+        </div>
+        <div class="card">
+          <h3>Pupils</h3>
+          <p class="muted">Each pupil keeps their own stars, and the app talks to them by name. With more than one, the app asks who’s practising when it opens.</p>
+          <ul id="pupilSettings" class="pupilSettings"></ul>
+          <div class="row"><a class="button" href="#/who">Add or switch pupil</a></div>
         </div>
         <div class="card">
           <h3>Your data</h3>

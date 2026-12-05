@@ -23,6 +23,7 @@
     "@pianomg/performance-matcher": "workspace:^",
     "@pianomg/piano-connect": "workspace:^",
     "@pianomg/piano-roll": "workspace:^",
+    "@pianomg/practice-coach": "workspace:^",
     "@pianomg/practice-controls": "workspace:^",
     "@pianomg/practice-player": "workspace:^",
     "@pianomg/score-doctor": "workspace:^",

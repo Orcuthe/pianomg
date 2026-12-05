@@ -42,7 +42,7 @@ const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames'] as
 document.addEventListener('pointerdown', () => audio.ensure(), { capture: true });
 document.addEventListener('keydown', () => audio.ensure(), { capture: true });
 
-type Screen = 'library' | 'check' | 'practice' | 'settings' | 'shared';
+type Screen = 'library' | 'check' | 'practice' | 'settings' | 'shared' | 'who';
 
 async function start() {
   const store = await IdbStore.open();
@@ -50,11 +50,13 @@ async function start() {
   await library.ensureBuiltIns();
   let prefs = await library.prefs();
   applyTheme(prefs.theme);
+  library.pupil = prefs.pupil;
 
   const listening = new ListeningSwitch();
   listening.latency = { ...prefs.latency };
   listening.calibration = prefs.micCheck;
   const practice = new PracticeScreen(library, listening, prefs);
+  practice.pupilName = prefs.pupils.find((p) => p.id === prefs.pupil)?.name ?? null;
   const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
   listening.attach(window, $('roll'), (x, y) => practice.keyAt(x, y));
   // The microphone, and a piano in a browser, need a tap to start, so the saved choice waits for
@@ -200,6 +202,8 @@ async function start() {
     if (screen !== 'practice') practice.close();
     document.body.dataset.screen = screen;
     window.scrollTo({ top: 0 });
+    showPupil();
+    if (screen === 'who') return renderWho();
     if (screen === 'library') return renderLibrary();
     if (screen === 'settings') return renderSettings();
     if (screen === 'shared') return shared.open();
@@ -227,7 +231,7 @@ async function start() {
 
   function route() {
     const [, screen = '', id, extra] = location.hash.split('/');
-    const known: Record<string, Screen> = { '': 'library', piece: 'practice', check: 'check', settings: 'settings', shared: 'shared' };
+    const known: Record<string, Screen> = { '': 'library', piece: 'practice', check: 'check', settings: 'settings', shared: 'shared', who: 'who' };
     void show(known[screen] ?? 'library', id, extra);
   }
   window.addEventListener('hashchange', route);
@@ -306,6 +310,7 @@ async function start() {
 
   function renderSettings() {
     showInputParts();
+    renderPupilSettings();
     void pianoConnect.refresh();
     $<HTMLSelectElement>('theme').value = prefs.theme;
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
@@ -457,7 +462,83 @@ async function start() {
     go('library');
   });
 
-  route();
+  // ---- who's practising -------------------------------------------------------------------
+
+  /** Where to go once a pupil is picked: back where the app was, or the pieces. */
+  let afterWho = '#/';
+
+  /** The pupil's name in the header; tapping it goes back to "Who's practising?". */
+  function showPupil() {
+    const chip = $('pupilChip');
+    const pupil = prefs.pupils.find((p) => p.id === prefs.pupil);
+    chip.hidden = !pupil || document.body.dataset.screen === 'who';
+    chip.textContent = pupil?.name ?? '';
+    chip.setAttribute('aria-label', pupil ? `${pupil.name} is practising. Switch pupil` : '');
+    practice.pupilName = pupil?.name ?? null;
+  }
+
+  function renderWho() {
+    const current = prefs.pupil;
+    $('whoAbout').textContent = prefs.pupils.length
+      ? 'Tap your name. Each pupil keeps their own stars and progress, on this device only.'
+      : 'Add your name, and the app will talk to you by it. Stars and progress already here become yours.';
+    $('pupilList').innerHTML = prefs.pupils
+      .map((p) => `<li><button type="button" data-pupil="${esc(p.id)}" aria-current="${p.id === current}">${esc(p.name)}</button></li>`)
+      .join('');
+    $<HTMLInputElement>('pupilName').value = '';
+  }
+
+  async function pickPupil(id: string) {
+    await library.choosePupil(id);
+    prefs = await library.prefs();
+    showPupil();
+    const next = afterWho;
+    afterWho = '#/';
+    location.hash = next;
+  }
+
+  $('pupilList').addEventListener('click', (e) => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('button[data-pupil]');
+    if (button) void pickPupil(button.dataset.pupil!);
+  });
+  $('addPupil').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $<HTMLInputElement>('pupilName').value.trim();
+    if (!name) return $<HTMLInputElement>('pupilName').focus();
+    const pupil = await library.addPupil(name);
+    prefs = await library.prefs();
+    await pickPupil(pupil.id);
+  });
+  // Coming back to "Who's practising?" from a piece returns to that piece.
+  $('pupilChip').addEventListener('click', () => {
+    if (!location.hash.startsWith('#/who')) afterWho = location.hash || '#/';
+  });
+
+  /** The pupils in Settings, each with Remove (tap twice: their stars go too). */
+  function renderPupilSettings() {
+    $('pupilSettings').innerHTML = prefs.pupils.length
+      ? prefs.pupils.map((p) => `<li><b>${esc(p.name)}</b><button type="button" data-remove-pupil="${esc(p.id)}">Remove</button></li>`).join('')
+      : '<li class="muted">Nobody added yet.</li>';
+  }
+  $('pupilSettings').addEventListener('click', async (e) => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('button[data-remove-pupil]');
+    if (!button) return;
+    if (button.dataset.sure !== 'yes') {
+      button.dataset.sure = 'yes';
+      button.textContent = 'Tap again: their stars go too';
+      return;
+    }
+    await library.removePupil(button.dataset.removePupil!);
+    prefs = await library.prefs();
+    showPupil();
+    renderPupilSettings();
+  });
+
+  // With more than one pupil, the app asks who's practising each time it opens.
+  if (prefs.pupils.length > 1 && !location.hash.startsWith('#/who')) {
+    afterWho = location.hash || '#/';
+    location.hash = '#/who';
+  } else route();
 }
 
 function applyTheme(theme: Prefs['theme']) {

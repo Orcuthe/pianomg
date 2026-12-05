@@ -44,7 +44,7 @@ export async function readPieceFile(file: File): Promise<{ fileName: string; dat
 
 /** How to listen to the learner. `off` makes the app a practice partner: it plays, the learner plays along. */
 export type Listening = 'off' | 'piano' | 'mic' | 'keys';
-export type PracticeMode = 'listen' | 'wait' | 'along';
+export type PracticeMode = 'listen' | 'copy' | 'wait' | 'along';
 export type HandChoice = 'right' | 'left' | 'both';
 export type ViewMode = 'sheet' | 'both' | 'falling';
 /** Which parts of the practice screen are open; each folds away on its own. */
@@ -77,17 +77,19 @@ export type WrongNotes = 'wait' | 'both' | 'off';
 export interface PieceSettings {
   speed: number;
   loopBars: [number, number] | null;
-  mutedHands: Hand[];
+  /** Before the modes were reworked (December 2026), the hands left out in Hear it. No longer used. */
+  mutedHands?: Hand[];
   practice: PracticeMode;
+  /** The learner's part: the hands they play, in every mode. */
   youPlay: HandChoice;
+  /** In Listen, leave the learner's part out so they can play it with the music (unmarked). */
+  joinIn: boolean;
   /** The older choice of view, kept to read pieces saved before `shown`. */
   view: ViewMode;
   /** Which of sheet music, falling notes and keyboard are open. Unset: worked out from `view`. */
   shown?: Shown;
   metronome: boolean;
   backing: Backing;
-  /** In Play along, also play the learner's own part, quietly, as a guide. */
-  hearMyPart: boolean;
   /** Backing band volume, 0 to 1. */
   backingVolume: number;
   /** When the piece was last opened. */
@@ -97,15 +99,14 @@ export interface PieceSettings {
 export const DEFAULT_SETTINGS: PieceSettings = {
   speed: 1,
   loopBars: null,
-  mutedHands: [],
   practice: 'listen',
   youPlay: 'right',
+  joinIn: false,
   view: 'both',
   // New pieces start with the sheet music only; falling notes and the keyboard are a tap away.
   shown: { sheet: true, falling: false, keys: false },
   metronome: false,
   backing: 'off',
-  hearMyPart: false,
   backingVolume: 0.6,
 };
 
@@ -121,6 +122,14 @@ export interface Session {
   overall: number;
   bars: Array<{ measureIndex: number; measureNumber: string; score: number }>;
   loopBars: [number, number] | null;
+  /** Who played it (a `Pupil` id). Runs from before pupils were added belong to the first pupil. */
+  pupil?: string;
+}
+
+/** Someone who practises on this device, known by a first name or nickname. */
+export interface Pupil {
+  id: string;
+  name: string;
 }
 
 /** App-wide choices. */
@@ -145,6 +154,10 @@ export interface Prefs {
   countIn: number;
   /** True once the count-in has been chosen in Options, so a later change of default leaves it alone. */
   countInChosen?: boolean;
+  /** Who practises on this device, in the order they were added. */
+  pupils: Pupil[];
+  /** Who is practising now (a `Pupil` id), or null with nobody added. */
+  pupil: string | null;
 }
 
 /** The microphone check's findings, used whenever the microphone listens. */
@@ -169,6 +182,8 @@ export const DEFAULT_PREFS: Prefs = {
   micCheck: null,
   keySound: 'auto',
   countIn: 2,
+  pupils: [],
+  pupil: null,
 };
 
 /** A piece with what the library knows about practising it. */
@@ -200,6 +215,41 @@ export class Library {
     readonly store: Store,
     private readonly builtIns: readonly BuiltInPiece[] = [],
   ) {}
+
+  /** Who is practising: their runs and stars are kept apart from everyone else's. Null with nobody added. */
+  pupil: string | null = null;
+
+  /** Whether a run belongs to the pupil practising now. */
+  private mine(run: Session): boolean {
+    return this.pupil === null || run.pupil === this.pupil;
+  }
+
+  /** Add someone who practises here. The first one added takes over the runs already on the device. */
+  async addPupil(name: string): Promise<Pupil> {
+    const prefs = await this.prefs();
+    const pupil: Pupil = { id: newId('pupil'), name: name.trim().slice(0, 24) };
+    if (!pupil.name) throw new Error('A name is needed');
+    if (!prefs.pupils.length) {
+      for (const run of await this.store.all<Session>('sessions')) if (!run.pupil) await this.store.put('sessions', run.id, { ...run, pupil: pupil.id });
+    }
+    await this.savePrefs({ pupils: [...prefs.pupils, pupil], pupil: prefs.pupil ?? pupil.id });
+    return pupil;
+  }
+
+  /** Remove a pupil, and their runs with them. */
+  async removePupil(id: string): Promise<void> {
+    const prefs = await this.prefs();
+    for (const run of await this.store.all<Session>('sessions')) if (run.pupil === id) await this.store.delete('sessions', run.id);
+    const pupils = prefs.pupils.filter((p) => p.id !== id);
+    await this.savePrefs({ pupils, pupil: prefs.pupil === id ? (pupils[0]?.id ?? null) : prefs.pupil });
+    if (this.pupil === id) this.pupil = pupils[0]?.id ?? null;
+  }
+
+  /** Choose who is practising. */
+  async choosePupil(id: string): Promise<void> {
+    this.pupil = id;
+    await this.savePrefs({ pupil: id });
+  }
 
   /** Add the built-in pieces the first time, and any new ones in later versions. Removed ones stay removed. */
   async ensureBuiltIns(): Promise<void> {
@@ -250,7 +300,7 @@ export class Library {
   async remove(id: string): Promise<void> {
     await this.store.delete('pieces', id);
     await this.store.delete('settings', id);
-    for (const s of await this.sessions(id)) await this.store.delete('sessions', s.id);
+    for (const s of await this.store.all<Session>('sessions')) if (s.pieceId === id) await this.store.delete('sessions', s.id);
   }
 
   async rename(id: string, title: string): Promise<void> {
@@ -268,7 +318,7 @@ export class Library {
     const opened = await Promise.all(pieces.map((p) => this.store.get<Partial<PieceSettings>>('settings', p.id)));
     return pieces
       .map((piece, i) => {
-        const mine = sessions.filter((s) => s.pieceId === piece.id).sort((a, b) => a.at - b.at);
+        const mine = sessions.filter((s) => s.pieceId === piece.id && this.mine(s)).sort((a, b) => a.at - b.at);
         const last = mine.at(-1);
         const when = Math.max(last?.at ?? 0, opened[i]?.openedAt ?? 0);
         let stars: PieceSummary['stars'];
@@ -322,7 +372,10 @@ export class Library {
     const saved = await this.store.get<Partial<Prefs>>('prefs', 'app');
     // Before December 2026 the count-in defaulted to 1 bar, too short to get ready in 2/4 or 3/4: move up to 2.
     if (saved && saved.countIn === 1 && !saved.countInChosen) saved.countIn = 2;
-    return { ...DEFAULT_PREFS, ...saved, latency: { ...DEFAULT_PREFS.latency, ...saved?.latency }, look: { ...DEFAULT_PREFS.look, ...saved?.look } };
+    const prefs = { ...DEFAULT_PREFS, ...saved, latency: { ...DEFAULT_PREFS.latency, ...saved?.latency }, look: { ...DEFAULT_PREFS.look, ...saved?.look } };
+    // A pupil who was removed elsewhere is not left chosen.
+    if (!prefs.pupils.some((p) => p.id === prefs.pupil)) prefs.pupil = prefs.pupils[0]?.id ?? null;
+    return prefs;
   }
 
   async savePrefs(prefs: Partial<Prefs>): Promise<Prefs> {
@@ -338,6 +391,7 @@ export class Library {
       pieceId,
       at: Date.now(),
       ...run,
+      ...(this.pupil ? { pupil: this.pupil } : {}),
       overall: report.overall,
       bars: report.bars.map((b) => ({ measureIndex: b.measureIndex, measureNumber: b.measureNumber, score: b.score })),
     };
@@ -345,9 +399,22 @@ export class Library {
     return session;
   }
 
-  /** A piece's runs, oldest first. */
+  private copyKey(pieceId: string, hands: HandChoice) {
+    return `copy:${this.pupil ?? 'anyone'}:${pieceId}:${hands}`;
+  }
+
+  /** Where Copy me got to on a piece, for the pupil practising now and these hands. */
+  async copyState<T>(pieceId: string, hands: HandChoice): Promise<T | undefined> {
+    return this.store.get<T>('prefs', this.copyKey(pieceId, hands));
+  }
+
+  async saveCopyState<T>(pieceId: string, hands: HandChoice, state: T): Promise<void> {
+    await this.store.put('prefs', this.copyKey(pieceId, hands), state);
+  }
+
+  /** A piece's runs by the pupil practising now, oldest first. */
   async sessions(pieceId: string): Promise<Session[]> {
-    return (await this.store.all<Session>('sessions')).filter((s) => s.pieceId === pieceId).sort((a, b) => a.at - b.at);
+    return (await this.store.all<Session>('sessions')).filter((s) => s.pieceId === pieceId && this.mine(s)).sort((a, b) => a.at - b.at);
   }
 }
 

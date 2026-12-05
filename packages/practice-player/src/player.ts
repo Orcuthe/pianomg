@@ -58,6 +58,7 @@ export class PracticePlayer {
   private _metronomeOn = false;
   private _countInBars = 0;
   private _loopCountInBars = 0;
+  private stopAtLoopEnd = false;
   /** The count-in under way: when its first click sounds, seconds between clicks, clicks in all and in a bar. */
   private counting: { at: number; seconds: number; total: number; perBar: number } | null = null;
   private _loop: { start: number; end: number } | null = null;
@@ -354,6 +355,14 @@ export class PracticePlayer {
     this.changed();
   }
 
+  /**
+   * With true, the music ends at the loop's end (state `ended`) instead of going round, and Play starts
+   * the loop again. Turn it on during a pass to make that pass the last, as Copy me does after the pupil's try.
+   */
+  setStopAtLoopEnd(on: boolean): void {
+    this.stopAtLoopEnd = on;
+  }
+
   get loopCountInBars(): number {
     return this._loopCountInBars;
   }
@@ -401,6 +410,15 @@ export class PracticePlayer {
       }
       if (horizonBeat < end - EPSILON || hold !== null) return;
 
+      if (this._loop && this.stopAtLoopEnd) {
+        // One pass only: end at the loop's end instead of going round.
+        if (now >= this.timeOfBeat(end)) {
+          this.halt();
+          this.restBeat = this._loop.start;
+          this.setState('ended');
+        }
+        return;
+      }
       if (this._loop) {
         const loop = this._loop;
         let at = this.timeOfBeat(loop.end);

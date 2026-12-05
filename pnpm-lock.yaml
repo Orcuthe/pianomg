@@ -292,6 +292,9 @@ importers:
       '@pianomg/piano-roll':
         specifier: workspace:^
         version: link:../piano-roll
+      '@pianomg/practice-coach':
+        specifier: workspace:^
+        version: link:../practice-coach
       '@pianomg/practice-controls':
         specifier: workspace:^
         version: link:../practice-controls
@@ -323,6 +326,18 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
+  packages/practice-coach:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

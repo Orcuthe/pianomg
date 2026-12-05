@@ -157,6 +157,38 @@ describe('section stars', () => {
   });
 });
 
+describe('pupils', () => {
+  it('keeps each pupil\'s runs apart, and gives runs from before pupils to the first one added', async () => {
+    const library = new Library(new MemoryStore(), BUILT_INS);
+    await library.ensureBuiltIns();
+    await library.record('builtin-twinkle', report(70, [[0, 70]]), run);
+    const tom = await library.addPupil('  Tom ');
+    expect(tom.name).toBe('Tom');
+    library.pupil = (await library.prefs()).pupil;
+    expect(library.pupil).toBe(tom.id);
+    expect(await library.sessions('builtin-twinkle')).toHaveLength(1);
+
+    const sam = await library.addPupil('Sam');
+    await library.choosePupil(sam.id);
+    expect(await library.sessions('builtin-twinkle')).toHaveLength(0);
+    await library.record('builtin-twinkle', report(90, [[0, 90]]), run);
+    expect((await library.sessions('builtin-twinkle')).map((s) => s.overall)).toEqual([90]);
+    expect((await library.list()).find((p) => p.piece.id === 'builtin-twinkle')?.best).toBe(90);
+
+    await library.choosePupil(tom.id);
+    expect((await library.sessions('builtin-twinkle')).map((s) => s.overall)).toEqual([70]);
+
+    await library.removePupil(tom.id);
+    expect(library.pupil).toBe(sam.id);
+    expect((await library.prefs()).pupils.map((p) => p.name)).toEqual(['Sam']);
+    expect((await library.sessions('builtin-twinkle')).map((s) => s.overall)).toEqual([90]);
+  });
+
+  it('refuses an empty name', async () => {
+    await expect(new Library(new MemoryStore()).addPupil('   ')).rejects.toThrow();
+  });
+});
+
 describe('readPieceBytes', () => {
   const xml = piece('twinkle.musicxml');
   it('keeps MusicXML as text', () => {
