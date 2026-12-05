@@ -70,6 +70,14 @@ The aim, in Sam's words: if the app can monitor and confirm 15 minutes of genuin
 - **How it would be built**: phase 7, with a new package 18 (`@pianomg/practice-plan`, the rules only) on top of packages 1, 2, 7 and 16 and the app (9). Steps: 7.1 players and check-ups, 7.2 today's practice, 7.3 days and weeks and the parents page, 7.4 a summary for the teacher.
 - **Open choices**: what makes a day done, how long a day is, how often to check up, how many pieces at once, the parents' lock, hands separately, and teacher's spots. The plan suggests an answer for each; none is decided yet.
 
+## PianOMG: clearer practice modes and Copy me (planned)
+
+Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmbDngWYB) (5 December 2026), waiting for Sam's approval.
+
+- **Modes as stages of learning a piece**, each saying who does what, by the pupil's name: Listen ("Tom, you listen while I play", with Join in for the practice-partner mode), Copy me, Learn the notes (was Wait for me), Play in time (was Play along), and later Perform.
+- **Who's practising?**: pupil names, with stars and progress kept for each pupil.
+- **Copy me**: the app plays a bar, counts the pupil in, and they copy it. Two good tries in a row move on; bars chain into phrases (1, 2, 1–2, 3, 2–3 …); the app slows down, or waits on a troublesome note, when a bar keeps going wrong; then it speeds up towards the piece's speed. Rules in a new package 18, `@pianomg/practice-coach`, which the guided practice programme would also use.
+
 ## Parked
 
 ### Two-player co-op in Defend the Village
