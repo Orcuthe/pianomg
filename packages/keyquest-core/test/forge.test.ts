@@ -12,6 +12,8 @@ import {
   nextLocked,
   openBlueprints,
   metalsFound,
+  metalSuits,
+  PRACTICE_STRIKES,
   addMetal,
   ingotsFor,
   spendIngots,
@@ -30,7 +32,6 @@ import {
   emptySave,
   forgeDrill,
   forgeItem,
-  heatAvailable,
   itemName,
   parseSave,
   qualityFor,
@@ -54,6 +55,7 @@ describe('the Forge', () => {
       'Silver', 'Cold iron', 'Orichalcum', 'Mithril', 'Star-metal', 'Sunsteel', 'Adamantine',
     ]);
     expect(WEAPONS).toHaveLength(27);
+    expect(WEAPONS.slice(0, 5).map((b) => b.name)).toEqual(['Belt knife', 'Seax', 'Dagger', 'Stiletto', 'Hatchet']);
     expect(ARMOURS).toHaveLength(26);
     expect(new Set(BLUEPRINTS.map((b) => b.id)).size).toBe(BLUEPRINTS.length);
     // Each step up is at least as strong.
@@ -75,15 +77,17 @@ describe('the Forge', () => {
     const tiers = new Map(BLUEPRINTS.map((b) => [b.tier, b]));
     for (const m of METALS) {
       for (const b of tiers.values()) {
-        const { drill } = forge(cold(m.id, b.id), { accuracy: 1, reaction: 1 });
-        // Finer metals take a strike more for each tier.
+        if (!metalSuits(b.id, m.id).ok) continue;
+        const { drill } = forge(hot(m.id, b.id), { accuracy: 1, reaction: 1 });
+        // Finer metals take a strike more for each tier; practice is always six.
         expect(drill.results).toHaveLength(b.strikes + METAL_TIERS.indexOf(m.tier));
+        expect(forge(cold(m.id, b.id), { accuracy: 1, reaction: 1 }).drill.results).toHaveLength(PRACTICE_STRIKES);
         const pool = new Set(m.notes().map((n) => n.key));
         for (const r of drill.results) expect(pool.has(r.item.notes[0]!.key)).toBe(true);
       }
     }
     // Armour asks rows; the heavier the tier, the longer the row (where the notes allow).
-    const rows = (id: string) => Math.max(...forge(cold('highcarbon', id), { accuracy: 1, reaction: 1 }).drill.results.map((r) => r.item.notes.length));
+    const rows = (id: string) => Math.max(...forge(hot('highcarbon', id), { accuracy: 1, reaction: 1 }).drill.results.map((r) => r.item.notes.length));
     expect(rows('skullcap')).toBe(3);
     expect(rows('fullplate')).toBe(8);
   });
@@ -137,23 +141,16 @@ describe('the Forge', () => {
     expect(flawless.name).toMatch(/Flawless Silver dagger$/);
   });
 
-  it('opens hot forging only once the metal is known', () => {
-    const stats = new StatsBook();
-    expect(heatAvailable(stats.readiness(metal('softiron').notes())).open).toBe(false);
-    for (let i = 0; i < 6; i++) forge(cold('softiron', 'dagger'), { accuracy: 0.99, reaction: 1.2 }, stats, 10 + i);
-    expect(heatAvailable(stats.readiness(metal('softiron').notes()))).toMatchObject({ open: true });
-    expect(heatAvailable(stats.readiness(metal('bronze').notes())).reason).toMatch(/every note/);
-  });
-
   it('makes finer metals tougher and more exacting, and bigger items need more ingots', () => {
-    expect(strikesFor({ blueprint: 'shiv', metal: 'copper' })).toBe(6);
-    expect(strikesFor({ blueprint: 'shiv', metal: 'adamantine' })).toBe(10);
+    expect(strikesFor({ blueprint: 'beltknife', metal: 'copper' })).toBe(6);
+    expect(strikesFor({ blueprint: 'beltknife', metal: 'adamantine' })).toBe(10);
+    expect(strikesFor({ blueprint: 'beltknife', metal: 'adamantine', master: true })).toBe(12);
     expect(qualityFor(0.94, 'copper')).toBe('fine');
     expect(qualityFor(0.94, 'mithril')).toBe('tempered');
     expect(qualityFor(0.97, 'starmetal')).toBe('tempered');
     expect(qualityFor(0.98, 'starmetal')).toBe('fine');
     expect(qualityFor(0.85, 'starmetal')).toBe('crude');
-    expect(ingotCost('shiv')).toBe(1);
+    expect(ingotCost('beltknife')).toBe(1);
     expect(ingotCost('greataxe')).toBe(4);
     expect(ingotCost('fullplate')).toBe(6);
   });
@@ -173,28 +170,28 @@ describe('the Forge', () => {
 
   it('opens the next blueprint with both the skill and the blueprint, pieced together from scraps', () => {
     const p = addPlayer(emptySave(), 'Ted', 1);
-    expect([...openBlueprints(p)].sort()).toEqual(['shiv', 'skullcap']);
-    expect(howToOpen({ blueprint: 'utilityknife' }, p)).toBe('Needs a Fine shiv, hot-forged, and the blueprint (2 scraps from Defend the Village).');
+    expect([...openBlueprints(p)].sort()).toEqual(['beltknife', 'grapplinghook', 'skullcap']);
+    expect(howToOpen({ blueprint: 'seax' }, p)).toBe('Needs a Fine belt knife, hot-forged, and the blueprint (2 scraps from Defend the Village).');
     // The skill alone isn't enough...
-    p.inventory.push(forge(hot('copper', 'shiv'), { accuracy: 1, reaction: 1 }).item);
-    expect(openBlueprints(p).has('utilityknife')).toBe(false);
-    expect(howToOpen({ blueprint: 'utilityknife' }, { ...p, scraps: 1 })).toBe('Skill: done. Still needs the blueprint (2 scraps from Defend the Village): you have 1.');
+    p.inventory.push(forge(hot('copper', 'beltknife'), { accuracy: 1, reaction: 1 }).item);
+    expect(openBlueprints(p).has('seax')).toBe(false);
+    expect(howToOpen({ blueprint: 'seax' }, { ...p, scraps: 1 })).toBe('Skill: done. Still needs the blueprint (2 scraps from Defend the Village): you have 1.');
     // ...and the blueprint is pieced together in order, when there are enough scraps.
     p.scraps = 1;
-    expect(pieceTogether(p, 'utilityknife')).toBe(false);
+    expect(pieceTogether(p, 'seax')).toBe(false);
     p.scraps = 9;
     expect(pieceTogether(p, 'dagger')).toBe(false);
-    expect(pieceTogether(p, 'utilityknife')).toBe(true);
+    expect(pieceTogether(p, 'seax')).toBe(true);
     expect(p.scraps).toBe(7);
-    expect(openBlueprints(p).has('utilityknife')).toBe(true);
+    expect(openBlueprints(p).has('seax')).toBe(true);
     // A blueprint in hand still needs the skill.
     expect(pieceTogether(p, 'dagger')).toBe(true);
     expect(openBlueprints(p).has('dagger')).toBe(false);
-    expect(howToOpen({ blueprint: 'dagger' }, p)).toBe('Blueprint: in hand. Still needs a Fine utility knife, hot-forged.');
+    expect(howToOpen({ blueprint: 'dagger' }, p)).toBe('Blueprint: in hand. Still needs a Fine seax, hot-forged.');
     expect(nextLocked(p, 'weapon')?.id).toBe('dagger');
     expect(nextToPiece(p, 'weapon')?.id).toBe('stiletto');
     expect(scrapCost('executionersaxe')).toBe(5);
-    expect(parseSave(JSON.parse(JSON.stringify({ version: 2, players: [p], current: p.id }))).players[0]!.opened).toEqual(['utilityknife', 'dagger']);
+    expect(parseSave(JSON.parse(JSON.stringify({ version: 2, players: [p], current: p.id }))).players[0]!.opened).toEqual(['seax', 'dagger']);
   });
 
   it('pays a little gold for practice', () => {
@@ -260,7 +257,7 @@ describe('players', () => {
 describe('armour on the beat', () => {
   it('plays hot armour to a steady beat, and weapons and practice without one', () => {
     expect(forgeDrill(hot('softiron', 'skullcap'), new StatsBook())).toMatchObject({ beat: true, timing: { mode: 'adaptive', start: 2.4 } });
-    expect(forgeDrill(hot('softiron', 'shiv'), new StatsBook()).beat).toBeUndefined();
+    expect(forgeDrill(hot('softiron', 'beltknife'), new StatsBook()).beat).toBeUndefined();
     expect(forgeDrill(cold('softiron', 'skullcap'), new StatsBook()).beat).toBeUndefined();
   });
 

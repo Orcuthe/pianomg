@@ -30,7 +30,6 @@ import {
   blueprint as blueprintOf,
   forgeDrill,
   forgeItem,
-  heatAvailable,
   inventoryNewestFirst,
   metal as metalOf,
   scoreForging,
@@ -87,6 +86,28 @@ import {
   dashLevel,
   recordDash,
   type DashLevelId,
+  allDone,
+  bestOf,
+  charms,
+  hotChecks,
+  judgePractice,
+  listOfKind,
+  masterChecks,
+  masterOpen,
+  metalOpen,
+  metalPasses,
+  metalSuits,
+  passesNeeded,
+  rack,
+  rackCount,
+  recordPractice,
+  heldBlueprints,
+  unlockChecks,
+  withFortune,
+  PRACTICE_STRIKES,
+  SPECIAL_EFFECTS,
+  type Check,
+  type ItemKind,
 } from '@pianomg/keyquest-core';
 import { DashRun } from './dashrun.js';
 import { Cauldron, bottle } from './labart.js';
@@ -100,7 +121,8 @@ import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
 import { shareFiles } from './share.js';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
-import { ForgeScene, itemPicture } from './forgeart.js';
+import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
+import { INTRO, checklist, forgerSays } from './forger.js';
 import { Inputs } from './inputs.js';
 import { KeyStrip } from './keys.js';
 import { GrandStave } from './stave.js';
@@ -119,7 +141,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -179,6 +201,8 @@ function show(screen: Screen) {
   if (screen === 'siege') renderSiege();
   if (screen === 'dash') renderDash();
   if (screen === 'lab') renderLab();
+  if (screen === 'rack') renderRack();
+  if (screen === 'item') renderItem();
   if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'travel') renderTravel();
   if (screen === 'diag') renderDiag();
@@ -564,22 +588,21 @@ $('again').addEventListener('click', () => lastPractice && startPractice(lastPra
 const QUALITY_RANK: Record<Quality, number> = { cracked: 0, crude: 1, tempered: 2, fine: 3, flawless: 4 };
 
 // ---- The Forge ----
-let forgeChoice: ForgeChoice = { metal: 'copper', blueprint: 'shiv', hot: false, darkQuench: false };
+type ForgeMode = 'practice' | 'hot' | 'master';
+let forgeKind: ItemKind = 'weapon';
+let forgeItemId: BlueprintId = WEAPONS[0]!.id;
+let forgeMetal: MetalId = 'copper';
+let forgeMode: ForgeMode = 'practice';
+/** The Master Forger's welcome is open (for a new smith, or after "?"), and which part of it. */
+let introStep: number | null = null;
 
-function loadForgeChoice() {
-  const player = store.player!;
-  const c = player.choices;
-  const metals = metalsFound(player);
-  const open = openBlueprints(player);
-  const metalId = isMetal(c.forgeMetal) && metals.has(c.forgeMetal) ? c.forgeMetal : 'copper';
-  const blueprintId = isBlueprint(c.forgeBlueprint) && open.has(c.forgeBlueprint) ? c.forgeBlueprint : WEAPONS[0]!.id;
-  forgeChoice = { metal: metalId, blueprint: blueprintId, hot: c.forgeHot === true, darkQuench: c.darkQuench === true };
-}
-function saveForgeChoice() {
-  const player = store.player;
-  if (player) Object.assign(player.choices, { forgeMetal: forgeChoice.metal, forgeBlueprint: forgeChoice.blueprint, forgeHot: forgeChoice.hot, darkQuench: forgeChoice.darkQuench });
-  store.persist();
-}
+const KIND_NAMES: Record<ItemKind, string> = { weapon: 'Weapons', armour: 'Armour', special: 'Special items' };
+const KIND_ABOUT: Record<ItemKind, string> = {
+  weapon: 'Weapons train speed: a note or a short run at a time, against the clock.',
+  armour: 'Armour trains steady reading: rows of notes, played straight through on a beat.',
+  special: 'Special items cross the grand stave: notes on both staves in turn. Tools help elsewhere; rings and amulets bring richer rewards.',
+};
+const MODE_NAMES: Record<ForgeMode, string> = { practice: 'Practise', hot: 'Forge', master: 'Master forge' };
 
 function choiceButton(title: string, about: string, pressed: boolean, enabled: boolean, onClick: () => void, swatch?: string): HTMLButtonElement {
   const b = document.createElement('button');
@@ -601,126 +624,241 @@ function choiceButton(title: string, about: string, pressed: boolean, enabled: b
   return b;
 }
 
-const tierLabel = (text: string) => Object.assign(document.createElement('p'), { className: 'tier', textContent: text });
-const moreLine = (n: number, what: string) => (n > 0 ? [Object.assign(document.createElement('p'), { className: 'more', textContent: `${n} more ${what} to discover.` })] : []);
+function forgeChoiceNow(): ForgeChoice {
+  return { metal: forgeMetal, blueprint: forgeItemId, hot: forgeMode !== 'practice', master: forgeMode === 'master', darkQuench: false };
+}
+function rememberForge() {
+  const player = store.player;
+  if (!player) return;
+  Object.assign(player.choices, { forgeMetal, forgeBlueprint: forgeItemId, forgeMode, forgeKind });
+  store.persist();
+}
 
+/** The hall: the Master Forger, the three doors, what's in stock, and a quick way back in. */
 function renderForge() {
-  if (!store.player) return show('players');
-  loadForgeChoice();
-  drawForgeChoices();
-}
-function drawForgeChoices() {
-  const player = store.player!;
-  const metals = metalsFound(player);
-  const open = openBlueprints(player);
-
-  // Metals: those found so far, by tier, with the ingots in hand. Raiders carry the rest.
-  const metalEls: HTMLElement[] = [];
-  let tier = '';
-  const shownMetals = METALS.filter((m) => metals.has(m.id));
-  for (const m of shownMetals) {
-    if (m.tier !== tier) metalEls.push(tierLabel((tier = m.tier)));
-    const have = player.metals[m.id] ?? 0;
-    const b = choiceButton(`${m.name} ×${have}`, m.about, m.id === forgeChoice.metal, true, () => {
-      forgeChoice.metal = m.id;
-      saveForgeChoice();
-      drawForgeChoices();
-    }, m.colour);
-    if (!have) b.classList.add('empty');
-    metalEls.push(b);
-  }
-  const unfound = METALS.length - shownMetals.length;
-  $('metals').replaceChildren(
-    ...metalEls,
-    ...(unfound
-      ? [Object.assign(document.createElement('p'), { className: 'more', textContent: `${unfound} more metals to discover. Raiders in Defend the Village carry metal: the finer metals on the far roads and in later waves.` })]
-      : []),
-  );
-
-  // Weapons and armour: the open ones by tier, then the next locked one.
-  for (const [host, list] of [['weapons', WEAPONS], ['armours', ARMOURS]] as const) {
-    const els: HTMLElement[] = [];
-    let t = '';
-    const locked = list.find((b) => !open.has(b.id));
-    const shown = list.filter((b) => open.has(b.id) || b === locked);
-    for (const b of shown) {
-      if (b.tier !== t) els.push(tierLabel(TIERS[(t = b.tier) as TierId].name));
-      const isOpen = open.has(b.id);
-      const best = player.inventory.filter((i) => i.blueprint === b.id).sort((x, y) => QUALITY_RANK[y.quality] - QUALITY_RANK[x.quality])[0];
-      const about = isOpen
-        ? `${b.about}. ${strikesFor({ blueprint: b.id, metal: forgeChoice.metal })} strikes, ${ingotCost(b.id)} ${ingotCost(b.id) === 1 ? 'ingot' : 'ingots'}${best ? ` · best: ${QUALITY_NAMES[best.quality]}` : ''}`
-        : howToOpen({ blueprint: b.id }, player);
-      const button = choiceButton(b.name, about, b.id === forgeChoice.blueprint, isOpen, () => {
-        forgeChoice.blueprint = b.id;
-        saveForgeChoice();
-        drawForgeChoices();
-      });
-      if (!isOpen) button.classList.add('locked');
-      els.push(button);
-    }
-    $(host).replaceChildren(...els, ...moreLine(list.length - shown.length, host === 'weapons' ? 'weapons' : 'pieces of armour'));
-  }
-
-  // Blueprints are pieced together from scraps found in Defend the Village, in order.
-  const scrapLine = $('scrapLine');
-  const pieces = (['weapon', 'armour'] as const).map((k) => nextToPiece(player, k)).filter((b): b is NonNullable<typeof b> => !!b);
-  scrapLine.hidden = false;
-  scrapLine.replaceChildren(
-    `Blueprint scraps: ${player.scraps}. ` +
-      (pieces.length ? `Next to piece together: ${pieces.map((b) => `${b.name.toLowerCase()} (${scrapCost(b.id)})`).join(', ')}. Raiders in Defend the Village carry scraps.` : 'Every blueprint is in hand.'),
-  );
-  for (const next of pieces) {
-    if (player.scraps < scrapCost(next.id)) continue;
-    const b = Object.assign(document.createElement('button'), { className: 'small', textContent: `Piece together the ${next.name.toLowerCase()} blueprint (${scrapCost(next.id)} scraps)` });
-    b.style.margin = '8px 8px 0 0';
-    b.addEventListener('click', () => {
-      pieceTogether(player, next.id);
-      store.persist();
-      drawForgeChoices();
+  const player = store.player;
+  if (!player) return show('players');
+  const c = player.choices;
+  if (introStep === null && !c.forgeIntroSeen) introStep = 0;
+  const hall = $('forgerHall');
+  if (introStep !== null) {
+    const step = introStep;
+    const next = Object.assign(document.createElement('button'), { className: 'small', textContent: step < INTRO.length - 1 ? 'Next' : 'Got it' });
+    next.addEventListener('click', () => {
+      introStep = step < INTRO.length - 1 ? step + 1 : null;
+      if (introStep === null) {
+        player.choices.forgeIntroSeen = true;
+        store.persist();
+      }
+      renderForge();
     });
-    scrapLine.append(document.createElement('br'), b);
+    const row = Object.assign(document.createElement('div'), { className: 'row' });
+    row.append(next);
+    hall.replaceChildren(forgerSays(INTRO[step]!, [row]));
+  } else {
+    const made = player.inventory.length;
+    hall.replaceChildren(forgerSays(made ? 'Back again? Good. What shall it be today?' : 'Choose what to make. Start with a weapon: the belt knife is a fine first piece.'));
   }
-
-  const m = metalOf(forgeChoice.metal);
-  const notes = m.notes();
-  const readiness = store.stats.readiness(notes);
-  const heat = heatAvailable(readiness);
-  const hot = $<HTMLButtonElement>('hot');
-  const kind = blueprintOf(forgeChoice.blueprint).kind;
-  const ingots = ingotsFor(player, forgeChoice);
-  const canHeat = heat.open && ingots.enough;
-  if (!canHeat && forgeChoice.hot) forgeChoice.hot = false;
-  hot.setAttribute('aria-pressed', String(forgeChoice.hot));
-  $('cold').setAttribute('aria-pressed', String(!forgeChoice.hot));
-  hot.disabled = !canHeat;
-  const metalName = m.name.toLowerCase();
-  $('hotWhy').textContent = !heat.open
-    ? heat.reason
-    : !ingots.enough
-      ? `Needs ${ingots.need} ${metalName} ${ingots.need === 1 ? 'ingot' : 'ingots'}: you have ${ingots.have}. Raiders carry metal.`
-      : `Forge the ${kind === 'weapon' ? 'weapon' : 'armour'} for real${kind === 'weapon' ? ', against the clock' : ', to a steady beat'}${m.quick ? ' (a quicker heat)' : ''}. Uses ${ingots.need} ${metalName} ${ingots.need === 1 ? 'ingot' : 'ingots'}.`;
-  const dark = $<HTMLInputElement>('darkQuench');
-  dark.checked = forgeChoice.darkQuench || !!m.dark;
-  dark.disabled = !!m.dark;
-  $('forgeReady').textContent = readinessText(readiness, notes.length);
-  $('forgeTakeBox').hidden = !forgeChoice.hot;
-  if (forgeChoice.hot) drawTake('forge', 'forgeTake');
-  $('startForge').textContent = forgeChoice.hot ? `Forge the ${blueprintOf(forgeChoice.blueprint).name.toLowerCase()}` : 'Start practising';
+  // Carry on: straight back to the last item and step, if it can still be done.
+  const last = { blueprint: c.forgeBlueprint, metal: c.forgeMetal, mode: c.forgeMode };
+  const carry = $('carryOnRow');
+  carry.hidden = true;
+  if (isBlueprint(last.blueprint) && isMetal(last.metal) && (last.mode === 'practice' || last.mode === 'hot' || last.mode === 'master')) {
+    const checks = last.mode === 'practice' ? [] : last.mode === 'hot' ? hotChecks(player, last.blueprint, last.metal) : masterChecks(player, last.blueprint, last.metal);
+    if (openBlueprints(player).has(last.blueprint) && metalSuits(last.blueprint, last.metal).ok && allDone(checks)) {
+      carry.hidden = false;
+      const verb = last.mode === 'hot' && bestOf(player, last.blueprint) ? 'reforge' : MODE_NAMES[last.mode as ForgeMode].toLowerCase();
+      $('carryOn').textContent = `Carry on: ${verb} the ${metalOf(last.metal).name.toLowerCase()} ${blueprintOf(last.blueprint).name.toLowerCase()}`;
+    }
+  }
+  $('doors').replaceChildren(
+    ...(['weapon', 'armour', 'special'] as const).map((kind) => {
+      const n = rackCount(player, kind);
+      const b = document.createElement('button');
+      const sample = listOfKind(kind)[kind === 'weapon' ? 3 : 1]!;
+      b.innerHTML = outlinePicture(sample.id, 'ready');
+      b.append(KIND_NAMES[kind]);
+      const caption = document.createElement('span');
+      caption.textContent = `${n.forged} forged${n.ready ? `, ${n.ready} ready to make` : ''}`;
+      b.append(caption);
+      b.addEventListener('click', () => {
+        forgeKind = kind;
+        rememberForge();
+        show('rack');
+      });
+      return b;
+    }),
+  );
+  const ingots = METALS.filter((m) => (player.metals[m.id] ?? 0) > 0).map((m) => `${m.name.toLowerCase()} ×${player.metals[m.id]}`);
+  $('stock').textContent = `Ingots: ${ingots.join(', ') || 'none'}. Blueprint scraps: ${player.scraps}. Raiders in Defend the Village carry both.`;
 }
-$('cold').addEventListener('click', () => {
-  forgeChoice.hot = false;
-  saveForgeChoice();
-  drawForgeChoices();
+$('forgeHelp').addEventListener('click', () => {
+  introStep = 0;
+  renderForge();
 });
-$('hot').addEventListener('click', () => {
-  forgeChoice.hot = true;
-  saveForgeChoice();
-  drawForgeChoices();
+$('carryOn').addEventListener('click', () => {
+  const c = store.player?.choices;
+  if (!c || !isBlueprint(c.forgeBlueprint) || !isMetal(c.forgeMetal)) return;
+  forgeItemId = c.forgeBlueprint;
+  forgeMetal = c.forgeMetal;
+  forgeMode = c.forgeMode as ForgeMode;
+  forgeKind = blueprintOf(forgeItemId).kind;
+  void startForging();
 });
-$<HTMLInputElement>('darkQuench').addEventListener('change', (e) => {
-  forgeChoice.darkQuench = (e.target as HTMLInputElement).checked;
-  saveForgeChoice();
-});
+
+/** The rack: one slot per item, by tier: forged, ready, locked (with what it needs) or a mystery. */
+function renderRack() {
+  const player = store.player;
+  if (!player) return show('players');
+  $('rackTitle').textContent = KIND_NAMES[forgeKind];
+  $('rackAbout').textContent = KIND_ABOUT[forgeKind];
+  const r = rack(player, forgeKind);
+  const els: HTMLElement[] = [];
+  for (const tier of r.tiers) {
+    els.push(Object.assign(document.createElement('p'), { className: 'racktier', textContent: tier.name }));
+    const row = Object.assign(document.createElement('div'), { className: 'rackrow' });
+    for (const slot of tier.slots) {
+      const b = document.createElement('button');
+      b.className = `slot ${slot.state}`;
+      b.innerHTML = slot.best ? itemPicture(slot.best) : outlinePicture(slot.blueprint.id, slot.state === 'forged' ? 'ready' : slot.state);
+      const name = slot.state === 'mystery' ? '???' : slot.blueprint.name;
+      b.append(Object.assign(document.createElement('strong'), { textContent: name }));
+      const caption =
+        slot.state === 'forged'
+          ? `${slot.best!.master ? 'Master-forged' : QUALITY_NAMES[slot.best!.quality]} ${metalOf(slot.best!.metal).name.toLowerCase()}`
+          : slot.state === 'ready'
+            ? 'Ready to make'
+            : slot.state === 'locked'
+              ? 'Locked'
+              : 'Keep forging to find out';
+      b.append(Object.assign(document.createElement('small'), { textContent: caption }));
+      b.addEventListener('click', () => {
+        if (slot.state === 'forged' || slot.state === 'ready') {
+          forgeItemId = slot.blueprint.id;
+          rememberForge();
+          show('item');
+        } else lockedSays(slot.blueprint.id, slot.state);
+      });
+      row.append(b);
+    }
+    els.push(row);
+  }
+  if (r.hidden) els.push(Object.assign(document.createElement('p'), { className: 'note', textContent: `And ${r.hidden} more beyond, for the smiths who get that far.` }));
+  $('rack').replaceChildren(...els);
+  $('rackForger').replaceChildren();
+}
+$('rackBack').addEventListener('click', () => show('forge'));
+
+/** The Master Forger at a locked slot: what it needs, and the blueprint pieced together if the scraps are there. */
+function lockedSays(id: BlueprintId, state: string) {
+  const player = store.player!;
+  const host = $('rackForger');
+  if (state === 'mystery') {
+    host.replaceChildren(forgerSays("Ha! Not yet. You'll see that one when you've earned it. Keep forging."));
+    host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  const b = blueprintOf(id);
+  const checks = unlockChecks(player, id);
+  const extra: Node[] = [checklist(checks)];
+  const next = nextToPiece(player, b.kind);
+  if (next?.id === id && player.scraps >= scrapCost(id)) {
+    const piece = Object.assign(document.createElement('button'), { className: 'small', textContent: `Piece the blueprint together (${scrapCost(id)} scraps)` });
+    piece.addEventListener('click', () => {
+      pieceTogether(player, id);
+      store.persist();
+      renderRack();
+      lockedSays(id, 'locked');
+    });
+    const row = Object.assign(document.createElement('div'), { className: 'row' });
+    row.append(piece);
+    extra.push(row);
+  } else if (!heldBlueprints(player).has(id) && next && next.id !== id) {
+    extra.push(Object.assign(document.createElement('p'), { textContent: `Blueprints come together in order: the ${next.name.toLowerCase()} first.` }));
+  }
+  host.replaceChildren(forgerSays(`The ${b.name.toLowerCase()}? Bring me two things.`, extra));
+  host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/** The item: its picture, the metal, and what can be done: practise, forge or reforge, master forge. */
+function renderItem() {
+  const player = store.player;
+  if (!player) return show('players');
+  const b = blueprintOf(forgeItemId);
+  forgeKind = b.kind;
+  const found = METALS.filter((m) => metalsFound(player).has(m.id));
+  const c = player.choices;
+  if (!found.some((m) => m.id === forgeMetal)) forgeMetal = isMetal(c.forgeMetal) && found.some((m) => m.id === c.forgeMetal) ? c.forgeMetal : found[0]!.id;
+  if (!metalSuits(b.id, forgeMetal).ok) forgeMetal = found.find((m) => metalSuits(b.id, m.id).ok)?.id ?? forgeMetal;
+  const best = bestOf(player, b.id);
+  $('itemTitle').textContent = b.name;
+  $('itemPicture').innerHTML = best ? itemPicture(best) : outlinePicture(b.id, 'ready');
+  $('itemAbout').textContent = `${TIERS[b.tier as TierId].name}: ${b.about.toLowerCase()}.${b.kind === 'special' ? ` ${SPECIAL_EFFECTS[b.id] ?? ''}` : ''}`;
+  $('itemBest').textContent = best ? `Your best: ${best.name} (${b.kind === 'weapon' ? 'attack' : b.kind === 'armour' ? 'defence' : 'power'} ${best.power}).` : 'Not made yet.';
+
+  $('itemMetals').replaceChildren(
+    ...found.map((m) => {
+      const suits = metalSuits(b.id, m.id);
+      const have = player.metals[m.id] ?? 0;
+      const passes = metalPasses(player, m.id);
+      const note = !suits.ok
+        ? suits.why
+        : `${m.about}. ${have} ${have === 1 ? 'ingot' : 'ingots'}. ${metalOpen(player, m.id) ? 'Open for forging.' : `Perfect practices ${Math.min(passes, passesNeeded(m.id))} of ${passesNeeded(m.id)}.`}`;
+      return choiceButton(m.name, note, m.id === forgeMetal, suits.ok, () => {
+        forgeMetal = m.id;
+        rememberForge();
+        renderItem();
+      }, m.colour);
+    }),
+  );
+
+  const made = !!best;
+  const modes: Array<{ mode: ForgeMode; title: string; about: string; checks: Check[] }> = [
+    {
+      mode: 'practice',
+      title: 'Practise',
+      about: 'Cold metal: no clock, nothing made. Every note right first time and it passes.' + (b.kind === 'armour' ? ' Armour is more notes, so a slip in twelve is allowed.' : ''),
+      checks: [],
+    },
+    {
+      mode: 'hot',
+      title: made ? 'Reforge' : 'Forge',
+      about: made ? `Make it again, to beat your best (${best!.master ? 'Master-forged' : QUALITY_NAMES[best!.quality]}).` : 'Make it for real: against the clock, from ingots.',
+      checks: hotChecks(player, b.id, forgeMetal),
+    },
+    { mode: 'master', title: 'Master forge', about: 'No landmark lines, a fiercer heat, more strikes, no potions. For the finest piece there is.', checks: masterChecks(player, b.id, forgeMetal) },
+  ];
+  if (modes.find((x) => x.mode === forgeMode && !allDone(x.checks))) forgeMode = 'practice';
+  $('modes').replaceChildren(
+    ...modes.map((x) => {
+      const open = allDone(x.checks);
+      const btn = choiceButton(x.title, x.about, x.mode === forgeMode, true, () => {
+        if (!open) {
+          forgerOnMode(x.mode, x.checks);
+          return;
+        }
+        forgeMode = x.mode;
+        rememberForge();
+        renderItem();
+      });
+      if (!open) btn.setAttribute('aria-disabled', 'true');
+      if (x.checks.length) btn.append(checklist(x.checks));
+      return btn;
+    }),
+  );
+  $('itemForger').replaceChildren();
+  $('forgeTakeBox').hidden = forgeMode !== 'hot';
+  if (forgeMode === 'hot') drawTake('forge', 'forgeTake');
+  $('startForge').textContent = forgeMode === 'practice' ? 'Practise' : forgeMode === 'master' ? 'Master forge' : made ? 'Reforge' : 'Forge it';
+}
+$('itemBack').addEventListener('click', () => show('rack'));
+
+/** The Master Forger explains why a step isn't open yet. */
+function forgerOnMode(mode: ForgeMode, checks: readonly Check[]) {
+  const words = mode === 'master' ? 'The master forge is for those who have made this piece Flawless. Show me that first.' : 'Not at the fire yet. Here is what I need to see:';
+  $('itemForger').replaceChildren(forgerSays(words, [checklist(checks)]));
+  $('itemForger').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 
 /** Smithing words and pictures for a forging: strikes, cracks or dents, cooling and sparks. */
 interface ForgePotions {
@@ -734,7 +872,7 @@ interface ForgePotions {
   lit(): void;
 }
 
-function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions): DrillTheme {
+function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions, practice = false): DrillTheme {
   let cracked = false;
   let lapsed = false;
   return {
@@ -780,7 +918,8 @@ function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions): Dril
       if (r.outcome === 'recovered') return armour ? 'Row done, with a dent.' : 'Found it. On to the next.';
       const reaction = r.notes[r.notes.length - 1]?.reaction;
       if (armour) return r.notes.length > 1 ? 'Row linked!' : 'Clang!';
-      return r.notes.length === 1 && reaction != null ? `Clang! ${reaction.toFixed(1)} s` : 'Clang!';
+      // Practice has no clock: no times shown.
+      return r.notes.length === 1 && reaction != null && !practice ? `Clang! ${reaction.toFixed(1)} s` : 'Clang!';
     },
     tick: (share) => {
       if (share !== null) scene.setHeat(share);
@@ -788,84 +927,126 @@ function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions): Dril
   };
 }
 
-$('startForge').addEventListener('click', async () => {
+/** Practise, forge or master-forge the chosen item, in the chosen metal. */
+async function startForging() {
   const player = store.player;
   if (!player) return show('players');
-  await inputs.connect();
-  const choice = { ...forgeChoice };
+  const choice = forgeChoiceNow();
   const b = blueprintOf(choice.blueprint);
   const m = metalOf(choice.metal);
+  const checks = forgeMode === 'practice' ? [] : forgeMode === 'hot' ? hotChecks(player, b.id, m.id) : masterChecks(player, b.id, m.id);
+  if (!allDone(checks) || !metalSuits(b.id, m.id).ok) return show('item');
+  rememberForge();
+  await inputs.connect();
   drillScreen(true);
-  const strikes = strikesFor(choice);
+  const strikes = choice.hot ? strikesFor(choice) : PRACTICE_STRIKES;
   scene.start(choice.blueprint, choice.metal, strikes);
-  const satchel = new Satchel(player, choice.hot ? takenFor('forge') : []);
-  const potions: ForgePotions = { satchel, forgiven: 0, clarity: 0, lit: () => {
-    if (!forgeLandmarks(choice)) choice.lit = true;
-  } };
+  // Potions go to the anvil for hot forging; a master forging allows none.
+  const satchel = new Satchel(player, forgeMode === 'hot' ? takenFor('forge') : []);
+  const potions: ForgePotions = {
+    satchel,
+    forgiven: 0,
+    clarity: 0,
+    lit: () => {
+      if (!forgeLandmarks(choice)) choice.lit = true;
+    },
+  };
+  const mode = forgeMode;
   view.run({
-    title: `${choice.hot ? 'Hot forging' : 'Practice'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
+    title: `${mode === 'practice' ? 'Practice' : mode === 'master' ? 'Master forging' : 'Forging'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
     landmarks: forgeLandmarks(choice),
-    theme: forgeTheme(b.kind === 'armour', b.kind === 'armour' && choice.hot, potions),
+    theme: forgeTheme(b.kind === 'armour', b.kind === 'armour' && choice.hot, potions, !choice.hot),
     onFinished: (summary, results) => {
       store.persist();
       // Stopped part-way: nothing made, but the notes played still count in the record.
-      if (results.length < strikes) return show('forge');
-      const score = scoreForging(results, potions.forgiven);
-      const heat = heatAvailable(store.stats.readiness(m.notes()));
-      $('forgeAgain').textContent = choice.hot ? 'Forge another' : heat.open ? 'Back to the Forge' : 'Practise again';
+      if (results.length < strikes) return show('item');
+      const charmed = charms(player);
       if (!choice.hot) {
-        // Cold forging is practice: it makes nothing, and opens the heat.
-        $('forgedCard').hidden = true;
-        $('forgedTitle').textContent = heat.open ? 'Practice done: ready for the heat!' : 'Practice done';
-        const lines = forgedLines({ quality: qualityFor(score.accuracy), edge: null, hot: false, darkQuench: !forgeLandmarks(choice), metal: m.id, armour: b.kind === 'armour' }, score, summary, heat);
-        const gold = practiceGold(score.notes - score.cooled - score.cracks);
+        // Practice makes nothing. A perfect one is a pass, and passes open the fire.
+        const judged = judgePractice(b.kind, results);
+        const opened = recordPractice(player, choice, judged);
+        const gold = withFortune(practiceGold(judged.notes - judged.slips), charmed);
         player.gold += gold;
         store.persist();
-        lines.unshift(`+${gold} gold for the practice. You have ${player.gold}.`);
-        const ingots = ingotsFor(player, choice);
-        if (heat.open)
-          lines.push(
-            ingots.enough
-              ? `Choose Hot forging to make the ${b.name.toLowerCase()} for real.`
-              : `To make it for real you need ${ingots.need} ${m.name.toLowerCase()} ${ingots.need === 1 ? 'ingot' : 'ingots'} (you have ${ingots.have}): raiders in Defend the Village carry metal.`,
-          );
+        $('forgedCard').hidden = true;
+        $('forgedTitle').textContent = judged.passed ? 'Practice passed!' : 'Practice done';
+        const passes = metalPasses(player, m.id);
+        const need = passesNeeded(m.id);
+        let says: string;
+        if (!judged.passed)
+          says = `${judged.slips} ${judged.slips === 1 ? 'slip' : 'slips'}${judged.allowed ? `, and I allow ${judged.allowed}` : ''}. Practice passes when every note is right first time. Take your time: there's no clock.`;
+        else if (opened.metalOpened) says = `That's the one. ${m.name} is open for the fire.`;
+        else if (passes < need) says = `A clean practice. ${need - passes} more in ${m.name.toLowerCase()} and I'll let you at the fire.`;
+        else says = 'Clean work. Keep it up.';
+        const todo = hotChecks(player, b.id, m.id).filter((c) => !c.done);
+        if (judged.passed && !todo.length) says += ` You can forge the ${b.name.toLowerCase()} now.`;
+        $('forgedForger').replaceChildren(forgerSays(says, todo.length && judged.passed ? [checklist(hotChecks(player, b.id, m.id))] : []));
+        const lines = [
+          `${judged.notes - judged.slips} of ${judged.notes} notes right first time.`,
+          `+${gold} gold for the practice. You have ${player.gold}.`,
+          ...debrief(summary).filter((l) => l.startsWith('Needs work') || l.startsWith('Mix-ups')),
+        ];
         $('forgedLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-        if (heat.open && ingotsFor(player, choice).enough) {
-          forgeChoice.hot = true;
-          saveForgeChoice();
+        $('forgeAgain').textContent = 'Practise again';
+        if (judged.passed && !todo.length) {
+          forgeMode = 'hot';
+          rememberForge();
+          $('forgeAgain').textContent = bestOf(player, b.id) ? 'Reforge it' : 'Forge it';
         }
         return show('forged');
       }
-      const before = { blueprints: openBlueprints(player) };
+      const before = { blueprints: openBlueprints(player), master: masterOpen(player, b.id) };
+      const score = scoreForging(results, potions.forgiven);
+      const heat = { open: true, reason: '' };
       const item = forgeItem(choice, results, Date.now(), potions.forgiven);
+      const previous = bestOf(player, b.id);
       player.inventory.push(item);
       spendIngots(player, choice);
       store.persist();
       $('forgedCard').hidden = false;
-      $('forgedTitle').textContent = item.quality === 'cracked' ? 'Forged, but cracked' : 'Forged!';
+      $('forgedTitle').textContent = item.quality === 'cracked' ? 'Forged, but cracked' : item.master ? 'Master-forged!' : 'Forged!';
       $('forgedPicture').innerHTML = itemPicture(item);
       $('forgedName').textContent = item.name;
-      $('forgedPower').textContent = `${b.kind === 'weapon' ? 'Attack' : 'Defence'} ${item.power}`;
+      $('forgedPower').textContent = `${b.kind === 'weapon' ? 'Attack' : b.kind === 'armour' ? 'Defence' : 'Power'} ${item.power}`;
       const lines = forgedLines({ ...item, armour: b.kind === 'armour' }, score, summary, heat);
       if (potions.forgiven) lines.unshift(`Your steady hand saved ${potions.forgiven === 1 ? 'a strike' : `${potions.forgiven} strikes`}.`);
-      const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
-      for (const x of newBlueprints) lines.push(`New blueprint: the ${x.name.toLowerCase()}!`);
       const left = player.metals[choice.metal] ?? 0;
       lines.push(`Used ${ingotCost(b.id)} ${m.name.toLowerCase()} ${ingotCost(b.id) === 1 ? 'ingot' : 'ingots'}: ${left} left.`);
-      if (!opensNext(item.quality) && !newBlueprints.length) lines.push('Forge it Fine or better for the skill to make the next one.');
-      else if (opensNext(item.quality) && !newBlueprints.length) {
-        const next = BLUEPRINTS[BLUEPRINTS.findIndex((x) => x.id === b.id) + 1];
-        if (next && next.kind === b.kind && !openBlueprints(player).has(next.id)) lines.push(`You have the skill for the ${next.name.toLowerCase()}. ${howToOpen({ blueprint: next.id }, player).replace(/^Skill: done\. /, '')}`);
+      if (b.kind === 'special') lines.push(SPECIAL_EFFECTS[b.id] ?? '');
+      // The Master Forger's verdict: a new best, the master forge, and what comes next.
+      const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
+      const words: string[] = [];
+      if (previous && bestOf(player, b.id) === item) words.push('Better than your last. That one goes on the rack.');
+      else if (previous) words.push(`Your ${previous.master ? 'master-forged' : QUALITY_NAMES[previous.quality].toLowerCase()} one is still the best.`);
+      if (!before.master && masterOpen(player, b.id)) words.push('Flawless! The master forge is open to you for this piece.');
+      for (const x of newBlueprints) words.push(`And the ${x.name.toLowerCase()} is open to you now.`);
+      const list = listOfKind(b.kind);
+      const next = list[list.findIndex((x) => x.id === b.id) + 1];
+      const extra: Node[] = [];
+      if (next && !openBlueprints(player).has(next.id)) {
+        words.push(opensNext(item.quality) ? `You have the skill for the ${next.name.toLowerCase()}.` : `Forge it Fine or better for the skill to make the ${next.name.toLowerCase()}.`);
+        extra.push(checklist(unlockChecks(player, next.id)));
       }
-      $('forgedLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      $('forgedForger').replaceChildren(forgerSays(words.join(' ') || 'Good work.', extra));
+      $('forgedLines').replaceChildren(...lines.filter(Boolean).map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      const again = forgeMode === 'master' ? masterChecks(player, b.id, m.id) : hotChecks(player, b.id, m.id);
+      $('forgeAgain').textContent = allDone(again) ? (forgeMode === 'master' ? 'Master forge again' : 'Reforge it') : 'Back to the item';
       show('forged');
     },
   });
-  if (choice.hot) showBelt(satchel);
+  if (forgeMode === 'hot') showBelt(satchel);
   settleStave();
+}
+$('startForge').addEventListener('click', () => void startForging());
+$('forgeAgain').addEventListener('click', () => {
+  const player = store.player;
+  if (!player) return;
+  const checks = forgeMode === 'practice' ? [] : forgeMode === 'hot' ? hotChecks(player, forgeItemId, forgeMetal) : masterChecks(player, forgeItemId, forgeMetal);
+  if (allDone(checks)) void startForging();
+  else show('item');
 });
-$('forgeAgain').addEventListener('click', () => show('forge'));
+$('forgedItem').addEventListener('click', () => show('item'));
 $('forgedGear').addEventListener('click', () => show('gear'));
 
 // ---- Defend the Village ----
@@ -948,7 +1129,9 @@ async function startSiege() {
     onFinished: ({ finished, defeatedKinds, session, completed }) => {
       store.persist();
       if (!completed) return show('siege');
-      const rewards = siegeRewards(defeatedKinds as OgreKind[], finished.breaches, finished.held, Math.random, choice);
+      const charmed = charms(player);
+      const rewards = siegeRewards(defeatedKinds as OgreKind[], finished.breaches, finished.held, Math.random, choice, charmed);
+      rewards.gold = withFortune(rewards.gold, charmed);
       const before = metalsFound(player);
       recordDefence(player, choice, rewards);
       store.persist();
@@ -1249,11 +1432,13 @@ async function startTravel() {
     latency: deviceLatency().seconds,
     mic: store.device.input === 'mic',
     octaves: store.device.input === 'mic' && !store.device.micStrict,
+    hook: charms(player).hook,
     onFinished: ({ score, completed }) => {
       if (!completed) return show('travel');
-      const gold = journeyGold(score);
+      const charmed = charms(player);
+      const gold = withFortune(journeyGold(score), charmed);
       player.gold += gold;
-      const finds = journeyFinds(score, routeId, progress.stage, Math.random);
+      const finds = journeyFinds(score, routeId, progress.stage, Math.random, charmed);
       const before = metalsFound(player);
       for (const [id, n] of Object.entries(finds.metals) as [MetalId, number][]) addMetal(player, id, n);
       player.scraps += finds.scraps;

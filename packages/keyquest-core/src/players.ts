@@ -36,6 +36,8 @@ export interface Player {
   shelf: number;
   /** Traversal: each journey's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
+  /** Passing practices at the Forge: by metal, and the items practised perfectly. */
+  practice: { metals: Partial<Record<MetalId, number>>; items: BlueprintId[] };
 }
 
 const shelfOf = (n: unknown): number => (typeof n === 'number' && n >= SHELF_START ? Math.min(SHELF_START + SHELF_PRICES.length, Math.floor(n)) : SHELF_START);
@@ -59,7 +61,7 @@ export function addPlayer(save: Save, name: string, now = Date.now(), stats: unk
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!clean) throw new PlayerNameError('Type a name first.');
   if (save.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new PlayerNameError(`There's already a player called ${clean}.`);
-  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'], potions: [], shelf: SHELF_START, journeys: {} };
+  const player: Player = { id: `${now.toString(36)}-${save.players.length}`, name: clean, created: now, stats, inventory: [], choices: {}, gold: 0, scraps: 0, opened: [], waves: {}, dash: {}, metals: { ...STARTING_METAL }, found: ['copper'], potions: [], shelf: SHELF_START, journeys: {}, practice: { metals: {}, items: [] } };
   save.players.push(player);
   save.current = player.id;
   return player;
@@ -103,6 +105,18 @@ function countsFor<K extends string>(data: unknown, keys: readonly K[]): Partial
   return out;
 }
 
+/** Blueprints renamed: the shiv and the utility knife are now the belt knife and the seax. */
+const RENAMED: Record<string, BlueprintId> = { shiv: 'beltknife', utilityknife: 'seax' };
+const renamed = (id: unknown): unknown => (typeof id === 'string' && id in RENAMED ? RENAMED[id] : id);
+
+function parsePractice(data: unknown): Player['practice'] {
+  const d = (data && typeof data === 'object' ? data : {}) as { metals?: unknown; items?: unknown };
+  return {
+    metals: d.metals && typeof d.metals === 'object' ? countsFor(d.metals, METALS.map((m) => m.id)) : {},
+    items: Array.isArray(d.items) ? d.items.map(renamed).filter(isBlueprint) : [],
+  };
+}
+
 /** Version 1's three metals, as the fourteen name them: iron and the two staves. */
 const OLD_METALS: Record<string, MetalId> = { iron: 'softiron', silver: 'bronze', bronze: 'wroughtiron' };
 
@@ -112,6 +126,11 @@ function migrateItem(x: unknown): unknown {
   if (!i || typeof i !== 'object' || typeof i.metal !== 'string' || !(i.metal in OLD_METALS)) return x;
   const moved = { ...i, metal: OLD_METALS[i.metal]! } as Item;
   return isItem(moved) ? { ...moved, name: itemName(moved) } : x;
+}
+
+function renameItem(i: Item): Item {
+  const moved = { ...i, blueprint: RENAMED[i.blueprint]! };
+  return { ...moved, name: itemName(moved) };
 }
 
 /** Read a save back, keeping what is valid. Anything unreadable gives an empty save. */
@@ -130,11 +149,15 @@ export function parseSave(data: unknown): Save {
       name: p.name.slice(0, 20),
       created: typeof p.created === 'number' ? p.created : 0,
       stats: Array.isArray(p.stats) ? p.stats : [],
-      inventory: Array.isArray(p.inventory) ? (old ? p.inventory.map(migrateItem) : p.inventory).filter(isItem) : [],
+      inventory: Array.isArray(p.inventory)
+        ? (old ? p.inventory.map(migrateItem) : p.inventory)
+            .map((x) => (x && typeof x === 'object' && (x as Item).blueprint in RENAMED ? renameItem(x as Item) : x))
+            .filter(isItem)
+        : [],
       choices: p.choices && typeof p.choices === 'object' ? (p.choices as Player['choices']) : {},
       gold: typeof p.gold === 'number' && p.gold >= 0 ? Math.floor(p.gold) : 0,
       scraps: Math.max(0, Math.floor(scraps)),
-      opened: Array.isArray(p.opened) ? p.opened.filter(isBlueprint) : [],
+      opened: Array.isArray(p.opened) ? p.opened.map(renamed).filter(isBlueprint) : [],
       waves: countsFor(p.waves, ROADS.map((r) => r.id)),
       dash: parseDashBests(p.dash),
       // Saves from before metal was carried start with a smith's first stock.
@@ -143,6 +166,7 @@ export function parseSave(data: unknown): Save {
       shelf: shelfOf(p.shelf),
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
       journeys: parseJourneys(p.journeys),
+      practice: parsePractice(p.practice),
     });
   }
   const current = typeof d.current === 'string' && players.some((p) => p.id === d.current) ? d.current : null;

@@ -140,11 +140,13 @@ export function finestTier(choice: SiegeChoice): number {
  * One ingot a raider carries: from the tiers open on this road and wave, each tier up a third as
  * likely as the one below, so the finest metals are rare. A chieftain carries the finest there is.
  */
-export function raiderMetal(choice: SiegeChoice, random: Random, finest = false): MetalId {
+export function raiderMetal(choice: SiegeChoice, random: Random, finest = false, prospect = 0): MetalId {
   const top = finestTier(choice);
   let tier = top;
   if (!finest) {
-    const weights = Array.from({ length: top + 1 }, (_, t) => (1 / 3) ** t);
+    // A prospector's charm makes each tier up more likely than a third of the one below.
+    const ratio = Math.min(0.7, 1 / 3 + prospect);
+    const weights = Array.from({ length: top + 1 }, (_, t) => ratio ** t);
     let r = random() * weights.reduce((a, b) => a + b, 0);
     tier = weights.findIndex((w) => (r -= w) < 0);
     if (tier < 0) tier = top;
@@ -158,17 +160,24 @@ export function raiderMetal(choice: SiegeChoice, random: Random, finest = false)
  * holding without a breach, now and then a blueprint scrap (one in four raiders; always one
  * from a chieftain), and metal (see `raiderMetal`).
  */
-export function siegeRewards(kindsDefeated: readonly OgreKind[], breaches: number, held: boolean, random: Random, choice: SiegeChoice = { roads: 'landmarks', wave: 1 }): SiegeRewards {
+export function siegeRewards(
+  kindsDefeated: readonly OgreKind[],
+  breaches: number,
+  held: boolean,
+  random: Random,
+  choice: SiegeChoice = { roads: 'landmarks', wave: 1 },
+  charms: { scraps: number; prospect: number } = { scraps: 0, prospect: 0 },
+): SiegeRewards {
   let gold = kindsDefeated.reduce((sum, k) => sum + OGRES[k].gold, 0);
   if (!held) gold = Math.floor(gold / 2);
   else if (breaches === 0) gold += 5;
   let scraps = 0;
-  for (const kind of kindsDefeated) if (kind === 'chieftain' || random() < 0.25) scraps++;
+  for (const kind of kindsDefeated) if (kind === 'chieftain' || random() < 0.25 + charms.scraps) scraps++;
   // About half the raiders carry an ingot; brutes always do, and chieftains the finest metal.
   const metals: Partial<Record<MetalId, number>> = {};
   for (const kind of kindsDefeated) {
     if (kind === 'grunt' && random() >= 0.5) continue;
-    const id = raiderMetal(choice, random, kind === 'chieftain');
+    const id = raiderMetal(choice, random, kind === 'chieftain', charms.prospect);
     metals[id] = (metals[id] ?? 0) + 1;
   }
   return { held, defeated: kindsDefeated.length, gold, scraps, metals };

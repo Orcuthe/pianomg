@@ -76,10 +76,47 @@ function armourShape(b: Blueprint, count: number): Shape {
   return { segments, fixtures: `<path d="M82 8 Q100 22 118 8" fill="none" stroke="#3d434d" stroke-width="3"/>` };
 }
 
+/** Special items: a grappling hook, a ring, an amulet on its chain, a charm like a coin. */
+function specialShape(b: Blueprint, count: number): Shape {
+  const ringBands = (cx: number, cy: number, r0: number, r1: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const a0 = (i / count) * Math.PI * 2 - Math.PI / 2;
+      const a1 = ((i + 1) / count) * Math.PI * 2 - Math.PI / 2;
+      const p = (a: number, r: number) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
+      return `M${p(a0, r0)} L${p(a0, r1)} A${r1} ${r1} 0 0 1 ${p(a1, r1)} L${p(a1, r0)} A${r0} ${r0} 0 0 0 ${p(a0, r0)} Z`;
+    });
+  if (b.id === 'grapplinghook') {
+    // A shank, and three curved prongs, forged in slices up the shank and round the prongs.
+    const segments: string[] = [];
+    const shank = Math.max(2, Math.floor(count / 2));
+    for (let i = 0; i < shank; i++) {
+      const y0 = 14 + (i * 52) / shank;
+      const y1 = 14 + ((i + 1) * 52) / shank;
+      segments.push(`M95 ${y0.toFixed(1)} H105 V${y1.toFixed(1)} H95 Z`);
+    }
+    const prongs = [
+      'M95 66 Q70 70 62 50 L70 48 Q76 60 95 58 Z',
+      'M105 66 Q130 70 138 50 L130 48 Q124 60 105 58 Z',
+      'M95 62 H105 L104 92 Q100 98 96 92 Z',
+    ];
+    for (let i = shank; i < count; i++) segments.push(prongs[(i - shank) % prongs.length]!);
+    return { segments, fixtures: `<circle cx="100" cy="9" r="7" fill="none" stroke="#3d434d" stroke-width="4"/><path d="M100 2 Q120 -10 150 6" stroke="#8a6a3a" stroke-width="3" fill="none"/>` };
+  }
+  if (b.id === 'ringoffortune') return { segments: ringBands(100, 54, 26, 38), fixtures: '', over: `<path d="M100 10 l8 8 l-8 8 l-8 -8 Z" fill="#9fd4ff" stroke="#3d434d" stroke-width="1.5"/>` };
+  if (b.id === 'magpieamulet')
+    return {
+      segments: ringBands(100, 64, 8, 30),
+      fixtures: `<path d="M70 4 Q100 40 130 4" fill="none" stroke="#9aa3ad" stroke-width="2.5" stroke-dasharray="4 2"/>`,
+      over: `<circle cx="100" cy="64" r="7" fill="#1b1d22"/>`,
+    };
+  return { segments: ringBands(100, 54, 6, 40), fixtures: '', over: `<path d="M92 54 L100 38 L108 54 L100 70 Z" fill="none" stroke="#2a2e35" stroke-width="2"/>` };
+}
+
 /** A weapon lies along the anvil, point or head to the right; longer and broader up the ladder. */
 function shape(id: BlueprintId, count: number): Shape {
   const b = blueprintOf(id);
   if (b.kind === 'armour') return armourShape(b, count);
+  if (b.kind === 'special') return specialShape(b, count);
   const tier = TIER_ORDER.indexOf(b.tier);
   if (b.axe) {
     // A haft, and a head that widens to its edge, forged in slices.
@@ -175,7 +212,7 @@ export class ForgeScene {
 <path d="M24 98 Q28 80 34 74 Q40 80 44 98 Z" fill="#ffd27a"/>
 <path d="M78 74 H266 Q262 84 246 86 H222 V96 H236 V104 H122 V96 H136 V86 H110 Q86 84 78 74 Z" fill="#4a4e57"/>
 <rect x="78" y="68" width="188" height="8" rx="2" fill="#6d727d"/>
-<g transform="${blueprintOf(this.blueprint).kind === 'armour' ? 'translate(116 6) scale(0.6)' : 'translate(72 4)'}">${fixtures}${parts.join('')}${over}</g>
+<g transform="${blueprintOf(this.blueprint).kind !== 'weapon' ? 'translate(116 6) scale(0.6)' : 'translate(72 4)'}">${fixtures}${parts.join('')}${over}</g>
 <g class="hammer"><rect x="268" y="18" width="8" height="52" rx="3" fill="#5b3a24" transform="rotate(-35 272 66)"/><rect x="252" y="10" width="34" height="18" rx="3" fill="#3d434d" transform="rotate(-35 272 66)"/></g>
 <g class="sparks"></g>
 </svg>`;
@@ -237,6 +274,19 @@ function crackOver(d: string): string {
 const QUALITY_PIPS: Record<Quality, number> = { cracked: 1, crude: 2, tempered: 3, fine: 4, flawless: 5 };
 
 /** A small picture of a finished item, with its quality as pips underneath. */
+/**
+ * An item not made yet, for the rack: an outline ready to forge, greyed when locked, or a dark
+ * silhouette when it's still a mystery.
+ */
+export function outlinePicture(id: BlueprintId, look: 'ready' | 'locked' | 'mystery'): string {
+  const { segments, fixtures } = shape(id, 6);
+  const fill = look === 'mystery' ? '#2b2b33' : 'none';
+  const stroke = look === 'ready' ? '#c08a00' : look === 'locked' ? '#9aa0aa' : '#2b2b33';
+  const dash = look === 'mystery' ? '' : ' stroke-dasharray="4 3"';
+  const body = segments.map((d) => `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"${dash}/>`).join('');
+  return `<svg viewBox="0 0 200 112" role="img" aria-hidden="true"><g opacity="${look === 'mystery' ? 0.85 : 1}">${look === 'mystery' ? '' : `<g opacity=".35">${fixtures}</g>`}${body}</g>${look === 'mystery' ? '<text x="100" y="64" text-anchor="middle" font-size="30" font-weight="700" fill="#9aa0aa">?</text>' : ''}</svg>`;
+}
+
 export function itemPicture(item: Pick<Item, 'blueprint' | 'metal' | 'quality' | 'edge'>): string {
   const m = metalOf(item.metal);
   const { segments, fixtures, over = '' } = shape(item.blueprint, 6);

@@ -194,11 +194,13 @@ export interface JourneyScore {
   typicalOffset: number | null;
 }
 
-export function scoreJourney(results: ReadonlyArray<{ result: StepResult; offset: number | null }>): JourneyScore {
+/** `hook`: a grappling hook, so a splash counts as a stumble. */
+export function scoreJourney(results: ReadonlyArray<{ result: StepResult; offset: number | null }>, hook = false): JourneyScore {
   const counts: Record<StepResult, number> = { sure: 0, wobble: 0, stumble: 0, splash: 0 };
   for (const r of results) counts[r.result]++;
   const steps = results.length;
-  const score = steps ? results.reduce((s, r) => s + STEP_VALUE[r.result], 0) / steps : 0;
+  const value = (r: StepResult) => (hook && r === 'splash' ? STEP_VALUE.stumble : STEP_VALUE[r]);
+  const score = steps ? results.reduce((s, r) => s + value(r.result), 0) / steps : 0;
   const offsets = results.map((r) => r.offset).filter((o): o is number => o !== null).sort((a, b) => a - b);
   const typicalOffset = offsets.length ? offsets[Math.floor(offsets.length / 2)]! : null;
   return { steps, counts, score, stars: score >= 0.9 ? 3 : score >= 0.7 ? 2 : 1, typicalOffset };
@@ -253,15 +255,21 @@ export const journeyGold = (score: JourneyScore): number => score.counts.sure * 
  * Things found along the way: three stars finds an ingot and, one time in two, a blueprint scrap;
  * two stars, an ingot one time in two. The metal is what raiders carry on the matching road.
  */
-export function journeyFinds(score: JourneyScore, routeId: RouteId, stage: Stage, random: Random): { metals: Partial<Record<MetalId, number>>; scraps: number } {
+export function journeyFinds(
+  score: JourneyScore,
+  routeId: RouteId,
+  stage: Stage,
+  random: Random,
+  charms: { scraps: number; prospect: number } = { scraps: 0, prospect: 0 },
+): { metals: Partial<Record<MetalId, number>>; scraps: number } {
   const metals: Partial<Record<MetalId, number>> = {};
   let scraps = 0;
   const roads = routeId === 'fields' ? 'landmarks' : routeId === 'valley' ? 'middle' : 'grand';
   if (score.stars === 3 || (score.stars === 2 && random() < 0.5)) {
-    const id = raiderMetal({ roads, wave: stage * 2 - 1 }, random);
+    const id = raiderMetal({ roads, wave: stage * 2 - 1 }, random, false, charms.prospect);
     metals[id] = 1;
   }
-  if (score.stars === 3 && random() < 0.5) scraps = 1;
+  if (score.stars === 3 && random() < 0.5 + charms.scraps) scraps = 1;
   return { metals, scraps };
 }
 

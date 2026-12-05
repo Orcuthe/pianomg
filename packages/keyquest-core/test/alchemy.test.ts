@@ -141,7 +141,7 @@ describe('the Alchemy Lab', () => {
     s.start(0);
     expect(scoreForging(s.results).cracks).toBe(4);
     expect(scoreForging(s.results, 2)).toMatchObject({ cracks: 2, accuracy: 0.5 });
-    const choice = { metal: 'copper', blueprint: 'shiv', hot: true, darkQuench: false } as const;
+    const choice = { metal: 'copper', blueprint: 'beltknife', hot: true, darkQuench: false } as const;
     expect(forgeItem(choice, s.results, 1, 4).quality).toBe('flawless');
   });
 });

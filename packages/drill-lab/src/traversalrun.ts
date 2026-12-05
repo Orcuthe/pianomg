@@ -36,6 +36,7 @@ export class TraversalRun {
   private timers: Array<ReturnType<typeof setTimeout>> = [];
   private latency = 0;
   private octaves = false;
+  private hook = false;
 
   constructor(
     private readonly strip: ScoreStrip,
@@ -115,12 +116,15 @@ export class TraversalRun {
     mic: boolean;
     /** Any octave of the note will do (the microphone's forgiving setting). */
     octaves: boolean;
+    /** A grappling hook: a missed note scores as a stumble. */
+    hook?: boolean;
     onFinished(outcome: JourneyOutcome): void;
   }): void {
     const ctx = this.audio();
     const { tune, tempo } = opts;
     this.latency = opts.latency;
     this.octaves = opts.octaves;
+    this.hook = !!opts.hook;
     this.heard = [];
     this.stopping = false;
     this.running = true;
@@ -196,7 +200,7 @@ export class TraversalRun {
         setTimeout(() => this.out && ctx && this.out.gain.setValueAtTime(0.35, ctx.currentTime), 400);
       }
       this.inputs.expect([]);
-      opts.onFinished({ score: scoreJourney(steps), steps, completed });
+      opts.onFinished({ score: scoreJourney(steps, opts.hook), steps, completed });
     };
     this.finish = () => done(false);
 
@@ -241,7 +245,7 @@ export class TraversalRun {
       sure: 'A sure step!',
       wobble: offset !== null && offset < 0 ? 'A wobble: a little early.' : 'A wobble: a little late.',
       stumble: 'A stumble: a wrong key first.',
-      splash: 'Splash! That note was missed.',
+      splash: this.hook ? 'Missed, but your grappling hook caught you.' : 'Splash! That note was missed.',
     };
     this.el.feedback.textContent = words[result];
     this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';
