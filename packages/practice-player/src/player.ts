@@ -72,6 +72,8 @@ export class PracticePlayer {
   private anchorBeat = 0;
   /** Everything before this beat has been handed to the instrument. */
   private scheduledUntil = 0;
+  /** While playing, the music goes no further than this beat until it is moved on (Wait mode). */
+  private hold: number | null = null;
 
   private readonly listeners: { [K in keyof PlayerEvents]: Set<Listener<K>> } = {
     statechange: new Set(),
@@ -112,8 +114,21 @@ export class PracticePlayer {
       return Math.max(this.anchorBeat, beatAt(this.score, secondsAt(this.score, this.wrapFrom) - (this.anchorTime - now) * this._speed));
     }
     let beat = this.beatAtTime(now);
+    const hold = this.activeHold();
+    if (hold !== null && beat > hold) beat = hold;
     if (this._loop && beat >= this._loop.end) beat = this._loop.start + (beat - this._loop.end);
     return Math.min(beat, this.score.duration);
+  }
+
+  /** Where the music will wait, or null when it plays on freely. See `holdAt`. */
+  get holdBeat(): number | null {
+    return this.hold;
+  }
+
+  /** True while playing but stopped at the hold beat, waiting to be moved on. */
+  get waiting(): boolean {
+    const hold = this.activeHold();
+    return this.isPlaying && hold !== null && this.clock.currentTime >= this.anchorTime && this.beatAtTime(this.clock.currentTime) >= hold - EPSILON;
   }
 
   /** Index into `score.measures` of the bar at the current position. */
@@ -235,6 +250,24 @@ export class PracticePlayer {
     this.tick();
   }
 
+  /**
+   * Let the music play only as far as `beat`, then wait there, still "playing", until the hold is
+   * moved on or cleared with null. Notes on the hold beat itself wait too, so they sound with the
+   * learner's. Notes already ringing carry on. This is how Wait mode makes the music wait for the
+   * learner: hold at the note they are due to play, and move the hold on when they play it.
+   */
+  holdAt(beat: number | null): void {
+    const was = this.activeHold();
+    const waiting = was !== null && this.waiting;
+    this.hold = beat === null ? null : clamp(beat, 0, this.score.duration);
+    // Waiting at the old hold and now free to go further: carry on from there, a moment from now.
+    if (waiting && (this.hold === null || this.hold > was + EPSILON)) {
+      this.anchor(was, this.clock.currentTime + this.startDelay);
+      if (this._state === 'counting-in') this.setState('playing');
+      this.tick();
+    }
+  }
+
   /** Jump to the start of a bar (0-based index into `score.measures`). */
   seekToBar(measureIndex: number): void {
     const m = this.score.measures[clamp(measureIndex, 0, this.score.measures.length - 1)];
@@ -332,14 +365,16 @@ export class PracticePlayer {
     for (let guard = 0; guard < 1000; guard++) {
       const end = this._loop?.end ?? this.score.duration;
       const horizonBeat = horizon < this.anchorTime ? this.anchorBeat : this.beatAtTime(horizon);
-      const windowEnd = Math.min(horizonBeat, end);
+      const active = this.activeHold();
+      const hold = active !== null && active < end - EPSILON ? active : null;
+      const windowEnd = Math.min(horizonBeat, end, hold ?? Infinity);
       if (windowEnd > this.scheduledUntil) {
         this.scheduleNotes(this.scheduledUntil, windowEnd, end);
         if (this._metronomeOn && this.metronome) this.scheduleClicks(this.scheduledUntil, windowEnd);
         this.scheduleTracks(this.scheduledUntil, windowEnd, end);
         this.scheduledUntil = windowEnd;
       }
-      if (horizonBeat < end - EPSILON) return;
+      if (horizonBeat < end - EPSILON || hold !== null) return;
 
       if (this._loop) {
         const loop = this._loop;
@@ -432,6 +467,11 @@ export class PracticePlayer {
   }
 
   // ---- helpers -------------------------------------------------------------
+
+  /** The hold, unless it is behind where playback started from (as just before a loop comes round). */
+  private activeHold(): number | null {
+    return this.hold !== null && this.hold >= this.anchorBeat - EPSILON ? this.hold : null;
+  }
 
   private halt(): void {
     this.ticker.stop();

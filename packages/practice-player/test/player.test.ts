@@ -382,3 +382,65 @@ describe('tracks', () => {
     expect(track.stops).toBe(1);
   });
 });
+
+describe('holding for the learner (Wait mode)', () => {
+  it('plays up to the hold beat and waits there, still playing', () => {
+    player.holdAt(1); // D5, beat 1
+    player.play();
+    advanceTo(3);
+    // C3 and C5 sound; D5 (on the hold beat) waits.
+    expect(piano.timeline()).toEqual([
+      ['C3', 0.05],
+      ['C5', 0.05],
+    ]);
+    expect(player.isPlaying).toBe(true);
+    expect(player.waiting).toBe(true);
+    expect(player.position).toBeCloseTo(1);
+    expect(piano.stops).toBe(0); // the left hand's C3 keeps ringing
+  });
+
+  it('carries on from the hold when it is moved on', () => {
+    player.holdAt(1);
+    player.play();
+    advanceTo(3);
+    player.holdAt(2);
+    expect(player.waiting).toBe(false);
+    advanceTo(6);
+    expect(piano.timeline()).toEqual([
+      ['C3', 0.05],
+      ['C5', 0.05],
+      ['D5', 3.05],
+    ]);
+    expect(player.position).toBeCloseTo(2);
+    player.holdAt(null);
+    advanceTo(9.5);
+    expect(piano.timeline().slice(3)).toEqual([
+      ['E5', 6.05],
+      ['F5', 6.55],
+      ['E3', 7.05],
+      ['G5', 7.05],
+    ]);
+    expect(player.state).toBe('ended');
+  });
+
+  it('moving the hold on early just keeps the music going', () => {
+    player.holdAt(1);
+    player.play();
+    advanceTo(0.2);
+    player.holdAt(3);
+    advanceTo(3);
+    expect(piano.timeline().map(([n]) => n)).toEqual(['C3', 'C5', 'D5', 'E5']);
+    expect(piano.timeline()[2]).toEqual(['D5', 0.55]);
+    expect(player.waiting).toBe(true);
+  });
+
+  it('a hold set as the loop comes round waits at the loop start', () => {
+    player.setLoopBars(0, 0);
+    player.on('loop', () => player.holdAt(0));
+    player.play();
+    advanceTo(4);
+    expect(player.waiting).toBe(true);
+    expect(player.position).toBeCloseTo(0);
+    expect(piano.timeline().map(([n]) => n)).toEqual(['C3', 'C5', 'D5', 'E5', 'F5']);
+  });
+});
