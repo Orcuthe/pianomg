@@ -57,6 +57,7 @@ export class PracticePlayer {
   private wrapFrom: number | null = null;
   private _metronomeOn = false;
   private _countInBars = 0;
+  private _loopCountInBars = 0;
   /** The count-in under way: when its first click sounds, seconds between clicks, clicks in all and in a bar. */
   private counting: { at: number; seconds: number; total: number; perBar: number } | null = null;
   private _loop: { start: number; end: number } | null = null;
@@ -108,10 +109,15 @@ export class PracticePlayer {
     if (!this.isPlaying) return this.restBeat;
     const now = this.clock.currentTime;
     if (now < this.anchorTime) {
+      if (this.wrapFrom === null) return this.anchorBeat;
+      // A lead-in before the loop comes round again: count down towards the loop's start, so falling
+      // notes come down during the clicks.
+      const lead = this.counting;
+      if (lead && now >= lead.at) return this.anchorBeat - ((this.anchorTime - now) * this._speed * bpmAt(this.score, this.anchorBeat)) / 60;
       // Just before a loop comes round the next pass is already scheduled, but the end of this
       // pass is still being heard: report that, not the loop's start.
-      if (this.wrapFrom === null) return this.anchorBeat;
-      return Math.max(this.anchorBeat, beatAt(this.score, secondsAt(this.score, this.wrapFrom) - (this.anchorTime - now) * this._speed));
+      const passEnd = lead ? lead.at : this.anchorTime;
+      return Math.max(this.anchorBeat, beatAt(this.score, secondsAt(this.score, this.wrapFrom) - (passEnd - now) * this._speed));
     }
     let beat = this.beatAtTime(now);
     const hold = this.activeHold();
@@ -210,7 +216,8 @@ export class PracticePlayer {
 
     const now = this.clock.currentTime;
     let startAt = now + this.startDelay;
-    if (this._countInBars > 0 && this.metronome) startAt = this.scheduleCountIn(startAt);
+    this.counting = null;
+    if (this._countInBars > 0 && this.metronome) startAt = this.scheduleCountIn(startAt, this.restBeat, this._countInBars);
     this.anchor(this.restBeat, startAt);
     this.setState(startAt > now + this.startDelay + EPSILON ? 'counting-in' : 'playing');
     this.ticker.start(() => this.tick(), this.interval);
@@ -245,6 +252,7 @@ export class PracticePlayer {
       return;
     }
     this.silence();
+    this.counting = null;
     this.anchor(target, this.clock.currentTime + this.startDelay);
     if (this._state === 'counting-in') this.setState('playing');
     this.tick();
@@ -338,6 +346,18 @@ export class PracticePlayer {
     this.changed();
   }
 
+  /** Bars of clicks before each time a loop comes round, so the learner can get ready. 0 (the default) goes straight round. */
+  setLoopCountIn(bars: number): void {
+    const next = Math.max(0, Math.floor(bars));
+    if (next === this._loopCountInBars) return;
+    this._loopCountInBars = next;
+    this.changed();
+  }
+
+  get loopCountInBars(): number {
+    return this._loopCountInBars;
+  }
+
   /** Bars of metronome clicks before playback starts. 0 turns the count-in off. */
   setCountIn(bars: number): void {
     const next = Math.max(0, Math.floor(bars));
@@ -359,7 +379,12 @@ export class PracticePlayer {
   private tick(): void {
     if (!this.isPlaying) return;
     const now = this.clock.currentTime;
-    if (this._state === 'counting-in' && now >= this.anchorTime) this.setState('playing');
+    if (this._state === 'counting-in' && now >= this.anchorTime) {
+      this.counting = null;
+      this.setState('playing');
+    }
+    // A loop's lead-in: the end of the pass has been heard and the clicks have begun.
+    if (this._state === 'playing' && this.counting && now >= this.counting.at && now < this.anchorTime) this.setState('counting-in');
     const horizon = now + this.lookahead;
 
     for (let guard = 0; guard < 1000; guard++) {
@@ -378,7 +403,9 @@ export class PracticePlayer {
 
       if (this._loop) {
         const loop = this._loop;
-        this.anchor(loop.start, this.timeOfBeat(loop.end));
+        let at = this.timeOfBeat(loop.end);
+        if (this._loopCountInBars > 0 && this.metronome) at = this.scheduleCountIn(at, loop.start, this._loopCountInBars);
+        this.anchor(loop.start, at);
         this.wrapFrom = loop.end;
         this.emit('loop', { ...loop });
         continue;
@@ -437,12 +464,12 @@ export class PracticePlayer {
   }
 
   /** Schedule the count-in clicks starting at `at` and return when the music should start. */
-  private scheduleCountIn(at: number): number {
-    const m = this.score.measures[measureIndexAt(this.score.measures, this.restBeat)];
+  private scheduleCountIn(at: number, beat: number, bars: number): number {
+    const m = this.score.measures[measureIndexAt(this.score.measures, beat)];
     const beats = m?.timeSignature.beats ?? 4;
     const step = 4 / (m?.timeSignature.beatType ?? 4);
-    const clickSeconds = (step * 60) / bpmAt(this.score, this.restBeat) / this._speed;
-    const total = this._countInBars * beats;
+    const clickSeconds = (step * 60) / bpmAt(this.score, beat) / this._speed;
+    const total = bars * beats;
     this.counting = { at, seconds: clickSeconds, total, perBar: beats };
     for (let i = 0; i < total; i++) this.metronome!.click(at + i * clickSeconds, i % beats === 0);
     return at + total * clickSeconds;
@@ -474,6 +501,7 @@ export class PracticePlayer {
   }
 
   private halt(): void {
+    this.counting = null;
     this.ticker.stop();
     this.silence();
   }

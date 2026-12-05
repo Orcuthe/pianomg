@@ -225,6 +225,23 @@ describe('A–B loop', () => {
     expect(player.position).toBeCloseTo(0.1, 5);
   });
 
+  it('counts in a bar before each time round, with a countdown', () => {
+    player.setLoopBars(0, 0);
+    player.setLoopCountIn(1);
+    player.play();
+    advanceTo(1.9); // end of the first pass (2.05), clicks from 2.05 to 4.05, then the second pass
+    expect(player.position).toBeCloseTo(3.7, 5);
+    advanceTo(2.6);
+    expect(player.state).toBe('counting-in');
+    expect(player.countIn?.left).toBe(3);
+    expect(player.position).toBeCloseTo(-2.9, 5); // counting down towards the loop's start
+    advanceTo(4.2);
+    expect(player.state).toBe('playing');
+    expect(player.position).toBeCloseTo(0.3, 5);
+    expect(piano.timeline().filter(([n]) => n === 'C5').map(([, t]) => t)).toEqual([0.05, 4.05]);
+    expect(metronome.clicks.map(([t]) => t)).toEqual([2.05, 2.55, 3.05, 3.55]);
+  });
+
   it('moves into the loop when set outside the current position', () => {
     player.seek(1);
     player.setLoopBars(1, 1);
