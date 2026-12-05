@@ -479,9 +479,14 @@ async function start() {
 
   function renderWho() {
     const current = prefs.pupil;
-    $('whoAbout').textContent = prefs.pupils.length
-      ? 'Tap your name. Each pupil keeps their own stars and progress, on this device only.'
-      : 'Add your name, and the app will talk to you by it. Stars and progress already here become yours.';
+    const first = prefs.pupils.length === 0;
+    // The very first time, the app asks for a name before anything else.
+    $('whoTitle').textContent = first ? 'Welcome! What’s your name?' : 'Who’s practising?';
+    $('whoAbout').textContent = first
+      ? 'PianOMG will talk to you by it, and keep your stars and progress. More pupils can be added later.'
+      : 'Tap your name. Each pupil keeps their own stars and progress, on this device only.';
+    $('pupilNameLabel').textContent = first ? 'Your name' : 'Add a pupil';
+    $('whoLater').hidden = !first;
     $('pupilList').innerHTML = prefs.pupils
       .map((p) => `<li><button type="button" data-pupil="${esc(p.id)}" aria-current="${p.id === current}">${esc(p.name)}</button></li>`)
       .join('');
@@ -534,8 +539,15 @@ async function start() {
     renderPupilSettings();
   });
 
-  // With more than one pupil, the app asks who's practising each time it opens.
-  if (prefs.pupils.length > 1 && !location.hash.startsWith('#/who')) {
+  $('whoLater').addEventListener('click', () => {
+    const next = afterWho;
+    afterWho = '#/';
+    location.hash = next;
+  });
+
+  // The app asks for a name when it first opens (and each time until one is given), and asks
+  // who's practising each time it opens once there is more than one pupil.
+  if (prefs.pupils.length !== 1 && !location.hash.startsWith('#/who')) {
     afterWho = location.hash || '#/';
     location.hash = '#/who';
   } else route();

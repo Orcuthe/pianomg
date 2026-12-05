@@ -144,7 +144,9 @@ export class PracticeScreen {
     const score = this.score;
     const s = this.settings;
 
-    this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click });
+    // A little more time in hand than the player's defaults: phones and tablets can stall the page for
+    // a moment (a redraw, tidying memory), and notes handed over too late play late, out of time.
+    this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click, lookahead: 0.25, startDelay: 0.08 });
     this.player.setSpeed(s.speed);
     if (s.loopBars) this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
     this.player.setMetronome(s.metronome);
@@ -158,13 +160,21 @@ export class PracticeScreen {
     this.showChord();
     for (const id of ['tempo', 'loop']) $<PlayerControl>(id).player = this.player;
     // Remember speed, loop, hands and metronome as they change.
+    // Settings can change while the music is being scheduled (Copy me mutes a hand as a loop comes
+    // round), so the screen catches up on the next frame, once, however many changed.
+    let changeFrame = 0;
     this.player.on('change', () => {
-      this.rememberPlayer();
-      this.showHands();
-      this.showSpeedLoop();
-      this.showLoopOnly();
-      this.showTransport();
-      this.summarise();
+      if (changeFrame) return;
+      changeFrame = requestAnimationFrame(() => {
+        changeFrame = 0;
+        if (!this.player) return;
+        this.rememberPlayer();
+        this.showHands();
+        this.showSpeedLoop();
+        this.showLoopOnly();
+        this.showTransport();
+        this.summarise();
+      });
     });
     this.player.on('statechange', () => {
       this.showTransport();
@@ -549,6 +559,10 @@ export class PracticeScreen {
         if (this.coach) void this.library.saveCopyState(piece.id, hands, this.coach.state);
       },
       show: () => this.showCopy(),
+      latency: () => {
+        const ctx = audio.ctx;
+        return ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
+      },
     });
     this.copy = session;
     this.unhook.push(() => {

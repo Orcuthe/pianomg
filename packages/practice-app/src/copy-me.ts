@@ -17,14 +17,22 @@ export interface CopyMeHost {
   save(): void;
   /** Show where the pupil has got to. */
   show(): void;
+  /** Seconds between the audio clock and the sound coming out of the speaker, so the sign keeps time with what is heard. */
+  latency(): number;
 }
 
-type Phase = 'idle' | 'example' | 'try' | 'between';
+/**
+ * - example: PianOMG's loop.
+ * - try: the pupil's loop.
+ * - judging: the pupil's loop has ended and a bar of clicks leads back round; marking, in time.
+ * - between: stopped, to move on or slow down, until the next turn starts.
+ */
+type Phase = 'idle' | 'example' | 'try' | 'judging' | 'between';
 
 /** Seconds to wait after the pupil's loop for a late last note, before marking it. */
 const LATE_NOTES = 0.35;
-/** Seconds between turns: a breath after another go, longer after moving on, to read the message. */
-const PAUSE_AGAIN = 0.5;
+/** Seconds before starting again after slowing down, or after moving on (to read the message). */
+const PAUSE_SLOWER = 1;
 const PAUSE_NEW = 2;
 /** Beats counted down at the end of PianOMG's loop: 3, 2, 1, then the pupil comes in. */
 const COUNT_BEATS = 3;
@@ -38,7 +46,9 @@ const barsName = (score: Score, from: number, to: number) => {
  * Copy me, as alternating loops of the same bars. "PianOMG plays": the app plays the pupil's part and
  * the other hand. Straight on, "Tom plays": the app plays only the other hand and a click, while the
  * pupil plays their part, marked like Play in time. The last beats of PianOMG's loop count the pupil
- * in: 3, 2, 1. Two good loops in a row (90% or more) move on; the coach (package 18) decides the rest.
+ * in: 3, 2, 1. After the pupil's loop a bar of clicks leads back round to PianOMG's, so another go
+ * keeps the beat. Moving on or slowing down stops and starts afresh, after a bar of clicks.
+ * Two good loops in a row (90% or more) move on; the coach (package 18) decides the rest.
  */
 export class CopyMeSession {
   private phase: Phase = 'idle';
@@ -52,17 +62,24 @@ export class CopyMeSession {
   /** When the pupil's loop ended (page clock, seconds), so a late last note is still placed at the loop's end. */
   private endedAt: number | null = null;
   private clickOn = false;
+  /** Sign changes waiting for the sound to reach the speaker. */
+  private signs = new Set<number>();
+  /** The last sign asked for, so a sign asked for every frame is only passed on when it changes. */
+  private lastSign = '';
+  /** Another go: say "PianOMG plays" once the clicks have led round to its loop. */
+  private announce = false;
 
   constructor(private readonly host: CopyMeHost) {
     const { player } = host;
     this.unhook.push(
       player.on('loop', () => {
+        if (this.phase === 'judging') this.mark();
         if (this.phase === 'example') this.beginTry();
+        else if (this.phase === 'try') this.endTry();
       }),
       player.on('statechange', (state) => {
-        if (state === 'ended' && this.phase === 'try') this.endTry();
-        // Paused by hand: the turn stops; Play starts it again with PianOMG's loop.
-        if (state === 'paused' && (this.phase === 'example' || this.phase === 'try')) this.halt();
+        // Paused by hand (or the piece ended): the turn stops; Play starts it again with PianOMG's loop.
+        if ((state === 'paused' || state === 'ended' || state === 'stopped') && (this.phase === 'example' || this.phase === 'try' || this.phase === 'judging')) this.halt();
       }),
     );
     const tick = () => {
@@ -86,12 +103,12 @@ export class CopyMeSession {
     return name ? `${name} plays` : 'You play';
   }
 
-  /** Start a turn: PianOMG's loop, then the pupil's. */
+  /** Start a turn afresh, after a bar of clicks: PianOMG's loop, then the pupil's, round and round until they move on. */
   startTurn(): void {
     const { player, coach, score } = this.host;
     window.clearTimeout(this.timer);
     if (coach.finished) {
-      this.banner(null);
+      this.banner(null, 'app', '', true);
       this.host.say('You’ve learnt the whole piece! Tap a bar to go over a section again.', 'good');
       return;
     }
@@ -100,7 +117,8 @@ export class CopyMeSession {
     player.holdAt(null);
     player.setStopAtLoopEnd(false);
     player.setLoopCountIn(0);
-    player.setCountIn(0);
+    // A bar of clicks first, so PianOMG's loop starts on the beat.
+    player.setCountIn(1);
     player.setLoopBars(chunk.from, chunk.to);
     player.setSpeed(coach.speed);
     player.seekToBar(chunk.from);
@@ -142,9 +160,11 @@ export class CopyMeSession {
 
   private halt() {
     window.clearTimeout(this.timer);
+    this.host.player.setLoopCountIn(0);
     this.phase = 'idle';
     this.scorer = null;
-    this.banner(null);
+    this.announce = false;
+    this.banner(null, 'app', '', true);
   }
 
   /** Each frame: the count-in at the end of PianOMG's loop, and the misses in the pupil's. */
@@ -163,6 +183,10 @@ export class CopyMeSession {
         this.clickOn = true;
         player.setMetronome(true);
       }
+      if (this.announce && at >= loop.start - 1e-6 && at < loop.end) {
+        this.announce = false;
+        this.banner('PianOMG plays', 'app');
+      }
       if (left <= beats + 1e-6) this.banner(`${this.who} in`, 'pupil', String(Math.max(1, Math.ceil(left - 1e-6))));
     } else if (this.phase === 'try') {
       if (!this.started && at < this.lastPos - 1e-6) {
@@ -170,6 +194,9 @@ export class CopyMeSession {
         this.banner(this.who, 'pupil');
       }
       if (this.started && this.scorer && player.state === 'playing') this.scorer.update(at);
+    } else if (this.phase === 'judging') {
+      // The pupil's loop has been heard to the end: the sign gives way to how it went, while the clicks lead round.
+      if (at < this.lastPos - 1e-6) this.banner(null);
     }
     this.lastPos = at;
   }
@@ -186,10 +213,11 @@ export class CopyMeSession {
     const { player, score, learner } = this.host;
     this.phase = 'try';
     this.started = false;
+    this.endedAt = null;
     this.lastPos = player.position;
     this.setHands('try');
-    // The pupil's loop is the last of the turn: the music ends at its end, to mark it.
-    player.setStopAtLoopEnd(true);
+    // After the pupil's loop, a bar of clicks back round to PianOMG's: time to mark it, in time.
+    player.setLoopCountIn(1);
     this.scorer = new FlowScorer(score, this.timeline(), { hands: learner });
   }
 
@@ -213,35 +241,54 @@ export class CopyMeSession {
     };
   }
 
+  /** The player says the pupil's loop is about to end: it ends a moment from now, then the clicks lead round. */
   private endTry() {
     const { player } = this.host;
-    this.endedAt = performance.now() / 1000;
-    player.setStopAtLoopEnd(false);
-    player.setMetronome(false);
-    this.banner(null);
+    const loop = player.loop;
+    const spb = 60 / Math.max(1, player.tempo.currentBpm);
+    const left = loop ? Math.max(0, (loop.end - player.position) * spb) : 0;
+    this.endedAt = performance.now() / 1000 + left;
+    this.phase = 'judging';
+    this.lastPos = player.position;
+    // Only the one bar of clicks: PianOMG's loop then goes straight on to the pupil's.
+    player.setLoopCountIn(0);
+    // PianOMG's next loop plays everything; the lead-in clicks are already on their way.
+    this.setHands('example');
     // A moment for a late last note, then mark the loop.
-    this.timer = window.setTimeout(() => this.mark(), LATE_NOTES * 1000);
+    this.timer = window.setTimeout(() => this.mark(), (left + LATE_NOTES) * 1000);
   }
 
   private mark() {
-    const { score, coach } = this.host;
+    const { score, coach, player } = this.host;
     const scorer = this.scorer;
-    if (this.phase !== 'try' || !scorer) return;
+    window.clearTimeout(this.timer);
+    if (this.phase !== 'judging' || !scorer) return;
     const chunk = coach.chunk;
     scorer.finish();
     const mine = scorer.results.filter((r) => r.measureIndex >= chunk.from && r.measureIndex <= chunk.to);
     const report = flowReport(score, mine);
     const outcome = coach.record({ score: mine.length ? report.overall : 0 });
     this.scorer = null;
-    this.phase = 'between';
     this.host.save();
     this.host.show();
     this.tell(outcome);
+    if (outcome.kind === 'again') {
+      // Another go at the same bars and speed: the music carries on, in time, into PianOMG's loop.
+      this.phase = 'example';
+      this.clickOn = false;
+      this.started = false;
+      this.announce = true;
+      return;
+    }
+    // Moving on or slowing down: stop, and start afresh once the message has been read.
+    this.phase = 'between';
+    player.pause();
+    this.banner(null, 'app', '', true);
     if (outcome.kind === 'finished') {
       this.phase = 'idle';
       return;
     }
-    const pause = outcome.kind === 'again' ? PAUSE_AGAIN : PAUSE_NEW;
+    const pause = outcome.kind === 'slower' ? PAUSE_SLOWER : PAUSE_NEW;
     this.timer = window.setTimeout(() => {
       if (this.phase === 'between') this.startTurn();
     }, pause * 1000);
@@ -263,8 +310,29 @@ export class CopyMeSession {
     }
   }
 
-  /** The big "PianOMG plays" / "Tom plays" sign above the music, with the count-in. Null hides it. */
-  private banner(text: string | null, who: 'app' | 'pupil' = 'app', count = '') {
+  /**
+   * The big "PianOMG plays" / "Tom plays" sign above the music, with the count-in. Null hides it at
+   * once. The rest follow the music as it is heard: the speaker can be a good fraction of a second
+   * behind the audio clock on phones and tablets.
+   */
+  private banner(text: string | null, who: 'app' | 'pupil' = 'app', count = '', now = false) {
+    const key = `${text}|${who}|${count}`;
+    if (key === this.lastSign && !now) return;
+    this.lastSign = key;
+    const delay = now ? 0 : this.host.latency();
+    if (now) {
+      for (const id of this.signs) window.clearTimeout(id);
+      this.signs.clear();
+    }
+    if (delay < 0.01) return this.sign(text, who, count);
+    const id = window.setTimeout(() => {
+      this.signs.delete(id);
+      this.sign(text, who, count);
+    }, delay * 1000);
+    this.signs.add(id);
+  }
+
+  private sign(text: string | null, who: 'app' | 'pupil', count: string) {
     const box = document.getElementById('turnBanner');
     if (!box) return;
     box.hidden = text === null;

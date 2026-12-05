@@ -161,6 +161,8 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .addPupil{max-width:480px}
 .addPupil label{font-weight:600;display:block;margin-bottom:6px}
 .addPupil .row{display:flex;gap:8px}
+.linkButton{background:none;border:0;padding:0;min-height:44px;color:var(--muted);text-decoration:underline}
+.linkButton[hidden]{display:none}
 .addPupil input{flex:1;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:9px 12px;min-height:44px}
 .pupilSettings{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:8px}
 .pupilSettings li{display:flex;align-items:center;gap:10px}
@@ -410,9 +412,10 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
       <p class="muted" id="whoAbout">Each pupil keeps their own stars and progress. Names stay on this device.</p>
       <ul id="pupilList" class="pupilList"></ul>
       <form id="addPupil" class="addPupil">
-        <label for="pupilName">Add a pupil</label>
+        <label for="pupilName" id="pupilNameLabel">Add a pupil</label>
         <div class="row"><input id="pupilName" type="text" maxlength="24" autocomplete="off" placeholder="First name or nickname"><button type="submit" class="primary">Add</button></div>
       </form>
+      <p><button type="button" id="whoLater" class="linkButton" hidden>Not now</button></p>
     </section>
 
     <!-- Import check -->
