@@ -38,9 +38,15 @@ export class ScoreStrip {
     host.replaceChildren(this.sheet, this.cursor);
   }
 
+  /** Where the child played, in sheet pixels, so they can see each key against its note. */
+  private taps: Array<{ x: number; tone: string }> = [];
+  /** The sheet x under the line now. */
+  private nowX = 0;
+
   start(tune: Tune): void {
     this.tune = tune;
     this.results.clear();
+    this.taps = [];
     this.draw();
     this.at(0, 0);
   }
@@ -48,6 +54,22 @@ export class ScoreStrip {
   mark(note: TuneNote, result: StepResult): void {
     this.results.set(note, result);
     this.draw();
+  }
+
+  /**
+   * A key played now: a mark at the line, left on the music as it scrolls by, so a mark before its
+   * gold note shows the key came early, after it late.
+   */
+  tap(tone: 'right' | 'wrong'): void {
+    const t = { x: this.nowX, tone };
+    this.taps.push(t);
+    this.sheet.append(this.tapMark(t));
+  }
+  private tapMark(t: { x: number; tone: string }): HTMLElement {
+    const m = document.createElement('div');
+    m.className = `tap ${t.tone}`;
+    m.style.left = `${t.x.toFixed(1)}px`;
+    return m;
   }
 
   /** Scroll so the music at this bar and beat (fractional) sits under the line. */
@@ -61,6 +83,7 @@ export class ScoreStrip {
       if (beat >= b0 && beat <= b1) x = x0 + ((x1 - x0) * (beat - b0)) / Math.max(0.001, b1 - b0);
       else if (beat > b1) x = x1;
     }
+    this.nowX = x;
     const view = this.host.clientWidth || 600;
     const line = view * ScoreStrip.LINE;
     this.cursor.style.transform = `translateX(${line.toFixed(1)}px)`;
@@ -119,5 +142,6 @@ export class ScoreStrip {
       this.anchors.set(b, xs);
       x += barW + (b === 0 ? firstExtra : 0);
     }
+    for (const t of this.taps) this.sheet.append(this.tapMark(t));
   }
 }

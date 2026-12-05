@@ -40,13 +40,23 @@ const PORTRAIT = `<svg viewBox="0 0 96 96" aria-hidden="true">
 <circle cx="48" cy="48" r="46" fill="none" stroke="#c9a24a" stroke-width="2"/>
 </svg>`;
 
+let copies = 0;
+/**
+ * A copy of the portrait with its own gradient and clip ids: copies sharing ids lose their colours
+ * whenever the first copy is on a hidden screen.
+ */
+export function portrait(): string {
+  const id = `fg${++copies}`;
+  return PORTRAIT.replace(/fg(Glow|Skin|Beard|Clip)/g, `${id}$1`);
+}
+
 /** The Master Forger saying something: his face, and a speech bubble. */
 export function forgerSays(text: string | Node[], extra?: Node[]): HTMLElement {
   const box = document.createElement('div');
   box.className = 'forger';
   const face = document.createElement('div');
   face.className = 'face';
-  face.innerHTML = PORTRAIT;
+  face.innerHTML = portrait();
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
   const name = document.createElement('b');

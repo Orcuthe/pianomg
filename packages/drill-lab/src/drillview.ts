@@ -19,6 +19,8 @@ export interface DrillTheme {
   itemDone?(r: ItemResult): string | undefined;
   /** Each frame while asking: how much of the time limit is left, 0 to 1, or null when untimed. */
   tick?(share: number | null): void;
+  /** Show the clock only through `tick` (say, metal cooling), with no bar draining away. */
+  quietClock?: boolean;
 }
 
 export interface DrillRun {
@@ -37,6 +39,8 @@ interface Elements {
   feedback: HTMLElement;
   heat: HTMLElement;
   heatFill: HTMLElement;
+  /** A big number over the stave for the count-in. */
+  countIn: HTMLElement;
 }
 
 /** Runs one drill on the drill screen: the stave, the keyboard strip, feedback and the clock. */
@@ -98,12 +102,14 @@ export class DrillView {
 
   stop(): void {
     clearTimeout(this.pending);
+    this.el.countIn.hidden = true;
     this.session?.finish(now());
   }
 
   /** Leave without finishing, for example to go home: nothing is recorded as finished. */
   abandon(): void {
     clearTimeout(this.pending);
+    this.el.countIn.hidden = true;
     this.session = null;
   }
 
@@ -131,8 +137,9 @@ export class DrillView {
       this.draw();
       this.inputs.expect(item.notes.map((n) => n.pitch.midi));
       this.el.progress.textContent = total ? `${index + 1} of ${total}` : `${index + 1}`;
-      this.el.heat.hidden = limit === null;
-      this.el.heat.style.visibility = '';
+      this.el.countIn.hidden = true;
+      this.el.heat.hidden = limit === null && !theme.quietClock;
+      this.el.heat.style.visibility = theme.quietClock ? 'hidden' : '';
       this.say(theme.prompt?.(item, index) ?? (item.notes.length > 1 ? (item.shape === 'chord' ? 'Play these together.' : 'Play these left to right.') : ''));
     });
     s.on('hit', ({ item, noteIndex, note }) => {
@@ -185,16 +192,26 @@ export class DrillView {
     // A count-in before anything against the clock: the stave stays empty until the first note.
     const count = run.countIn ?? 0;
     if (count > 0) {
+      // A clean stave to count in over: nothing left from the last round.
+      this.view = { item: null, noteIndex: 0, wrong: null, reveal: false };
+      this.strip.clear();
+      this.draw();
       this.el.heat.hidden = false;
       this.el.heat.style.visibility = 'hidden';
       let left = count;
       const tick = () => {
         if (this.session !== s) return;
         if (left === 0) {
+          this.el.countIn.hidden = true;
           s.start(now());
           return;
         }
-        this.say(left === count ? `Get ready… ${left}` : `${left}…`);
+        this.say('Get ready…');
+        // A fresh element each beat, so its pop plays again.
+        const big = document.createElement('span');
+        big.textContent = `${left}`;
+        this.el.countIn.replaceChildren(big);
+        this.el.countIn.hidden = false;
         left--;
         this.pending = setTimeout(tick, 1000);
       };

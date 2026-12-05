@@ -159,6 +159,7 @@ const view = new DrillView(stave, strip, inputs, {
   feedback: $('feedback'),
   heat: $('heat'),
   heatFill: $('heatFill'),
+  countIn: $('countIn'),
 });
 const scene = new ForgeScene($('forgeScene'));
 const field = new Battlefield($('battlefield'));
@@ -197,7 +198,11 @@ inputs.onNote = (note) => {
 };
 inputs.onStatus = (text) => ($('inputStatus').textContent = text);
 
+/** Set once the journey runner exists: stops a journey left part-way. */
+let leaveJourney = () => {};
 function show(screen: Screen) {
+  // Leaving a journey part-way (home, back, anywhere): stop it and its music.
+  if (screen !== 'drill') leaveJourney();
   document.body.dataset.screen = screen;
   if (screen === 'players') renderPlayers();
   if (screen === 'home') renderHome();
@@ -472,6 +477,7 @@ function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel') {
   $('cauldron').hidden = mode !== 'lab';
   $('journey').hidden = !journey;
   $('scoreStrip').hidden = !journey;
+  $('beatDots').hidden = !journey;
   if (journey) {
     $('heat').hidden = true;
     $('forgeScene').hidden = true;
@@ -958,8 +964,10 @@ function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions, pract
       // Practice has no clock: no times shown.
       return r.notes.length === 1 && reaction != null && !practice ? `Clang! ${reaction.toFixed(1)} s` : 'Clang!';
     },
+    // No bar draining away: the metal on the anvil cools, slowly at first, only dimming near the end.
+    quietClock: true,
     tick: (share) => {
-      if (share !== null) scene.setHeat(share);
+      if (share !== null) scene.setHeat(Math.sqrt(share));
     },
   };
 }
@@ -1088,7 +1096,7 @@ $('forgedItem').addEventListener('click', () => show('item'));
 $('forgedGear').addEventListener('click', () => show('gear'));
 
 // ---- Defend the Village ----
-let siegeChoice: { roads: RoadsId; wave: number } = { roads: 'landmarks', wave: 1 };
+let siegeChoice: { roads: RoadsId; wave: number } = { roads: 'green', wave: 1 };
 
 function renderSiege() {
   const player = store.player;
@@ -1118,7 +1126,7 @@ function drawSiegeChoices() {
   $<HTMLButtonElement>('waveUp').disabled = siegeChoice.wave >= top;
   const kinds = [...new Set(w.kinds)];
   $('waveAbout').textContent =
-    `${w.count} ogres, ${w.concurrent === 1 ? 'one at a time' : `up to ${w.concurrent} at once`}` +
+    `${w.count} ${siegeChoice.roads === 'green' ? 'vulture flocks' : 'raiders'}, ${w.concurrent === 1 ? 'one at a time' : `up to ${w.concurrent} at once`}` +
     (kinds.includes('chieftain') ? ', and a chieftain' : kinds.includes('brute') ? ', with brutes' : '') +
     '.';
   const { weapon } = bestGear(player);
@@ -1393,7 +1401,12 @@ $('brewAgain').addEventListener('click', () => show('lab'));
 // ---- Traversal ----
 const scoreStrip = new ScoreStrip($('scoreStrip'));
 const journeyScene = new JourneyScene($('journey'));
-const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
+const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+leaveJourney = () => travel.leave();
+// The app put in the background (home button, another app, screen off): no music playing on.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && travel.active) travel.stop();
+});
 let travelRoute: RouteId = 'fields';
 let travelHand: Hand = 'right';
 
@@ -1486,7 +1499,14 @@ async function startTravel() {
       $('travelStars').innerHTML = starsHtml(score.stars);
       $('travelStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
       const c = score.counts;
-      const timing = score.typicalOffset === null ? '' : Math.abs(score.typicalOffset) <= 0.06 ? 'Your timing was right on the beat.' : score.typicalOffset < 0 ? `You tended to be a little early (${Math.round(-score.typicalOffset * 1000)} ms).` : `You tended to be a little late (${Math.round(score.typicalOffset * 1000)} ms).`;
+      const timing =
+        score.typicalOffset === null
+          ? ''
+          : Math.abs(score.typicalOffset) <= 0.06
+            ? 'Your rhythm was right on the beat.'
+            : score.typicalOffset < 0
+              ? `Your notes tended to come early${score.typicalOffset < -0.16 ? '' : ', just a little'}: count the beats and wait for yours.`
+              : `Your notes tended to come late${score.typicalOffset > 0.16 ? '' : ', just a little'}: get ready a beat ahead.`;
       const next = journeyProgress(player, routeId, hand);
       const lines = [
         `${c.sure} sure ${c.sure === 1 ? 'step' : 'steps'}${c.wobble ? `, ${c.wobble} ${c.wobble === 1 ? 'wobble' : 'wobbles'}` : ''}${c.stumble ? `, ${c.stumble} ${c.stumble === 1 ? 'stumble' : 'stumbles'}` : ''}${c.splash ? `, ${c.splash} ${c.splash === 1 ? 'splash' : 'splashes'}` : ''}, out of ${score.steps}.`,

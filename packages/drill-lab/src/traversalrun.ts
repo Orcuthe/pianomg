@@ -18,6 +18,8 @@ interface Elements {
   title: HTMLElement;
   progress: HTMLElement;
   feedback: HTMLElement;
+  /** A counter for the bar's beats: the beat now lit, the beats the child plays on ringed gold. */
+  beats: HTMLElement;
 }
 
 /**
@@ -29,6 +31,7 @@ interface Elements {
 export class TraversalRun {
   private ctx: AudioContext | null = null;
   private synth: BackingSynth | null = null;
+  /** This journey's sound: everything it schedules goes through here, so cutting it silences the lot. */
   private out: GainNode | null = null;
   private heard: Heard[] = [];
   private running = false;
@@ -37,6 +40,8 @@ export class TraversalRun {
   private latency = 0;
   private octaves = false;
   private hook = false;
+  /** The child's next note, to colour a key's mark on the music. */
+  private expected: number | null = null;
 
   constructor(
     private readonly strip: ScoreStrip,
@@ -56,6 +61,7 @@ export class TraversalRun {
   heardKey(note: PlayedKey): void {
     if (!this.running || note.type !== 'on') return;
     this.heard.push({ midi: note.midi, time: note.time - this.latency });
+    this.strip.tap(note.midi === this.expected ? 'right' : 'wrong');
     this.keys.mark(note.midi, 'right');
     setTimeout(() => this.keys.mark(note.midi, null), 250);
   }
@@ -74,11 +80,40 @@ export class TraversalRun {
     const Ctor = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     this.ctx = new Ctor({ latencyHint: 'interactive' });
-    this.out = this.ctx.createGain();
-    this.out.gain.value = 0.35;
-    this.out.connect(this.ctx.destination);
-    this.synth = new BackingSynth(this.ctx, { volume: 0.45 });
     return this.ctx;
+  }
+
+  /**
+   * A fresh bus and band for each journey. The whole tune is scheduled ahead, so stopping must cut
+   * the bus off, not just turn it down: anything still queued then plays into nothing.
+   */
+  private freshBus(ctx: AudioContext): void {
+    this.silence();
+    const bus = ctx.createGain();
+    bus.connect(ctx.destination);
+    this.out = ctx.createGain();
+    this.out.gain.value = 0.35;
+    this.out.connect(bus);
+    this.synth = new BackingSynth(ctx, { volume: 0.45, destination: bus });
+    this.bus = bus;
+  }
+  private bus: GainNode | null = null;
+
+  /** Stop every sound of the journey, now and still to come. */
+  private silence(): void {
+    const ctx = this.ctx;
+    const bus = this.bus;
+    this.synth?.stopAll();
+    this.synth = null;
+    this.bus = null;
+    if (!ctx || !bus) return;
+    bus.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    setTimeout(() => bus.disconnect(), 200);
+  }
+
+  /** Leaving the screen, or the app going to the background: stop the journey and its music. */
+  leave(): void {
+    if (this.running) this.stop();
   }
 
   /** A soft piano note on the audio clock: the app's part of the tune. */
@@ -121,6 +156,7 @@ export class TraversalRun {
     onFinished(outcome: JourneyOutcome): void;
   }): void {
     const ctx = this.audio();
+    if (ctx) this.freshBus(ctx);
     const { tune, tempo } = opts;
     this.latency = opts.latency;
     this.octaves = opts.octaves;
@@ -134,7 +170,7 @@ export class TraversalRun {
     const childNotes = tune.notes.filter((n) => n.child);
     this.el.title.textContent = opts.title;
     this.el.progress.textContent = `0 of ${childNotes.length}`;
-    this.el.feedback.textContent = 'Listen to the count, then play the gold notes in time.';
+    this.el.feedback.textContent = "It's all about rhythm: count along with the clicks, then play each gold note right on its beat.";
     this.el.feedback.dataset.tone = 'plain';
     this.strip.start(tune);
     this.scene.start(opts.routeId, childNotes.length);
@@ -184,7 +220,10 @@ export class TraversalRun {
     const steps: JourneyOutcome['steps'] = [];
     let next = 0;
     // Tell the listener which note is coming, a beat ahead.
-    const expectNext = () => this.inputs.expect(childNotes[next] ? [childNotes[next]!.note.pitch.midi] : []);
+    const expectNext = () => {
+      this.expected = childNotes[next]?.note.pitch.midi ?? null;
+      this.inputs.expect(this.expected !== null ? [this.expected] : []);
+    };
     expectNext();
     const end = pageStart + tune.notes.reduce((m, n) => Math.max(m, (n.bar * BEATS + n.beat + n.length) * beat), 0) + 0.2;
 
@@ -194,21 +233,47 @@ export class TraversalRun {
       this.finish = null;
       this.timers.forEach(clearTimeout);
       this.timers = [];
-      if (ctx && this.out) {
-        // Hush anything still sounding.
-        this.out.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
-        setTimeout(() => this.out && ctx && this.out.gain.setValueAtTime(0.35, ctx.currentTime), 400);
-      }
+      // Stopped early, the rest of the tune is still queued: cut it all off. At the end, let the last note ring.
+      if (completed) setTimeout(() => !this.running && this.silence(), 1500);
+      else this.silence();
       this.inputs.expect([]);
       opts.onFinished({ score: scoreJourney(steps, opts.hook), steps, completed });
     };
     this.finish = () => done(false);
 
+    // The beat counter: 1 2 3 4, lit in turn; the beats the child plays on ringed gold.
+    const dots = Array.from({ length: BEATS }, (_, i) => {
+      const d = document.createElement('span');
+      d.textContent = `${i + 1}`;
+      return d;
+    });
+    this.el.beats.replaceChildren(...dots);
+    let shown = '';
+    const showBeat = (bar: number, b: number | null) => {
+      const key = `${bar}:${b}`;
+      if (key === shown) return;
+      shown = key;
+      const mine = new Set(childNotes.filter((n) => n.bar === bar).map((n) => Math.floor(n.beat)));
+      dots.forEach((d, i) => {
+        d.classList.toggle('child', bar >= 0 && mine.has(i));
+        d.classList.toggle('now', b === i);
+      });
+    };
+
     const frame = () => {
-      if (!this.running) return;
+      if (!this.running) {
+        showBeat(-1, null);
+        return;
+      }
       const t = now();
       // The line on the music.
       const beats = (t - pageStart) / beat;
+      // The beat counter, through the count-in too.
+      if (beats >= -BEATS) {
+        const whole = Math.floor(beats);
+        const bar = beats < 0 ? -1 : Math.min(tune.chords.length - 1, Math.floor(whole / BEATS));
+        showBeat(bar, ((whole % BEATS) + BEATS) % BEATS);
+      }
       if (beats >= 0) {
         const bar = Math.min(tune.chords.length - 1, Math.floor(beats / BEATS));
         this.strip.at(bar, Math.min(BEATS, beats - bar * BEATS));
@@ -241,11 +306,17 @@ export class TraversalRun {
   }
 
   private say(result: StepResult, offset: number | null) {
+    const early = offset !== null && offset < 0;
     const words: Record<StepResult, string> = {
-      sure: 'A sure step!',
-      wobble: offset !== null && offset < 0 ? 'A wobble: a little early.' : 'A wobble: a little late.',
+      sure: 'Right on the beat! A sure step.',
+      wobble: early ? 'A little early: wait for the beat.' : 'A little late: play right on the beat.',
       stumble: 'A stumble: a wrong key first.',
-      splash: this.hook ? 'Missed, but your grappling hook caught you.' : 'Splash! That note was missed.',
+      splash:
+        offset !== null
+          ? `Too early! ${this.hook ? 'Your grappling hook caught you. ' : 'Splash! '}Wait for its beat, then play.`
+          : this.hook
+            ? 'Missed, but your grappling hook caught you.'
+            : 'Splash! That note was missed.',
     };
     this.el.feedback.textContent = words[result];
     this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';

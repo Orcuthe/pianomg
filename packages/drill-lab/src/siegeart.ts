@@ -28,7 +28,8 @@ const BASS_BOTTOM = 232; // G2
 const WALL_HALF = 28;
 /** Narrowest and widest field: shorter roads make room for a bigger stave when the screen allows. */
 export const FIELD_MIN_W = 560;
-const MAX_W = 1000;
+/** Kept close to the portrait width, so a raider takes about as long, and moves about as fast, on any screen. */
+const MAX_W = 640;
 /** Where the vellum behind the stave ends, and the meadow begins. */
 const VELLUM_TOP = 44;
 const VELLUM_BOTTOM = 266;
@@ -124,9 +125,9 @@ export class Battlefield {
     requestAnimationFrame(frame);
   }
 
-  /** The tower stands at the left, just after the clefs; every raider comes in from the right. */
+  /** The tower stands at the left edge, its carved clefs the stave's clefs; every raider comes in from the right. */
   private get wallX(): number {
-    return 62 + WALL_HALF;
+    return 18 + WALL_HALF;
   }
 
   /** Where the roads start (clear of the clefs) and end (at the tower, close enough to strike it). */
@@ -191,21 +192,15 @@ export class Battlefield {
       // A potion of clarity lights the Cs too: C5 and C3 in their spaces, and middle C.
       const cs = el('g', { stroke: 'rgba(240,180,0,0.32)', class: 'clarity' }, scene);
       cs.style.display = 'none';
-      el('line', { x1: 60, x2: W - 14, y1: TREBLE_BOTTOM - 2.5 * SPACE, y2: TREBLE_BOTTOM - 2.5 * SPACE, 'stroke-width': 8 }, cs);
-      el('line', { x1: 60, x2: W - 14, y1: BASS_BOTTOM - 1.5 * SPACE, y2: BASS_BOTTOM - 1.5 * SPACE, 'stroke-width': 8 }, cs);
-      el('line', { x1: 60, x2: W - 14, y1: TREBLE_BOTTOM + SPACE, y2: TREBLE_BOTTOM + SPACE, 'stroke-width': 4 }, cs);
-      el('line', { x1: 60, x2: W - 14, y1: BASS_BOTTOM - 5 * SPACE, y2: BASS_BOTTOM - 5 * SPACE, 'stroke-width': 4 }, cs);
+      el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: TREBLE_BOTTOM - 2.5 * SPACE, y2: TREBLE_BOTTOM - 2.5 * SPACE, 'stroke-width': 8 }, cs);
+      el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: BASS_BOTTOM - 1.5 * SPACE, y2: BASS_BOTTOM - 1.5 * SPACE, 'stroke-width': 8 }, cs);
+      el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: TREBLE_BOTTOM + SPACE, y2: TREBLE_BOTTOM + SPACE, 'stroke-width': 4 }, cs);
+      el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: BASS_BOTTOM - 5 * SPACE, y2: BASS_BOTTOM - 5 * SPACE, 'stroke-width': 4 }, cs);
       this.clarityLines = cs;
-      el('line', { x1: 60, x2: W - 14, y1: TREBLE_BOTTOM - SPACE, y2: TREBLE_BOTTOM - SPACE }, glow); // G4
-      el('line', { x1: 60, x2: W - 14, y1: BASS_BOTTOM - 3 * SPACE, y2: BASS_BOTTOM - 3 * SPACE }, glow); // F3
+      el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: TREBLE_BOTTOM - SPACE, y2: TREBLE_BOTTOM - SPACE }, glow); // G4
+      el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: BASS_BOTTOM - 3 * SPACE, y2: BASS_BOTTOM - 3 * SPACE }, glow); // F3
     }
-    // Clefs from the music font (SMuFL: treble U+E050 on the G line, bass U+E062 on the F line).
-    const clef = (glyph: string, y: number) => {
-      const t = el('text', { x: 22, y, 'font-family': 'Bravura', 'font-size': SPACE * 4, fill: '#2b2b33' }, scene);
-      t.textContent = glyph;
-    };
-    clef('', TREBLE_BOTTOM - SPACE);
-    clef('', BASS_BOTTOM - 3 * SPACE);
+    // No clefs at the stave's start: the ones carved in the tower are the stave's clefs.
 
     this.tower = this.drawTower(scene);
     this.cracks = el('g', { stroke: '#2a241c', 'stroke-width': 2, fill: 'none', 'stroke-linejoin': 'round' }, this.tower);
