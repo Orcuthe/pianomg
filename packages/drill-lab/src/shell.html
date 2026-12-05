@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -231,6 +231,40 @@ button:disabled{opacity:.45;cursor:default}
 #scoreStrip .cursor{position:absolute;top:4px;bottom:4px;left:0;width:3px;border-radius:2px;background:rgba(59,72,209,.55);pointer-events:none}
 @media (prefers-reduced-motion:reduce){#journey .traveller{animation:none!important}}
 @media (max-height:520px){#journey{height:44px}#journey .traveller{width:24px;height:28px}}
+/* The Forge: hall, rack and item */
+.forger{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
+.forger .face{flex:none;width:64px;height:64px}
+.forger .face svg{width:100%;height:100%}
+.forger .bubble{position:relative;flex:1;background:light-dark(#fff8e8,#2e2a22);border:2px solid light-dark(#e2cfa0,#5c5240);border-radius:14px;padding:8px 14px;font-size:18px;line-height:1.4}
+.forger .bubble::before{content:"";position:absolute;left:-10px;top:20px;border:8px solid transparent;border-right-color:light-dark(#e2cfa0,#5c5240)}
+.forger .bubble b{display:block;font-size:14px;color:var(--gold);letter-spacing:.04em}
+.forger .bubble p{margin:4px 0}
+.forger .bubble .row{margin-top:8px}
+.checks{list-style:none;padding:0;margin:6px 0;font-size:17px}
+.checks li{padding:2px 0 2px 28px;position:relative}
+.checks li::before{position:absolute;left:0;font-weight:800}
+.checks li.done::before{content:"✓";color:var(--ok)}
+.checks li.todo::before{content:"✗";color:#d0312d}
+.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0}
+.doors button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;border-radius:16px;min-height:170px;font-size:20px}
+.doors button svg{width:160px;height:90px}
+.doors button span{font-size:15px;font-weight:400;color:var(--muted)}
+.racktier{margin:14px 0 4px;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rackrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(30%,140px),1fr));gap:8px}
+.slot{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px;border-radius:12px;border:2px solid light-dark(#ddd,#444);background:var(--panel,transparent);font-size:15px;text-align:center;min-height:120px}
+.slot svg{width:100%;height:auto;max-height:84px}
+.slot small{color:var(--muted);font-size:13px}
+.slot.ready{border-color:var(--gold)}
+.slot.locked{border-style:dashed;opacity:.8}
+.slot.mystery{border-style:dashed;opacity:.65}
+.slot.forged small{color:var(--ok)}
+.itemhead{display:flex;gap:16px;align-items:center}
+.itemhead #itemPicture{flex:none;width:min(40%,240px)}
+.itemhead svg{width:100%;height:auto}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.modes .choice{text-align:left}
+.modes .choice .checks{font-size:15px}
+.modes .choice[aria-disabled=true]{opacity:.7}
 </style>
 </head>
 <body data-screen="players">
@@ -288,23 +322,30 @@ button:disabled{opacity:.45;cursor:default}
   </section>
 
   <section id="forgeScreen" aria-label="The Forge">
-    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Forge</h2><button class="small back">Back to the village</button></div>
-    <h3>Metal: which notes</h3>
-    <div id="metals" class="choices forgegrid"></div>
-    <h3>Weapons: speed, a note or a short run at a time</h3>
-    <div id="weapons" class="choices forgegrid"></div>
-    <h3>Armour: steady reading, rows of notes played straight through</h3>
-    <div id="armours" class="choices forgegrid"></div>
-    <p id="scrapLine" class="note" hidden></p>
-    <h3>Heat</h3>
-    <div class="choices" id="heats">
-      <button class="choice" id="cold"><strong>Cold forging</strong><span>Practice. No clock. Take your time.</span></button>
-      <button class="choice" id="hot"><strong>Hot forging</strong><span id="hotWhy">Strike while the iron's hot.</span></button>
-    </div>
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Forge</h2><span><button id="forgeHelp" class="small" aria-label="How the Forge works">?</button> <button class="small back">Back to the village</button></span></div>
+    <div id="forgerHall"></div>
+    <div class="row" id="carryOnRow" hidden><button id="carryOn" class="go"></button></div>
+    <div id="doors" class="doors"></div>
+    <p id="stock" class="note"></p>
+  </section>
+
+  <section id="rackScreen" aria-label="The rack">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 id="rackTitle" style="margin:0"></h2><button id="rackBack" class="small">Back to the Forge</button></div>
+    <p id="rackAbout" class="about"></p>
+    <div id="rack"></div>
+    <div id="rackForger"></div>
+  </section>
+
+  <section id="itemScreen" aria-label="An item at the Forge">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 id="itemTitle" style="margin:0"></h2><button id="itemBack" class="small">Back to the rack</button></div>
+    <div class="itemhead"><div id="itemPicture"></div><div><p id="itemAbout" class="about"></p><p id="itemBest" class="muted"></p></div></div>
+    <h3>Metal</h3>
+    <div id="itemMetals" class="choices forgegrid"></div>
+    <h3>What to do</h3>
+    <div id="modes" class="modes"></div>
+    <div id="itemForger"></div>
     <div id="forgeTakeBox" hidden><h3>Potions to take to the anvil</h3><div id="forgeTake" class="takes"></div></div>
-    <label class="check" style="margin-top:14px"><input type="checkbox" id="darkQuench"> Dark quench: no landmark lines, for a stronger item</label>
-    <p id="forgeReady" class="note"></p>
-    <div class="row"><button id="startForge" class="go">Start practising</button></div>
+    <div class="row"><button id="startForge" class="go">Practise</button></div>
   </section>
 
   <section id="drillScreen" aria-label="Drill">
@@ -340,9 +381,11 @@ button:disabled{opacity:.45;cursor:default}
   <section id="forgedScreen" aria-label="Forged">
     <h2 id="forgedTitle">Forged!</h2>
     <div class="itemcard" id="forgedCard"><div id="forgedPicture"></div><div><strong id="forgedName"></strong><span id="forgedPower"></span></div></div>
+    <div id="forgedForger"></div>
     <ul id="forgedLines"></ul>
     <div class="row">
-      <button id="forgeAgain" class="go">Forge another</button>
+      <button id="forgeAgain" class="go">Again</button>
+      <button id="forgedItem">Back to the item</button>
       <button id="forgedGear">See your gear</button>
       <button class="back">Back to the village</button>
     </div>

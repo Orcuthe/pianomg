@@ -8,3 +8,4 @@ export * from './siege.js';
 export * from './dash.js';
 export * from './alchemy.js';
 export * from './traversal.js';
+export * from './smithing.js';

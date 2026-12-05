@@ -368,3 +368,15 @@ describe('spellPlayed', () => {
     expect(spellPlayed(parseNote('C5').pitch, 69, true).name).toBe('A4');
   });
 });
+
+describe('crossing the staves', () => {
+  it('asks notes on alternate staves', () => {
+    const g = new ItemGenerator({ pool: NOTE_SETS.middle(), shapes: [{ shape: { kind: 'crossing', length: 4 } }], random: seededRandom(3) });
+    for (let i = 0; i < 20; i++) {
+      const item = g.next();
+      expect(item.shape).toBe('crossing');
+      expect(item.notes).toHaveLength(4);
+      for (let k = 1; k < 4; k++) expect(item.notes[k]!.clef).not.toBe(item.notes[k - 1]!.clef);
+    }
+  });
+});

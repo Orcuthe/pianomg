@@ -8,7 +8,6 @@ import {
   type DrillNote,
   type DrillSettings,
   type ItemResult,
-  type Readiness,
   type StatsBook,
   type WeightedShape,
 } from '@pianomg/drill-engine';
@@ -96,7 +95,7 @@ export const METALS: readonly Metal[] = [
   { id: 'adamantine', name: 'Adamantine', tier: 'Mythic', about: 'Everything: no landmark lines, quicker heat', notes: everything, strength: 3.5, dark: true, quick: true, colour: '#2f4f4f', glow: '#6fffd2' },
 ];
 
-export type ItemKind = 'weapon' | 'armour';
+export type ItemKind = 'weapon' | 'armour' | 'special';
 /** What a piece of armour looks like, for drawing. */
 export type ArmourForm = 'shield' | 'helm' | 'body' | 'limbs';
 
@@ -123,6 +122,8 @@ export const TIERS = {
   mail: { kind: 'armour', name: 'Mail', about: 'Rows of four: steps, the odd skip', shapes: [p(1, 1, 1), p(1, 1, -1), p(1, -1, -1), p(2, -1, 1)], strikes: 5 },
   guard: { kind: 'armour', name: 'Guards & shields', about: 'Rows of five: steps and skips', shapes: [p(1, 1, 1, 1), p(1, 1, -1, -1), p(2, -1, 2, -1), p(1, 2, 1, -2)], strikes: 5 },
   plate: { kind: 'armour', name: 'Plate', about: 'Rows of six', shapes: [p(1, 1, 1, -1, -1), p(2, -1, 2, -1, 2), p(1, 1, 2, -1, -1), p(2, 2, -1, -1, 1)], strikes: 4 },
+  tools: { kind: 'special', name: 'Tools', about: 'Both staves in turn: pairs', shapes: [{ shape: { kind: 'crossing', length: 2 } }], strikes: 8 },
+  charms: { kind: 'special', name: 'Rings & amulets', about: 'Both staves in turn: threes', shapes: [{ shape: { kind: 'crossing', length: 3 } }], strikes: 7 },
   harness: { kind: 'armour', name: 'Full harness', about: 'Rows of eight', shapes: [p(1, 1, 1, 1, -1, -1, -1), p(2, -1, 2, -1, 2, -1, 2), p(1, 2, 1, -2, -1, 2, 1), p(2, 2, 2, -1, -1, -1, 1)], strikes: 4 },
 } as const satisfies Record<string, BlueprintTier>;
 export type TierId = keyof typeof TIERS;
@@ -145,7 +146,7 @@ export interface Blueprint {
 }
 
 const WEAPON_LIST: Array<[TierId, string[]]> = [
-  ['light', ['Shiv', 'Utility knife', 'Dagger', 'Stiletto', 'Hatchet']],
+  ['light', ['Belt knife', 'Seax', 'Dagger', 'Stiletto', 'Hatchet']],
   ['sidearm', ['Dirk', 'Katar', 'Handaxe', 'Shortsword', 'Gladius']],
   ['onehand', ['Arming sword', 'Rapier', 'Scimitar', 'Cutlass', 'Bearded axe', 'Battleaxe']],
   ['heavy', ['Falchion', 'Katana', 'Bastard sword', 'Longsword', 'Broadaxe']],
@@ -176,7 +177,7 @@ function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; form?
         shapes: t.shapes,
         strikes: t.strikes + i,
         power: Math.round(3 + (9 * out.length) / (total - 1)),
-        ...(kind === 'weapon' && /axe/i.test(name) ? { axe: true } : {}),
+        ...(kind === 'weapon' && /axe|hatchet/i.test(name) ? { axe: true } : {}),
         ...(form ? { form } : {}),
       });
     });
@@ -186,7 +187,39 @@ function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; form?
 
 export const WEAPONS: readonly Blueprint[] = ladder('weapon', WEAPON_LIST.map(([t, names]) => [t, names.map((name) => ({ name }))]));
 export const ARMOURS: readonly Blueprint[] = ladder('armour', ARMOUR_LIST.map(([t, items]) => [t, items.map(([name, form]) => ({ name, form }))]));
-export const BLUEPRINTS: readonly Blueprint[] = [...WEAPONS, ...ARMOURS];
+/**
+ * Special items: a tool that helps in another place, and rings and amulets whose charms bring
+ * richer rewards (never help with the reading). Forged by reading both staves in turn, so they need
+ * a metal with notes on both; rings and amulets need a precious metal.
+ */
+const SPECIAL_LIST: Array<[TierId, string[]]> = [
+  ['tools', ['Grappling hook']],
+  ['charms', ['Ring of fortune', 'Magpie amulet', "Prospector's charm"]],
+];
+export const SPECIALS: readonly Blueprint[] = ladder('special', SPECIAL_LIST.map(([t, names]) => [t, names.map((name) => ({ name }))]));
+export const BLUEPRINTS: readonly Blueprint[] = [...WEAPONS, ...ARMOURS, ...SPECIALS];
+export const listOfKind = (kind: ItemKind): readonly Blueprint[] => (kind === 'weapon' ? WEAPONS : kind === 'armour' ? ARMOURS : SPECIALS);
+
+/** What each special item does, in plain words. */
+export const SPECIAL_EFFECTS: Record<string, string> = {
+  grapplinghook: 'Traversal: a missed note is a stumble, not a splash, so it costs less.',
+  ringoffortune: 'More gold from everything.',
+  magpieamulet: 'Raiders and journeys give up more blueprint scraps.',
+  prospectorscharm: 'Raiders and journeys turn up finer metal more often.',
+};
+
+/** Metals precious enough for rings and amulets. */
+export const PRECIOUS: readonly MetalId[] = ['silver', 'orichalcum', 'mithril', 'starmetal', 'sunsteel', 'adamantine'];
+
+/** Whether a blueprint can be made in a metal, and if not, why not. */
+export function metalSuits(id: BlueprintId, metalId: MetalId): { ok: boolean; why: string } {
+  const b = blueprint(id);
+  if (b.kind !== 'special') return { ok: true, why: '' };
+  const clefs = new Set(metal(metalId).notes().map((n) => n.clef));
+  if (clefs.size < 2) return { ok: false, why: `${metal(metalId).name} has notes on one stave only: special items need both.` };
+  if (b.tier === 'charms' && !PRECIOUS.includes(metalId)) return { ok: false, why: 'Rings and amulets need a precious metal: silver or finer.' };
+  return { ok: true, why: '' };
+}
 /** A blueprint's id: its name in lower case letters only, such as "dagger" or "executionersaxe". */
 export type BlueprintId = string;
 
@@ -204,14 +237,11 @@ export interface ForgeChoice {
   darkQuench: boolean;
   /** A potion of clarity was drunk: the lines were lit after all, so the item isn't dark-quenched. */
   lit?: boolean;
-}
-
-/** Whether hot forging is open for a metal yet, and why not if it isn't. */
-export function heatAvailable(readiness: Readiness): { open: boolean; reason: string } {
-  if (readiness.readyForTiming) return { open: true, reason: 'Your notes are ready for the heat.' };
-  if (readiness.unseen > 0) return { open: false, reason: 'Practise cold until every note of this metal has been met a few times.' };
-  if (readiness.firstTryRate < 0.9) return { open: false, reason: `Practise cold until you're right first time at least 9 times in 10 (now ${Math.round(readiness.firstTryRate * 100)}%).` };
-  return { open: false, reason: 'Practise cold until your notes come a little quicker (about 2.5 seconds each).' };
+  /**
+   * A master forging: no landmark lines, a quicker heat, two more strikes, and no potions. Open
+   * once the item has been forged Flawless. The item is Master-forged, a little stronger.
+   */
+  master?: boolean;
 }
 
 /** The drill settings for one forging. */
@@ -223,7 +253,7 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
   const beat = choice.hot && b.kind === 'armour';
   let timing: DrillSettings['timing'] = beat ? ARMOUR_BEAT : style.timing;
   if (choice.hot && timing.mode === 'adaptive') {
-    const quick = m.quick ? 0.75 : 1;
+    const quick = (m.quick ? 0.75 : 1) * (choice.master ? 0.75 : 1);
     timing = { ...timing, start: timing.start * quick, min: timing.min * quick, max: timing.max * quick };
   }
   return {
@@ -233,7 +263,7 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
     shapes: b.shapes,
     selection: 'adaptive',
     stats,
-    end: { items: strikesFor(choice) },
+    end: { items: choice.hot ? strikesFor(choice) : PRACTICE_STRIKES },
     ...(beat ? { beat: true } : {}),
   };
 }
@@ -242,7 +272,7 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
 export const ARMOUR_BEAT = { mode: 'adaptive', start: 2.4, min: 0.9, max: 3, factor: 1.2 } as const;
 
 /** Whether the landmark lines show while forging: not for a dark quench, or the darkest metals. */
-export const forgeLandmarks = (choice: ForgeChoice): boolean => !choice.darkQuench && !metal(choice.metal).dark;
+export const forgeLandmarks = (choice: ForgeChoice): boolean => !choice.master && !choice.darkQuench && !metal(choice.metal).dark;
 
 export type Quality = 'cracked' | 'crude' | 'tempered' | 'fine' | 'flawless';
 export type Edge = 'balanced' | 'razor-honed' | 'masterwork';
@@ -312,12 +342,15 @@ export function qualityFor(accuracy: number, metalId: MetalId = 'softiron'): Qua
 }
 
 /** Strikes to forge a blueprint in a metal: finer metals take longer to work, one more a tier. */
-export const strikesFor = (choice: Pick<ForgeChoice, 'blueprint' | 'metal'>): number => blueprint(choice.blueprint).strikes + metalTier(choice.metal);
+export const strikesFor = (choice: Pick<ForgeChoice, 'blueprint' | 'metal' | 'master'>): number => blueprint(choice.blueprint).strikes + metalTier(choice.metal) + (choice.master ? 2 : 0);
+
+/** Strikes in a practice, whatever the item: short enough that a perfect one is fair. */
+export const PRACTICE_STRIKES = 6;
 
 /** Ingots a blueprint takes: more for the bigger weapons and the heavier armour. */
 export function ingotCost(id: BlueprintId): number {
   const b = blueprint(id);
-  const costs = b.kind === 'weapon' ? [1, 1, 2, 3, 4] : [1, 2, 3, 4, 6];
+  const costs = b.kind === 'weapon' ? [1, 1, 2, 3, 4] : b.kind === 'armour' ? [1, 2, 3, 4, 6] : [1, 2];
   return costs[TIER_ORDER[b.kind].indexOf(b.tier)] ?? 1;
 }
 
@@ -349,11 +382,14 @@ export interface Item {
   made: number;
   accuracy: number;
   typicalReaction: number | null;
+  /** Made in a master forging. */
+  master?: boolean;
 }
 
-export function itemName(i: Pick<Item, 'blueprint' | 'metal' | 'quality' | 'edge' | 'darkQuench'>): string {
+export function itemName(i: Pick<Item, 'blueprint' | 'metal' | 'quality' | 'edge' | 'darkQuench' | 'master'>): string {
   return [
-    i.darkQuench ? 'Dark-quenched' : null,
+    i.master ? 'Master-forged' : null,
+    i.darkQuench && !i.master ? 'Dark-quenched' : null,
     i.edge ? EDGE_NAMES[i.edge] : null,
     QUALITY_NAMES[i.quality],
     metal(i.metal).name,
@@ -371,9 +407,16 @@ export function forgeItem(choice: ForgeChoice, results: readonly ItemResult[], m
   const b = blueprint(choice.blueprint);
   const power = Math.max(
     1,
-    Math.round(b.power * metal(choice.metal).strength * QUALITY_POWER[quality] * (edge ? EDGE_POWER[edge] : 1) * (!choice.lit && (choice.darkQuench || metal(choice.metal).dark) ? 1.1 : 1)),
+    Math.round(b.power * metal(choice.metal).strength * QUALITY_POWER[quality] * (edge ? EDGE_POWER[edge] : 1) * (!choice.lit && (choice.master || choice.darkQuench || metal(choice.metal).dark) ? 1.1 : 1) * (choice.master ? 1.15 : 1)),
   );
-  const base = { blueprint: choice.blueprint, metal: choice.metal, quality, edge, darkQuench: !choice.lit && (choice.darkQuench || !!metal(choice.metal).dark) };
+  const base = {
+    blueprint: choice.blueprint,
+    metal: choice.metal,
+    quality,
+    edge,
+    darkQuench: !choice.lit && (!!choice.master || choice.darkQuench || !!metal(choice.metal).dark),
+    ...(choice.master ? { master: true } : {}),
+  };
   return {
     id: `${made.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     ...base,
@@ -402,8 +445,12 @@ export function metalsFound(p: Progress & { found?: readonly MetalId[] }): Set<M
   return new Set<MetalId>([...(p.found ?? []), ...p.inventory.map((i) => i.metal)]);
 }
 
-const listOf = (b: Blueprint) => (b.kind === 'weapon' ? WEAPONS : ARMOURS);
-export const TIER_ORDER: Record<ItemKind, readonly TierId[]> = { weapon: ['light', 'sidearm', 'onehand', 'heavy', 'twohand'], armour: ['simple', 'mail', 'guard', 'plate', 'harness'] };
+const listOf = (b: Blueprint) => listOfKind(b.kind);
+export const TIER_ORDER: Record<ItemKind, readonly TierId[]> = {
+  weapon: ['light', 'sidearm', 'onehand', 'heavy', 'twohand'],
+  armour: ['simple', 'mail', 'guard', 'plate', 'harness'],
+  special: ['tools', 'charms'],
+};
 
 /** Scraps that piece a blueprint together: more for the heavier tiers. */
 export function scrapCost(id: BlueprintId): number {
@@ -413,7 +460,7 @@ export function scrapCost(id: BlueprintId): number {
 
 /** Blueprints in hand: the first of each kind, any pieced together from scraps, and any already forged. */
 export function heldBlueprints(p: Progress): Set<BlueprintId> {
-  return new Set<BlueprintId>([WEAPONS[0]!.id, ARMOURS[0]!.id, ...(p.opened ?? []), ...p.inventory.map((i) => i.blueprint)]);
+  return new Set<BlueprintId>([WEAPONS[0]!.id, ARMOURS[0]!.id, SPECIALS[0]!.id, ...(p.opened ?? []), ...p.inventory.map((i) => i.blueprint)]);
 }
 
 /** Whether the skill is there for a blueprint: the one before it forged Fine or better. */
@@ -436,13 +483,13 @@ export function openBlueprints(p: Progress): Set<BlueprintId> {
 /** The first blueprint of a kind not open yet, or null when every one is. */
 export function nextLocked(p: Progress, kind: ItemKind): Blueprint | null {
   const open = openBlueprints(p);
-  return (kind === 'weapon' ? WEAPONS : ARMOURS).find((b) => !open.has(b.id)) ?? null;
+  return listOfKind(kind).find((b) => !open.has(b.id)) ?? null;
 }
 
 /** The next blueprint of a kind still to piece together from scraps, or null when all are in hand. */
 export function nextToPiece(p: Progress, kind: ItemKind): Blueprint | null {
   const held = heldBlueprints(p);
-  return (kind === 'weapon' ? WEAPONS : ARMOURS).find((b) => !held.has(b.id)) ?? null;
+  return listOfKind(kind).find((b) => !held.has(b.id)) ?? null;
 }
 
 /** How to open a locked metal or blueprint, in plain words. */

@@ -15,7 +15,9 @@ export type Shape =
   | { kind: 'single' }
   | { kind: 'pattern'; steps: readonly number[]; mirror?: boolean }
   | { kind: 'octaves'; length: number }
-  | { kind: 'chord'; steps: readonly number[] };
+  | { kind: 'chord'; steps: readonly number[] }
+  /** Notes on alternate staves, treble then bass or the other way: the jump across the grand stave. */
+  | { kind: 'crossing'; length: number };
 
 export interface WeightedShape {
   shape: Shape;
@@ -142,6 +144,16 @@ export class ItemGenerator {
           out.push(options[Math.floor(random() * options.length)]!);
         }
         return { shape: 'octaves', notes: out };
+      }
+      case 'crossing': {
+        const other = (n: DrillNote) => pool.filter((x) => x.clef !== n.clef && x.pitch.midi !== n.pitch.midi);
+        if (!other(root).length) return null;
+        const out = [root];
+        while (out.length < shape.length) {
+          const options = other(out[out.length - 1]!);
+          out.push(options[Math.floor(random() * options.length)]!);
+        }
+        return { shape: 'crossing', notes: out };
       }
     }
   }
