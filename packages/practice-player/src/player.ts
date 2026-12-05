@@ -220,9 +220,13 @@ export class PracticePlayer {
     this.counting = null;
     if (this._countInBars > 0 && this.metronome) startAt = this.scheduleCountIn(startAt, this.restBeat, this._countInBars);
     this.anchor(this.restBeat, startAt);
-    this.setState(startAt > now + this.startDelay + EPSILON ? 'counting-in' : 'playing');
+    // Hand the first notes to the instrument before telling anyone it has started: listeners can be
+    // slow (redrawing a screen), and the first notes are due only `startDelay` from now.
+    const next: PlayerState = startAt > now + this.startDelay + EPSILON ? 'counting-in' : 'playing';
+    this._state = next;
     this.ticker.start(() => this.tick(), this.interval);
     this.tick();
+    if (this._state === next) this.emit('statechange', next);
   }
 
   pause(): void {

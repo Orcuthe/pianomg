@@ -257,6 +257,15 @@ describe('A–B loop', () => {
     expect(player.position).toBeCloseTo(0, 5);
   });
 
+  it('hands the first notes over before telling listeners it has started', () => {
+    let notesWhenTold = -1;
+    player.on('statechange', (state) => {
+      if (state === 'playing') notesWhenTold = piano.notes.length;
+    });
+    player.play();
+    expect(notesWhenTold).toBeGreaterThan(0);
+  });
+
   it('moves into the loop when set outside the current position', () => {
     player.seek(1);
     player.setLoopBars(1, 1);
