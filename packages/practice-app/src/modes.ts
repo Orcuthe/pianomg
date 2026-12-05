@@ -17,7 +17,7 @@ export interface ModeInfo {
 
 export const MODES: Record<PracticeMode, ModeInfo> = {
   listen: { name: 'Listen', was: 'Hear it', icon: '🎧', about: 'I play the music. Not marked. Tick Join in to play your part with me.', marked: false },
-  copy: { name: 'Copy me', was: '', icon: '🦜', about: 'Turn about: I play a bar, then you copy it, building up to whole phrases. Shows bars learnt, not stars.', marked: true },
+  copy: { name: 'Copy me', was: '', icon: '🦜', about: 'Turn about, two bars at a time: I play them, then you copy them, moving on a bar at a time. Starts slowly. Shows bars learnt, not stars.', marked: true },
   wait: { name: 'Learn the notes', was: 'Wait for me', icon: '👣', about: 'You set the pace: the music waits for each note. Marked on the notes, up to 2 stars.', marked: true },
   along: { name: 'Play in time', was: 'Play along', icon: '🥁', about: 'The music keeps time, at your speed. Marked on notes and timing; 3 stars at 100% speed.', marked: true },
 };
@@ -28,7 +28,7 @@ export const MODE_ORDER: PracticeMode[] = ['listen', 'copy', 'wait', 'along'];
 export function modeLine(mode: PracticeMode, name: string | null, joinIn = false): string {
   const rest =
     mode === 'listen' ? (joinIn ? 'play your part with me.' : 'you listen while I play.')
-    : mode === 'copy' ? 'I’ll play a bar, then you copy it.'
+    : mode === 'copy' ? 'I’ll play two bars, then you copy them.'
     : mode === 'wait' ? 'you play, and I’ll wait for each note.'
     : 'we’ll play together, and I’ll keep time.';
   const who = name?.trim();

@@ -1,6 +1,6 @@
 export {
   CopyMeCoach,
-  sectionChunks,
+  copyChunks,
   type Chunk,
   type CoachSection,
   type CopyMeOptions,

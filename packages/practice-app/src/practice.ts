@@ -523,8 +523,8 @@ export class PracticeScreen {
   }
 
   /**
-   * Copy me: the coach (package 18) picks each chunk, and the session plays it, counts in and marks the
-   * pupil's try. Where it got to is kept for the pupil, the piece and the hands, to carry on next time.
+   * Copy me: the coach (package 18) picks the bars, and the session plays them as alternating loops,
+   * "PianOMG plays" then the pupil, counting them in and marking their loop. Where it got to is kept for the pupil, the piece and the hands, to carry on next time.
    */
   private startCopy(player: PracticePlayer, score: Score, learner: Hand[]) {
     const piece = this.piece;
@@ -532,11 +532,9 @@ export class PracticeScreen {
     if (!piece || !s) return;
     const hands = s.youPlay;
     const sections = this.sections.length ? this.sections.map((sec) => ({ from: sec.from, to: sec.to })) : [{ from: 0, to: score.measures.length - 1 }];
-    const coach = new CopyMeCoach({ sections }, { speed: s.speed });
+    // Starts slowly (60%) whatever the piece's own speed, and works up as bars are learnt.
+    const coach = new CopyMeCoach({ sections });
     this.coach = coach;
-    // The example starts straight away; each try gets a bar's lead-in.
-    player.setCountIn(0);
-    player.setLoopCountIn(1);
     const screen = this;
     const session = new CopyMeSession({
       player,
@@ -545,6 +543,7 @@ export class PracticeScreen {
       get coach() {
         return screen.coach!;
       },
+      name: () => this.pupilName,
       say: (text, tone) => this.say(text, tone),
       save: () => {
         if (this.coach) void this.library.saveCopyState(piece.id, hands, this.coach.state);
@@ -560,6 +559,7 @@ export class PracticeScreen {
       player.setStopAtLoopEnd(false);
       player.holdAt(null);
       player.setCountIn(this.prefs.countIn);
+      player.setLoopCountIn(1);
       player.setSpeed(s.speed);
       player.setMetronome(s.metronome);
       if (s.loopBars) player.setLoopBars(s.loopBars[0], s.loopBars[1]);
@@ -584,7 +584,7 @@ export class PracticeScreen {
     this.say(section ? `${sectionName(section)}, from the start. Press Play.` : 'Press Play.', '');
   }
 
-  /** Where Copy me has got to: the chunk, bars learnt, speed; and the choice after a section is passed. */
+  /** Where Copy me has got to: the bars, good loops so far, bars learnt and speed. */
   private showCopy() {
     const coach = this.coach;
     const score = this.score;
@@ -593,11 +593,10 @@ export class PracticeScreen {
     const n = (i: number) => score.measures[i]?.number ?? String(i + 1);
     const { learnt, total } = coach.progress;
     const where = coach.finished ? 'All learnt' : chunk.from === chunk.to ? `Bar ${n(chunk.from)}` : `Bars ${n(chunk.from)}–${n(chunk.to)}`;
-    $('copyInfo').innerHTML = `<b>${esc(where)}</b><span>${learnt} of ${total} bars learnt · ${Math.round(coach.speed * 100)}%</span>`;
-    const offer = coach.state.offerFaster;
-    $('copyOffer').hidden = !offer;
-    $('copySkip').hidden = offer || coach.finished;
-    $('copyFaster').textContent = `Again at ${Math.round(Math.min(1, coach.speed + 0.1) * 100)}%`;
+    const { good, needed } = coach.tries;
+    const dots = coach.finished ? '' : ` <i class="tries" aria-label="${good} of ${needed} good loops">${'●'.repeat(good)}${'○'.repeat(Math.max(0, needed - good))}</i>`;
+    $('copyInfo').innerHTML = `<b>${esc(where)}${chunk.kind === 'section' && !coach.finished ? ' (whole section)' : ''}${dots}</b><span>${learnt} of ${total} bars learnt · ${Math.round(coach.speed * 100)}% speed</span>`;
+    $('copySkip').hidden = coach.finished;
   }
 
   /** What the app says when this mode starts: who does what. */
@@ -1136,8 +1135,6 @@ export class PracticeScreen {
     });
     $('introBack').addEventListener('click', () => this.openModes());
     $('copySkip').addEventListener('click', () => this.copy?.skip());
-    $('copyFaster').addEventListener('click', () => this.copy?.choose(true));
-    $('copyNext').addEventListener('click', () => this.copy?.choose(false));
     $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
     for (const fold of document.querySelectorAll<HTMLElement>('#views .fold, #views .show')) {

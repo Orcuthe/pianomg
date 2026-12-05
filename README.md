@@ -25,7 +25,7 @@ PianOMG turns a MusicXML or MIDI file into real sheet music, falling notes, clea
 | 15 | [`@pianomg/keyquest-core`](packages/keyquest-core) | KeyQuest's game rules: the Forge's metals, blueprints, item grades and power, and players' saved progress | v0.1 |
 | 16 | [`@pianomg/fingering`](packages/fingering) | Suggests finger numbers where a score has none, keeping any that are written, for beginner pieces | v0.1 |
 | 17 | [`@pianomg/library-client`](packages/library-client) | A private, invite-only shared music library: accounts, invite codes, folders and subfolders, search and download, on a free Supabase project | v0.1 |
-| 18 | [`@pianomg/practice-coach`](packages/practice-coach) | Practice rules for learning a piece a bar at a time (Copy me): chaining bars into phrases, when a try passes, slowing down, waiting on troublesome notes and speeding up | v0.1 |
+| 18 | [`@pianomg/practice-coach`](packages/practice-coach) | Practice rules for learning a piece two bars at a time (Copy me): moving on a bar at a time, section run-throughs, when a try passes, starting slowly and speeding up | v0.1 |
 
 Packages 9, 13 and 15 are the apps themselves (PianOMG and KeyQuest) and are not published to npm. Every other package is.
 

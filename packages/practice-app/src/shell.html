@@ -142,11 +142,16 @@ dialog.sheet.small{max-width:520px}
 body:not([data-practice=listen]) .joinIn{display:none}
 /* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
 body[data-practice=copy] .speeds,body[data-practice=copy] .loopToggle{display:none}
-body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip,body:not([data-practice=copy]) .copyOffer{display:none!important}
+body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip{display:none!important}
+.copyInfo .tries{font-style:normal;color:var(--ok);letter-spacing:2px;margin-left:6px;font-size:14px}
+/* Whose turn it is in Copy me, big in place of the message line, with the count-in */
+.turnBanner{order:10;flex-basis:100%;display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 20px;border-radius:14px;font-size:clamp(22px,3.4vw,30px);font-weight:800;line-height:1.2;background:var(--ink);color:var(--bg);white-space:nowrap}
+.turnBanner[hidden]{display:none}
+.turnBanner[data-who=pupil]{background:var(--rh);color:#fff}
+.turnBanner b{font-size:1.4em;line-height:1;min-width:1ch;text-align:center}
 .copyInfo{display:inline-flex;flex-direction:column;line-height:1.2;font-size:13px;color:var(--muted);white-space:nowrap}
 .copyInfo b{font-size:16px;color:var(--ink)}
-.copyOffer{display:inline-flex;gap:6px}
-.copyOffer button,.copySkip{min-height:40px;padding:0 12px;font-size:15px}
+.copySkip{min-height:40px;padding:0 12px;font-size:15px}
 /* Pupils */
 .pupilChip{background:var(--panel)}
 .pupilChip::before{content:"🙂 ";white-space:pre}
@@ -447,11 +452,11 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           </div>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <span id="copyInfo" class="copyInfo" aria-live="polite"></span>
-          <span id="copyOffer" class="copyOffer" hidden><button id="copyFaster" type="button" class="primary">Again, faster</button><button id="copyNext" type="button">Next section</button></span>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
           <p id="feedback" aria-live="polite" data-tone=""></p>
+          <div id="turnBanner" class="turnBanner" role="status" aria-live="assertive" hidden><span id="turnWho"></span><b id="turnCount" hidden></b></div>
           <button type="button" id="helpButton" class="help" aria-haspopup="dialog" aria-controls="help" aria-label="Help">?</button>
         </div>
         <p id="sheetNote" hidden>MIDI files have no sheet music, so this shows falling notes only.</p>
@@ -531,7 +536,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <li><i style="background:var(--loopBand)"></i>Looped bars are shaded yellow. Press Loop, then tap the first and last bar.</li>
           <li>Numbers above and below the notes are fingers. Slanted grey ones are suggestions.</li>
           <li>Tap a bar to jump there. The space bar plays and pauses.</li>
-          <li>In Copy me, I play a bar and you copy it. Two good tries in a row and we move on. Tap a bar to start from its section.</li>
+          <li>In Copy me, PianOMG plays two bars, counts you in (3, 2, 1), then you play them while it plays the other hand. Two good goes in a row (90% or more) and it moves on a bar. Tap a bar to start from its section.</li>
           <li>Show or hide the sheet music, falling notes and keyboard with the buttons in their corners.</li>
         </ul>
       </dialog>
