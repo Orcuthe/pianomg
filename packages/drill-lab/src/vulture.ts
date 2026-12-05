@@ -24,7 +24,7 @@ const ROCK_RX = 8.6;
  * fly well above the stave's other notes: a flock with a low note is drawn in front of one with
  * a higher note, and long ropes keep its birds clear of that higher flock's boulder.
  */
-const ROPE = 80;
+const ROPE = 45;
 const FORMATION: Record<number, Array<[number, number]>> = {
   1: [[0, -50 - ROPE]],
   2: [

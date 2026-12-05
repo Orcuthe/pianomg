@@ -21,6 +21,10 @@ import {
   scoreJourney,
   unlockChecks,
   withFortune,
+  keepForging,
+  sellItem,
+  sellPrice,
+  smeltItem,
   type ForgeChoice,
 } from '../src/index.js';
 
@@ -134,5 +138,36 @@ describe('the Master Forger’s rules', () => {
     ]);
     expect(p.opened).toEqual(['seax']);
     expect(p.practice).toEqual({ metals: { copper: 2 }, items: ['beltknife'] });
+  });
+});
+
+describe('one of each', () => {
+  it('keeps one of each item: a reforging replaces it only when better', () => {
+    const p = addPlayer(emptySave(), 'Ted', 1);
+    const fine = forgeItem(hot('copper', 'beltknife'), practise(hot('copper', 'beltknife'), [0]), 1);
+    const flawless = forgeItem(hot('copper', 'beltknife'), practise(hot('copper', 'beltknife')), 2);
+    expect(keepForging(p, fine)).toEqual({ kept: true, replaced: null });
+    expect(keepForging(p, flawless)).toEqual({ kept: true, replaced: fine });
+    expect(keepForging(p, fine)).toEqual({ kept: false, replaced: null });
+    expect(p.inventory).toEqual([flawless]);
+    expect(p.history).toHaveLength(3);
+  });
+
+  it('sells or smelts a piece, and keeps its skill', () => {
+    const p = addPlayer(emptySave(), 'Ted', 1);
+    const knife = forgeItem(hot('copper', 'beltknife'), practise(hot('copper', 'beltknife')), 1);
+    keepForging(p, knife);
+    expect(sellItem(p, knife.id)).toBe(sellPrice(knife));
+    expect(p.gold).toBe(sellPrice(knife));
+    expect(p.inventory).toEqual([]);
+    // The skill and the master forge stay; the slot is ready to forge again.
+    expect(masterOpen(p, 'beltknife')).toBe(true);
+    expect(unlockChecks(p, 'seax')[1]!.done).toBe(true);
+    expect(rack(p, 'weapon').tiers[0]!.slots[0]!.state).toBe('ready');
+    const again = forgeItem(hot('copper', 'beltknife'), practise(hot('copper', 'beltknife')), 2);
+    keepForging(p, again);
+    expect(smeltItem(p, again.id)).toBe(1);
+    expect(p.metals.copper).toBe(5);
+    expect(parseSave(JSON.parse(JSON.stringify({ version: 2, players: [p], current: p.id }))).players[0]!.history).toHaveLength(2);
   });
 });

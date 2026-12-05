@@ -226,14 +226,18 @@ button:disabled{opacity:.45;cursor:default}
 @keyframes hop{50%{transform:translateY(-12px)}}
 @keyframes wobble{25%{transform:rotate(-14deg)}75%{transform:rotate(12deg)}}
 @keyframes splash{40%{transform:translateY(8px)}}
-#scoreStrip{margin:6px 0 0}
+#scoreStrip{margin:6px 0 0;background:#fffdf6;border:1px solid #e6dcc4;border-radius:10px}
+#scoreStrip .sheet{will-change:transform}
 #scoreStrip svg{display:block}
 #scoreStrip .cursor{position:absolute;top:4px;bottom:4px;left:0;width:3px;border-radius:2px;background:rgba(59,72,209,.55);pointer-events:none}
 @media (prefers-reduced-motion:reduce){#journey .traveller{animation:none!important}}
 @media (max-height:520px){#journey{height:44px}#journey .traveller{width:24px;height:28px}}
 /* The Forge: hall, rack and item */
 .forger{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
-.forger .face{flex:none;width:64px;height:64px}
+.forger .face{flex:none;width:84px;height:84px}
+.forgerpop{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,16,12,.45)}
+.forgerpop .card{max-width:560px;width:100%;background:var(--bg,#fff);border-radius:18px;padding:6px 14px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.forgerpop .close{min-width:90px}
 .forger .face svg{width:100%;height:100%}
 .forger .bubble{position:relative;flex:1;background:light-dark(#fff8e8,#2e2a22);border:2px solid light-dark(#e2cfa0,#5c5240);border-radius:14px;padding:8px 14px;font-size:18px;line-height:1.4}
 .forger .bubble::before{content:"";position:absolute;left:-10px;top:20px;border:8px solid transparent;border-right-color:light-dark(#e2cfa0,#5c5240)}
@@ -333,17 +337,15 @@ button:disabled{opacity:.45;cursor:default}
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 id="rackTitle" style="margin:0"></h2><button id="rackBack" class="small">Back to the Forge</button></div>
     <p id="rackAbout" class="about"></p>
     <div id="rack"></div>
-    <div id="rackForger"></div>
   </section>
 
   <section id="itemScreen" aria-label="An item at the Forge">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 id="itemTitle" style="margin:0"></h2><button id="itemBack" class="small">Back to the rack</button></div>
-    <div class="itemhead"><div id="itemPicture"></div><div><p id="itemAbout" class="about"></p><p id="itemBest" class="muted"></p></div></div>
+    <div class="itemhead"><div id="itemPicture"></div><div><p id="itemAbout" class="about"></p><p id="itemBest" class="muted"></p><p id="itemPart"></p></div></div>
     <h3>Metal</h3>
     <div id="itemMetals" class="choices forgegrid"></div>
     <h3>What to do</h3>
     <div id="modes" class="modes"></div>
-    <div id="itemForger"></div>
     <div id="forgeTakeBox" hidden><h3>Potions to take to the anvil</h3><div id="forgeTake" class="takes"></div></div>
     <div class="row"><button id="startForge" class="go">Practise</button></div>
   </section>
@@ -393,7 +395,7 @@ button:disabled{opacity:.45;cursor:default}
 
   <section id="siegeScreen" aria-label="Defend the Village">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Defend the Village</h2><button class="small back">Back to the village</button></div>
-    <p class="about" style="margin-top:8px">Ogres walk in from both sides, each carrying a boulder along a line or space of the stave. Play the boulder's note to stop the ogre before it smashes the wall.</p>
+    <p class="about" style="margin-top:8px">Raiders come in from the right, each carrying a boulder along a line or space of the stave: vultures on the treble, ogres on the bass. Play the boulder's note to stop them before they smash the tower.</p>
     <h3>Which roads</h3>
     <div id="roads" class="choices"></div>
     <h3>Wave</h3>

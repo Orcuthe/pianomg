@@ -26,6 +26,8 @@ export interface DrillRun {
   settings: DrillSettings;
   landmarks: boolean;
   theme?: DrillTheme;
+  /** Beats of count-in before the first note, a second apart: for anything against the clock. */
+  countIn?: number;
   onFinished(summary: DrillSummary, results: readonly ItemResult[]): void;
 }
 
@@ -130,6 +132,7 @@ export class DrillView {
       this.inputs.expect(item.notes.map((n) => n.pitch.midi));
       this.el.progress.textContent = total ? `${index + 1} of ${total}` : `${index + 1}`;
       this.el.heat.hidden = limit === null;
+      this.el.heat.style.visibility = '';
       this.say(theme.prompt?.(item, index) ?? (item.notes.length > 1 ? (item.shape === 'chord' ? 'Play these together.' : 'Play these left to right.') : ''));
     });
     s.on('hit', ({ item, noteIndex, note }) => {
@@ -170,7 +173,8 @@ export class DrillView {
         timeout: 'Out of time. Here it is, in green.',
       };
       this.say(theme.itemDone?.(r) ?? plain[r.outcome], r.outcome === 'clean' || r.outcome === 'recovered' ? 'good' : 'bad');
-      this.el.heat.hidden = true;
+      // Emptied, not hidden: hiding it would jump the music up and down between notes.
+      this.el.heat.style.visibility = 'hidden';
       this.pending = setTimeout(() => s.next(now()), r.outcome === 'clean' ? 700 : 1600);
     });
     s.on('finished', (summary) => {
@@ -178,6 +182,23 @@ export class DrillView {
       run.onFinished(summary, s.results);
     });
 
-    s.start(now());
+    // A count-in before anything against the clock: the stave stays empty until the first note.
+    const count = run.countIn ?? 0;
+    if (count > 0) {
+      this.el.heat.hidden = false;
+      this.el.heat.style.visibility = 'hidden';
+      let left = count;
+      const tick = () => {
+        if (this.session !== s) return;
+        if (left === 0) {
+          s.start(now());
+          return;
+        }
+        this.say(left === count ? `Get ready… ${left}` : `${left}…`);
+        left--;
+        this.pending = setTimeout(tick, 1000);
+      };
+      tick();
+    } else s.start(now());
   }
 }
