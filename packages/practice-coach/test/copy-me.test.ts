@@ -1,85 +1,65 @@
 import { describe, expect, it } from 'vitest';
-import { CopyMeCoach, sectionChunks } from '../src/index.js';
+import { CopyMeCoach, copyChunks } from '../src/index.js';
 
 const bars = (c: { from: number; to: number }) => `${c.from + 1}${c.to > c.from ? `-${c.to + 1}` : ''}`;
+const fours = [{ from: 0, to: 3 }, { from: 4, to: 7 }];
 
-describe('sectionChunks', () => {
-  it('chains bars into phrases: 1, 2, 1-2, 3, 2-3, 4, 3-4, then the whole section', () => {
-    expect(sectionChunks({ from: 0, to: 3 }, 0).map(bars)).toEqual(['1', '2', '1-2', '3', '2-3', '4', '3-4', '1-4']);
-    expect(sectionChunks({ from: 0, to: 3 }, 0).at(-1)?.kind).toBe('section');
+describe('copyChunks', () => {
+  it('moves two bars on one bar at a time, playing each section through once its bars are done', () => {
+    expect(copyChunks(fours).map((c) => `${bars(c)}${c.kind === 'section' ? '*' : ''}`)).toEqual(['1-2', '2-3', '3-4', '1-4*', '4-5', '5-6', '6-7', '7-8', '5-8*']);
   });
 
-  it('treats a two-bar section joined as the whole section, and one bar as itself', () => {
-    expect(sectionChunks({ from: 4, to: 5 }, 1).map((c) => `${bars(c)}:${c.kind}`)).toEqual(['5:bar', '6:bar', '5-6:section']);
-    expect(sectionChunks({ from: 2, to: 2 }, 0).map(bars)).toEqual(['3']);
+  it('needs no run-through for a section no longer than the window, and copes with one bar', () => {
+    expect(copyChunks([{ from: 0, to: 1 }, { from: 2, to: 3 }]).map(bars)).toEqual(['1-2', '2-3', '3-4']);
+    expect(copyChunks([{ from: 0, to: 0 }]).map(bars)).toEqual(['1']);
   });
 });
 
 describe('CopyMeCoach', () => {
-  const two = [{ from: 0, to: 1 }, { from: 2, to: 3 }];
-
-  it('passes a chunk after two good tries in a row, and counts the bars learnt', () => {
-    const coach = new CopyMeCoach({ sections: two });
-    expect(bars(coach.chunk)).toBe('1');
+  it('starts slowly, and moves on after two tries of 90% or more in a row, a little faster each time', () => {
+    const coach = new CopyMeCoach({ sections: fours });
+    expect(coach.speed).toBe(0.6);
+    expect(bars(coach.chunk)).toBe('1-2');
     expect(coach.record({ score: 95 })).toMatchObject({ kind: 'again', good: 1 });
-    expect(coach.record({ score: 80 })).toMatchObject({ kind: 'again', good: 0 });
+    expect(coach.record({ score: 85 })).toMatchObject({ kind: 'again', good: 0 });
     expect(coach.record({ score: 92 })).toMatchObject({ kind: 'again', good: 1 });
     const out = coach.record({ score: 100 });
-    expect(out.kind).toBe('passed');
-    expect(bars(coach.chunk)).toBe('2');
-    expect(coach.progress).toEqual({ learnt: 1, total: 4 });
+    expect(out).toMatchObject({ kind: 'passed', speed: 0.7 });
+    expect(bars(coach.chunk)).toBe('2-3');
+    expect(coach.progress).toEqual({ learnt: 2, total: 8 });
   });
 
-  it('moves through the sections and finishes at full speed', () => {
-    const coach = new CopyMeCoach({ sections: two });
-    const pass = () => (coach.record({ score: 100 }), coach.record({ score: 100 }));
-    pass(); // 1
-    pass(); // 2
-    expect(pass()).toMatchObject({ kind: 'section', canGoFaster: false });
-    expect(bars(coach.next()!)).toBe('3');
-    pass();
-    pass();
-    expect(pass()).toEqual({ kind: 'finished', tryScore: 100 });
+  it('works up to the piece speed and finishes', () => {
+    const coach = new CopyMeCoach({ sections: fours });
+    let out;
+    for (let i = 0; i < 9; i++) {
+      coach.record({ score: 100 });
+      out = coach.record({ score: 100 });
+    }
+    expect(out).toEqual({ kind: 'finished', tryScore: 100 });
+    expect(coach.speed).toBe(1);
     expect(coach.finished).toBe(true);
-    expect(coach.progress).toEqual({ learnt: 4, total: 4 });
+    expect(coach.progress.learnt).toBe(8);
   });
 
   it('slows down 10% after two poor tries in a row, never below half speed', () => {
-    const coach = new CopyMeCoach({ sections: two }, { speed: 0.6 });
+    const coach = new CopyMeCoach({ sections: fours }, { speed: 0.6 });
     expect(coach.record({ score: 40 }).kind).toBe('again');
     expect(coach.record({ score: 50 })).toEqual({ kind: 'slower', speed: 0.5, tryScore: 50 });
     coach.record({ score: 40 });
-    // Already at the slowest: no slower, just again.
     expect(coach.record({ score: 40 }).kind).toBe('again');
     expect(coach.speed).toBe(0.5);
   });
 
-  it('waits on a note that goes wrong twice, and that helped try counts neither way', () => {
-    const coach = new CopyMeCoach({ sections: two });
-    expect(coach.record({ score: 80, troubleNotes: ['n3'] }).kind).toBe('again');
-    expect(coach.record({ score: 85, troubleNotes: ['n3', 'n4'] })).toEqual({ kind: 'wait', notes: ['n3'], tryScore: 85 });
-    expect(coach.waitOn).toEqual(['n3']);
-    expect(coach.record({ score: 100 })).toMatchObject({ kind: 'again', good: 0 });
-    expect(coach.waitOn).toEqual([]);
-  });
-
-  it('offers a passed section again 10% faster, up to the piece speed', () => {
-    const coach = new CopyMeCoach({ sections: [{ from: 0, to: 0 }, { from: 1, to: 1 }] }, { speed: 0.75 });
-    coach.record({ score: 100 });
-    expect(coach.record({ score: 100 })).toEqual({ kind: 'section', canGoFaster: true, fasterSpeed: 0.85, tryScore: 100 });
-    expect(bars(coach.faster())).toBe('1');
-    expect(coach.speed).toBe(0.85);
-    expect(bars(coach.next()!)).toBe('2');
-  });
-
-  it('carries on from a kept state', () => {
-    const first = new CopyMeCoach({ sections: two });
+  it('carries on from a kept state, and starts a section from its first two bars', () => {
+    const first = new CopyMeCoach({ sections: fours });
     first.record({ score: 100 });
     first.record({ score: 100 });
-    const again = new CopyMeCoach({ sections: two }, first.state);
-    expect(bars(again.chunk)).toBe('2');
-    expect(again.progress.learnt).toBe(1);
-    expect(again.goToSection(1)).toMatchObject({ from: 2, to: 2 });
+    const again = new CopyMeCoach({ sections: fours }, first.state);
+    expect(bars(again.chunk)).toBe('2-3');
+    expect(again.speed).toBe(0.7);
+    expect(bars(again.goToSection(1))).toBe('5-6');
+    expect(bars(again.next()!)).toBe('6-7');
   });
 
   it('refuses no sections', () => {

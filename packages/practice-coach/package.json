@@ -1,7 +1,7 @@
 {
   "name": "@pianomg/practice-coach",
   "version": "0.1.0",
-  "description": "Practice rules for learning a piece a little at a time. Copy me: the app plays a bar, the pupil copies it, and bars chain into phrases, with slowing down, waiting on troublesome notes and speeding up towards the piece's speed. Rules only, no sound or screen.",
+  "description": "Practice rules for learning a piece a little at a time. Copy me: the app plays two bars, the pupil copies them, moving on a bar at a time, with section run-throughs, starting slowly and speeding up as bars are learnt. Rules only, no sound or screen.",
   "license": "MIT",
   "author": "The PianOMG contributors",
   "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/practice-coach#readme",

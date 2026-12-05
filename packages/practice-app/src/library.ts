@@ -400,7 +400,7 @@ export class Library {
   }
 
   private copyKey(pieceId: string, hands: HandChoice) {
-    return `copy:${this.pupil ?? 'anyone'}:${pieceId}:${hands}`;
+    return `copy2:${this.pupil ?? 'anyone'}:${pieceId}:${hands}`;
   }
 
   /** Where Copy me got to on a piece, for the pupil practising now and these hands. */

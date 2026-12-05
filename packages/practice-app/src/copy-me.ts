@@ -1,8 +1,7 @@
 import type { Hand, Score } from '@pianomg/score-model';
 import type { PracticePlayer } from '@pianomg/practice-player';
-import { FlowScorer, flowReport, playerTimeline, type HeardNote, type NoteResult } from '@pianomg/performance-matcher';
+import { FlowScorer, flowReport, playerTimeline, type HeardNote, type Timeline } from '@pianomg/performance-matcher';
 import type { CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
-import { noteName } from './ui.js';
 
 /** What a Copy me session needs from the practice screen. */
 export interface CopyMeHost {
@@ -11,17 +10,24 @@ export interface CopyMeHost {
   /** The hands the pupil plays. */
   learner: Hand[];
   coach: CopyMeCoach;
+  /** The pupil's name, or null. */
+  name(): string | null;
   say(text: string, tone: '' | 'good' | 'bad' | 'meh'): void;
   /** Keep the coach's state, so it carries on next time. */
   save(): void;
-  /** Show where the pupil has got to, and whether to offer the section again faster. */
+  /** Show where the pupil has got to. */
   show(): void;
 }
 
 type Phase = 'idle' | 'example' | 'try' | 'between';
 
-/** Seconds between the end of a try and the next turn, to read how it went. */
-const PAUSE_AFTER_TRY = 2.2;
+/** Seconds to wait after the pupil's loop for a late last note, before marking it. */
+const LATE_NOTES = 0.35;
+/** Seconds between turns: a breath after another go, longer after moving on, to read the message. */
+const PAUSE_AGAIN = 0.5;
+const PAUSE_NEW = 2;
+/** Beats counted down at the end of PianOMG's loop: 3, 2, 1, then the pupil comes in. */
+const COUNT_BEATS = 3;
 
 const barsName = (score: Score, from: number, to: number) => {
   const n = (i: number) => score.measures[i]?.number ?? String(i + 1);
@@ -29,9 +35,10 @@ const barsName = (score: Score, from: number, to: number) => {
 };
 
 /**
- * Copy me, one turn at a time: the app plays the chunk in the pupil's part, counts in a bar, and the
- * pupil plays it back while the app plays the other hand and the click. The try is marked like Play in
- * time, and the coach (package 18) decides what comes next. Turns follow on by themselves until Pause.
+ * Copy me, as alternating loops of the same bars. "PianOMG plays": the app plays the pupil's part and
+ * the other hand. Straight on, "Tom plays": the app plays only the other hand and a click, while the
+ * pupil plays their part, marked like Play in time. The last beats of PianOMG's loop count the pupil
+ * in: 3, 2, 1. Two good loops in a row (90% or more) move on; the coach (package 18) decides the rest.
  */
 export class CopyMeSession {
   private phase: Phase = 'idle';
@@ -39,13 +46,12 @@ export class CopyMeSession {
   private timer = 0;
   private raf = 0;
   private unhook: Array<() => void> = [];
-  /** The note the music waits on in this try, until it is played. */
-  private waitNote: { id: string; midi: number; beat: number } | null = null;
-  /**
-   * The try's lead-in has begun. The player says the loop is coming round a moment before the example's
-   * end is heard, so until then its position is still in the example and nothing may be marked missed.
-   */
-  private ledIn = false;
+  /** The pupil's loop has begun (the music has gone round, not just been told it will). */
+  private started = false;
+  private lastPos = 0;
+  /** When the pupil's loop ended (page clock, seconds), so a late last note is still placed at the loop's end. */
+  private endedAt: number | null = null;
+  private clickOn = false;
 
   constructor(private readonly host: CopyMeHost) {
     const { player } = host;
@@ -54,23 +60,19 @@ export class CopyMeSession {
         if (this.phase === 'example') this.beginTry();
       }),
       player.on('statechange', (state) => {
-        if (state === 'counting-in' && this.phase === 'try') this.ledIn = true;
         if (state === 'ended' && this.phase === 'try') this.endTry();
-        // Paused by hand: the turn stops; Play starts it again from the example.
-        if (state === 'paused' && (this.phase === 'example' || this.phase === 'try')) this.phase = 'idle';
+        // Paused by hand: the turn stops; Play starts it again with PianOMG's loop.
+        if (state === 'paused' && (this.phase === 'example' || this.phase === 'try')) this.halt();
       }),
     );
     const tick = () => {
-      if (this.phase === 'try' && this.ledIn && this.scorer && player.state === 'playing') {
-        this.scorer.update(player.position);
-        if (this.waitNote && player.waiting) this.host.say(`Take your time: play ${noteName(this.waitNote.midi)}.`, '');
-      }
+      this.frame();
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
   }
 
-  /** True while the pupil is playing their try. */
+  /** True while the pupil is playing their loop. */
   get trying(): boolean {
     return this.phase === 'try';
   }
@@ -79,36 +81,46 @@ export class CopyMeSession {
     return this.phase !== 'idle';
   }
 
-  /** Start a turn: the example, then the pupil's try. */
+  private get who(): string {
+    const name = this.host.name()?.trim();
+    return name ? `${name} plays` : 'You play';
+  }
+
+  /** Start a turn: PianOMG's loop, then the pupil's. */
   startTurn(): void {
     const { player, coach, score } = this.host;
     window.clearTimeout(this.timer);
     if (coach.finished) {
-      this.host.say('You’ve learnt the whole piece! Pick a section in ★ to go over it again.', 'good');
+      this.banner(null);
+      this.host.say('You’ve learnt the whole piece! Tap a bar to go over a section again.', 'good');
       return;
     }
     const chunk = coach.chunk;
     player.pause();
     player.holdAt(null);
     player.setStopAtLoopEnd(false);
+    player.setLoopCountIn(0);
+    player.setCountIn(0);
     player.setLoopBars(chunk.from, chunk.to);
     player.setSpeed(coach.speed);
     player.seekToBar(chunk.from);
     this.setHands('example');
     this.phase = 'example';
+    this.started = false;
+    this.endedAt = null;
     this.host.show();
-    this.host.say(`Listen: ${barsName(score, chunk.from, chunk.to)}.`, '');
+    this.banner('PianOMG plays', 'app');
+    this.host.say(`Listen to ${barsName(score, chunk.from, chunk.to)}${chunk.kind === 'section' ? ', the whole section' : ''}. Then it’s your turn.`, '');
     player.play();
   }
 
   /** Stop where it is: Pause, or leaving Copy me. */
   stop(): void {
-    window.clearTimeout(this.timer);
-    this.phase = 'idle';
+    this.halt();
     this.host.player.pause();
   }
 
-  /** Skip this chunk and start the next. */
+  /** Skip these bars and start the next. */
   skip(): void {
     this.stop();
     this.host.coach.next();
@@ -116,116 +128,155 @@ export class CopyMeSession {
     this.startTurn();
   }
 
-  /** After a section is passed below full speed: again, a step faster, or on to the next section. */
-  choose(faster: boolean): void {
-    if (faster) this.host.coach.faster();
-    else this.host.coach.next();
-    this.host.save();
-    this.startTurn();
-  }
-
   heard(note: HeardNote): void {
-    if (this.phase !== 'try' || !this.ledIn || note.type !== 'on') return;
+    if (this.phase !== 'try' || note.type !== 'on') return;
     this.scorer?.heard(note);
-    if (this.waitNote && note.midi === this.waitNote.midi) {
-      this.waitNote = null;
-      this.host.player.holdAt(null);
-      this.host.say('Yes! Carry on.', 'good');
-    }
   }
 
   dispose(): void {
-    window.clearTimeout(this.timer);
+    this.halt();
     cancelAnimationFrame(this.raf);
     for (const off of this.unhook) off();
     this.unhook = [];
-    this.phase = 'idle';
   }
 
-  /** The example plays the pupil's part on its own; the try plays everything else, with the click. */
+  private halt() {
+    window.clearTimeout(this.timer);
+    this.phase = 'idle';
+    this.scorer = null;
+    this.banner(null);
+  }
+
+  /** Each frame: the count-in at the end of PianOMG's loop, and the misses in the pupil's. */
+  private frame() {
+    const { player } = this.host;
+    const loop = player.loop;
+    if (!loop || !player.isPlaying) return;
+    const at = player.position;
+    if (this.phase === 'example') {
+      const m = this.host.score.measures.find((x) => x.start <= loop.end - 1e-6 && x.start + x.duration >= loop.end - 1e-6);
+      const step = 4 / (m?.timeSignature.beatType ?? 4);
+      const beats = Math.min(COUNT_BEATS, (m?.timeSignature.beats ?? 4) - 1 || 1);
+      const left = (loop.end - at) / step;
+      // The click starts a moment before the count, so the scheduler has it in time.
+      if (!this.clickOn && left <= beats + 0.6) {
+        this.clickOn = true;
+        player.setMetronome(true);
+      }
+      if (left <= beats + 1e-6) this.banner(`${this.who} in`, 'pupil', String(Math.max(1, Math.ceil(left - 1e-6))));
+    } else if (this.phase === 'try') {
+      if (!this.started && at < this.lastPos - 1e-6) {
+        this.started = true;
+        this.banner(this.who, 'pupil');
+      }
+      if (this.started && this.scorer && player.state === 'playing') this.scorer.update(at);
+    }
+    this.lastPos = at;
+  }
+
+  /** PianOMG's loop plays everything; the pupil's loop leaves their part out, with a click. */
   private setHands(phase: 'example' | 'try') {
     const { player, learner } = this.host;
-    for (const hand of ['right', 'left'] as const) {
-      const mine = learner.includes(hand);
-      player.setHandMuted(hand, phase === 'example' ? !mine : mine);
-    }
+    for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, phase === 'try' && learner.includes(hand));
+    this.clickOn = phase === 'try';
     player.setMetronome(phase === 'try');
   }
 
   private beginTry() {
-    const { player, score, learner, coach } = this.host;
+    const { player, score, learner } = this.host;
     this.phase = 'try';
-    this.ledIn = false;
+    this.started = false;
+    this.lastPos = player.position;
     this.setHands('try');
-    // This pass is the last: the music ends at the end of the chunk.
+    // The pupil's loop is the last of the turn: the music ends at its end, to mark it.
     player.setStopAtLoopEnd(true);
-    this.scorer = new FlowScorer(score, playerTimeline(player), { hands: learner });
-    const wait = coach.waitOn
-      .map((id) => score.notes.find((n) => n.id === id))
-      .filter((n) => n !== undefined)
-      .sort((a, b) => a.start - b.start)[0];
-    this.waitNote = wait ? { id: wait.id, midi: wait.pitch.midi, beat: wait.start } : null;
-    if (this.waitNote) player.holdAt(this.waitNote.beat);
-    this.host.say(this.waitNote ? `Your turn. I’ll wait for you on the ${noteName(this.waitNote.midi)}.` : 'Your turn!', '');
+    this.scorer = new FlowScorer(score, this.timeline(), { hands: learner });
+  }
+
+  /**
+   * Where a note heard at a time falls. The player says the loop is going round a moment before it is
+   * heard, so a note played just before the pupil's first beat belongs at the loop's start; once the loop
+   * has ended, a late last note belongs just after its end.
+   */
+  private timeline(): Timeline {
+    const { player } = this.host;
+    const base = playerTimeline(player);
+    return {
+      secondsPerBeat: () => base.secondsPerBeat(),
+      beatAt: (time) => {
+        const loop = player.loop;
+        if (!loop) return base.beatAt(time);
+        if (this.endedAt !== null) return loop.end - (this.endedAt - time) / base.secondsPerBeat();
+        const beat = base.beatAt(time);
+        return !this.started && beat > loop.start + (loop.end - loop.start) / 2 ? beat - (loop.end - loop.start) : beat;
+      },
+    };
   }
 
   private endTry() {
-    const { player, score, coach } = this.host;
-    const scorer = this.scorer;
-    const chunk = coach.chunk;
-    this.phase = 'between';
-    player.holdAt(null);
+    const { player } = this.host;
+    this.endedAt = performance.now() / 1000;
     player.setStopAtLoopEnd(false);
-    if (!scorer) return;
+    player.setMetronome(false);
+    this.banner(null);
+    // A moment for a late last note, then mark the loop.
+    this.timer = window.setTimeout(() => this.mark(), LATE_NOTES * 1000);
+  }
+
+  private mark() {
+    const { score, coach } = this.host;
+    const scorer = this.scorer;
+    if (this.phase !== 'try' || !scorer) return;
+    const chunk = coach.chunk;
     scorer.finish();
     const mine = scorer.results.filter((r) => r.measureIndex >= chunk.from && r.measureIndex <= chunk.to);
     const report = flowReport(score, mine);
-    const outcome = coach.record({ score: mine.length ? report.overall : 0, troubleNotes: this.troubles(mine) });
+    const outcome = coach.record({ score: mine.length ? report.overall : 0 });
     this.scorer = null;
+    this.phase = 'between';
     this.host.save();
     this.host.show();
     this.tell(outcome);
-    if (outcome.kind === 'finished' || (outcome.kind === 'section' && outcome.canGoFaster)) {
+    if (outcome.kind === 'finished') {
       this.phase = 'idle';
       return;
     }
-    if (outcome.kind === 'section') coach.next();
+    const pause = outcome.kind === 'again' ? PAUSE_AGAIN : PAUSE_NEW;
     this.timer = window.setTimeout(() => {
       if (this.phase === 'between') this.startTurn();
-    }, PAUSE_AFTER_TRY * 1000);
-  }
-
-  /** Notes that went wrong: missed ones, and the due note nearest each wrong one. */
-  private troubles(results: NoteResult[]): string[] {
-    const ids = new Set<string>();
-    for (const r of results) if (r.grade === 'missed' && r.noteId) ids.add(r.noteId);
-    const { score, learner, coach } = this.host;
-    const chunk = coach.chunk;
-    const due = score.notes.filter((n) => learner.includes(n.hand) && n.measureIndex >= chunk.from && n.measureIndex <= chunk.to);
-    for (const r of results) {
-      if (r.grade !== 'wrong' || !due.length) continue;
-      const near = due.reduce((best, n) => (Math.abs(n.start - r.beat) < Math.abs(best.start - r.beat) ? n : best));
-      ids.add(near.id);
-    }
-    return [...ids];
+    }, pause * 1000);
   }
 
   private tell(o: CopyOutcome) {
     const { score, coach } = this.host;
     const pct = (s: number) => `${Math.round(s * 100)}%`;
+    const { needed } = coach.tries;
     switch (o.kind) {
       case 'again':
-        return this.host.say(o.good > 0 ? `${o.tryScore}%. Good! One more like that.` : `${o.tryScore}%. Again!`, o.good > 0 ? 'good' : 'meh');
+        return this.host.say(o.good > 0 ? `${o.tryScore}%. Great! ${needed - o.good} more like that.` : `${o.tryScore}%. Listen again, then have another go.`, o.good > 0 ? 'good' : 'meh');
       case 'slower':
-        return this.host.say(`${o.tryScore}%. Let’s slow down to ${pct(o.speed)} speed.`, 'meh');
-      case 'wait':
-        return this.host.say(`${o.tryScore}%. This time I’ll wait for you on the tricky note.`, 'meh');
+        return this.host.say(`${o.tryScore}%. Let’s slow down to ${pct(o.speed)}.`, 'meh');
       case 'passed':
-        return this.host.say(`Got it! Next: ${barsName(score, o.next.from, o.next.to)}.`, 'good');
-      case 'section':
-        return this.host.say(o.canGoFaster ? `Section learnt at ${pct(coach.speed)} speed! Again a bit faster, or on to the next?` : 'Section learnt! On to the next.', 'good');
+        return this.host.say(`Got it! Next: ${barsName(score, o.next.from, o.next.to)}${o.next.kind === 'section' ? ', the whole section' : ''}, at ${pct(o.speed)}.`, 'good');
       case 'finished':
         return this.host.say('You’ve learnt the whole piece!', 'good');
     }
+  }
+
+  /** The big "PianOMG plays" / "Tom plays" sign above the music, with the count-in. Null hides it. */
+  private banner(text: string | null, who: 'app' | 'pupil' = 'app', count = '') {
+    const box = document.getElementById('turnBanner');
+    if (!box) return;
+    box.hidden = text === null;
+    // The sign takes the message line's place while it shows.
+    const line = document.getElementById('feedback');
+    if (line) line.hidden = text !== null;
+    if (text === null) return;
+    box.dataset.who = who;
+    const words = document.getElementById('turnWho')!;
+    const num = document.getElementById('turnCount')!;
+    if (words.textContent !== text) words.textContent = text;
+    if (num.textContent !== count) num.textContent = count;
+    num.hidden = !count;
   }
 }
