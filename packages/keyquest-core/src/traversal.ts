@@ -167,6 +167,8 @@ export type StepResult = 'sure' | 'wobble' | 'stumble' | 'splash';
 
 /** Seconds either side of the beat: within `sure` is a sure step; within `early`/`late`, a wobble. */
 export const STEP_WINDOWS = { sure: 0.16, early: 0.45, late: 0.6 };
+/** How far before the early window a right note still counts as "too early" rather than not played. */
+export const TOO_EARLY = 1;
 
 export interface Heard {
   midi: number;
@@ -183,7 +185,12 @@ export function judgeStep(midi: number, due: number, heard: readonly Heard[], oc
   const inWindow = heard.filter((h) => h.time >= due - STEP_WINDOWS.early && h.time <= due + STEP_WINDOWS.late).sort((a, b) => a.time - b.time);
   const right = (h: Heard) => h.midi === midi || (octaves && (h.midi - midi) % 12 === 0);
   const hit = inWindow.find(right);
-  if (!hit) return { result: 'splash', offset: null };
+  if (!hit) {
+    // Played, but well before its beat: still a splash, but say how early, so the child hears why.
+    const early = heard.filter((h) => right(h) && h.time < due - STEP_WINDOWS.early && h.time >= due - STEP_WINDOWS.early - TOO_EARLY);
+    const last = early[early.length - 1];
+    return { result: 'splash', offset: last ? last.time - due : null };
+  }
   const offset = hit.time - due;
   if (inWindow.some((h) => h.time < hit.time && !right(h))) return { result: 'stumble', offset };
   return { result: Math.abs(offset) <= STEP_WINDOWS.sure ? 'sure' : 'wobble', offset };

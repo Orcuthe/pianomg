@@ -1,4 +1,4 @@
-import { NOTE_SETS, type DrillNote, type ItemResult, type Random, type StatsBook, type TargetSettings } from '@pianomg/drill-engine';
+import { NOTE_SETS, notes, type DrillNote, type ItemResult, type Random, type StatsBook, type TargetSettings } from '@pianomg/drill-engine';
 import { METALS, METAL_TIERS, type MetalId } from './forge.js';
 import type { Item } from './forge.js';
 
@@ -9,16 +9,28 @@ import type { Item } from './forge.js';
  * boulder onto a different line, so every hit is a fresh read. A better weapon means fewer hits.
  */
 
-export type RoadsId = 'landmarks' | 'middle' | 'grand';
+export type RoadsId = 'green' | 'landmarks' | 'middle' | 'grand';
 
 export interface Roads {
   id: RoadsId;
   name: string;
   about: string;
-  notes: () => DrillNote[];
+  /** The notes on these roads, for a wave (only the village green widens as the waves go on). */
+  notes: (wave: number) => DrillNote[];
+}
+
+/**
+ * The village green: the right hand only, around treble G, so the first waves are gentle. Wave 1
+ * is G and its neighbours; wave 2 reaches E to B; from wave 3, D to C.
+ */
+export function greenNotes(wave: number): DrillNote[] {
+  if (wave <= 1) return notes('treble:F4', 'treble:G4', 'treble:A4');
+  if (wave === 2) return notes('treble:E4', 'treble:F4', 'treble:G4', 'treble:A4', 'treble:B4');
+  return notes('treble:D4', 'treble:E4', 'treble:F4', 'treble:G4', 'treble:A4', 'treble:B4', 'treble:C5');
 }
 
 export const ROADS: readonly Roads[] = [
+  { id: 'green', name: 'The village green', about: 'Right hand only, around treble G: vultures, no ogres yet', notes: greenNotes },
   { id: 'landmarks', name: 'The near fields', about: 'Landmarks and their neighbours', notes: NOTE_SETS.landmarksAndNeighbours },
   { id: 'middle', name: 'The valley roads', about: 'Both staves around middle C (C3 to G4)', notes: NOTE_SETS.middle },
   { id: 'grand', name: 'The far hills', about: 'Both staves, with ledger lines (C2 to C6)', notes: NOTE_SETS.grandStaff },
@@ -96,7 +108,7 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
   const w = wave(choice.wave);
   const power = weapon?.power ?? STICK_POWER;
   return {
-    pool: roads(choice.roads).notes(),
+    pool: roads(choice.roads).notes(choice.wave),
     count: w.count,
     concurrent: w.concurrent,
     lives: w.walls,
@@ -132,7 +144,8 @@ export interface SiegeRewards {
  * the near fields is Primitive only; each two waves, or each road further out, a tier more.
  */
 export function finestTier(choice: SiegeChoice): number {
-  const road = ROADS.findIndex((r) => r.id === choice.roads);
+  // The village green carries what the near fields do.
+  const road = Math.max(0, ROADS.findIndex((r) => r.id === choice.roads) - 1);
   return Math.min(METAL_TIERS.length - 1, Math.floor((choice.wave - 1) / 2) + road);
 }
 

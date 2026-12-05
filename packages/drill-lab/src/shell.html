@@ -85,6 +85,10 @@ button:disabled{opacity:.45;cursor:default}
 #heat{height:14px;border-radius:7px;background:var(--panel);overflow:hidden;border:1px solid var(--edge)}
 #heatFill{height:100%;width:100%;background:var(--heat);transition:background .3s}
 #heatFill[data-cool="1"]{background:var(--cool)}
+#countIn{position:relative;height:0;z-index:5}
+#countIn span{position:absolute;left:0;right:0;top:18px;margin:auto;width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:104px;font-weight:800;line-height:1;color:#fff;background:var(--gold);box-shadow:0 6px 24px rgba(0,0,0,.3);animation:countpop 1s ease-out both}
+@keyframes countpop{0%{transform:scale(.4);opacity:0}18%{transform:scale(1.08);opacity:1}30%{transform:scale(1)}85%{opacity:1}100%{opacity:.15;transform:scale(.92)}}
+@media (prefers-reduced-motion:reduce){#countIn span{animation:none}}
 #forgeScene{height:clamp(90px,16vh,160px);margin:6px 0 0}
 #forgeScene svg{display:block;width:100%;height:100%}
 .hammer{transform-box:view-box;transform-origin:272px 66px}
@@ -227,7 +231,16 @@ button:disabled{opacity:.45;cursor:default}
 @keyframes wobble{25%{transform:rotate(-14deg)}75%{transform:rotate(12deg)}}
 @keyframes splash{40%{transform:translateY(8px)}}
 #scoreStrip{margin:6px 0 0;background:#fffdf6;border:1px solid #e6dcc4;border-radius:10px}
-#scoreStrip .sheet{will-change:transform}
+#scoreStrip .sheet{will-change:transform;position:relative}
+#scoreStrip .tap{position:absolute;bottom:4px;width:0;height:0;margin-left:-7px;border:7px solid transparent;border-bottom:12px solid #3b48d1;pointer-events:none}
+#scoreStrip .tap.wrong{border-bottom-color:#b42318}
+#scoreStrip{position:relative;overflow:hidden}
+#beatDots{display:flex;justify-content:center;align-items:center;gap:14px;margin:8px 0 0}
+#beatDots span{width:30px;height:30px;border-radius:50%;border:3px solid #c9c4b6;background:#f6f2e6;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#8a8475;transition:transform .08s,background .08s}
+#beatDots span.child{border-color:#d2a12a;color:#9a7412}
+#beatDots span.now{background:#3b48d1;border-color:#3b48d1;color:#fff;transform:scale(1.22)}
+#beatDots span.child.now{background:#d2a12a;border-color:#d2a12a;color:#fff}
+#beatDots .label{width:auto;height:auto;border:0;background:none;font-weight:600;font-size:14px;color:var(--muted)}
 #scoreStrip svg{display:block}
 #scoreStrip .cursor{position:absolute;top:4px;bottom:4px;left:0;width:3px;border-radius:2px;background:rgba(59,72,209,.55);pointer-events:none}
 @media (prefers-reduced-motion:reduce){#journey .traveller{animation:none!important}}
@@ -363,8 +376,10 @@ button:disabled{opacity:.45;cursor:default}
     <div id="battlefield" hidden></div>
     <div id="journey" hidden aria-hidden="true"></div>
     <div id="scoreStrip" hidden></div>
+    <div id="beatDots" hidden aria-hidden="true"></div>
     <div id="dashHud" hidden><span id="dashClock" aria-label="Time">0.0</span><div id="dashTrack" aria-hidden="true"></div></div>
     <div id="heat" hidden><div id="heatFill"></div></div>
+    <div id="countIn" hidden aria-live="assertive"></div>
     <div id="stave"></div>
     <p id="feedback" aria-live="assertive"></p>
     <canvas id="keys" aria-label="Keyboard: tap a key to play it"></canvas>

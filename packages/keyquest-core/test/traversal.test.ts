@@ -81,6 +81,12 @@ describe('Traversal', () => {
     expect(judgeStep(60, 10, [{ midi: 72, time: 10 }], true).result).toBe('sure');
   });
 
+  it('says how early a note played well before its beat was', () => {
+    expect(judgeStep(60, 10, [{ midi: 60, time: 9.2 }])).toEqual({ result: 'splash', offset: expect.closeTo(-0.8) });
+    expect(judgeStep(60, 10, [{ midi: 60, time: 8 }])).toEqual({ result: 'splash', offset: null });
+    expect(judgeStep(60, 10, [{ midi: 62, time: 9.2 }])).toEqual({ result: 'splash', offset: null });
+  });
+
   it('scores a journey, and moves the stage and tempo on', () => {
     const sure = { result: 'sure' as const, offset: 0 };
     const all = scoreJourney(Array(8).fill(sure));

@@ -124,3 +124,16 @@ describe('progress', () => {
     expect(parseSave({ ...old, players: [{ ...old.players[0], gold: -4, scraps: { plate: 2, greatsword: 1, bad: 'x' } }] }).players[0]).toMatchObject({ gold: 0, scraps: 3 });
   });
 });
+
+describe('the village green', () => {
+  it('starts gently: right hand only, around treble G, widening by wave', () => {
+    const names = (w: number) => siegeTargets({ roads: 'green', wave: w }, null, new StatsBook()).pool.map((n) => n.key);
+    const all = [1, 2, 3, 6].map((w) => siegeTargets({ roads: 'green', wave: w }, null, new StatsBook()).pool);
+    expect(all.flat().every((n) => n.clef === 'treble')).toBe(true);
+    expect(names(1)).toEqual(['treble:F4', 'treble:G4', 'treble:A4']);
+    expect(names(2)).toHaveLength(5);
+    expect(names(3)).toHaveLength(7);
+    expect(ROADS[0]!.id).toBe('green');
+    expect(finestTier({ roads: 'green', wave: 1 })).toBe(finestTier({ roads: 'landmarks', wave: 1 }));
+  });
+});
