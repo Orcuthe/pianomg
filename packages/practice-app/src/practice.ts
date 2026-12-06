@@ -12,7 +12,7 @@ import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { LISTENING_OFF_LINE, MODES, MODE_ORDER, modeLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
-import type { Step } from './next-step.js';
+import { GOOD, type Step } from './next-step.js';
 import { stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
 
@@ -67,6 +67,9 @@ export class PracticeScreen {
   /** Finger numbers for notes the score leaves without one. */
   private fingering: FingeringResult | null = null;
   private saveTimer = 0;
+  private roundTimer = 0;
+  /** The step Carry on (or the piece page) opened the piece on, if any. */
+  private step: Step | undefined;
   /** The wrong note on show, and until when (performance.now() ms). */
   private wrongNote: { note: WrongNote; until: number } | null = null;
   /** Which parts of the screen are open. */
@@ -145,6 +148,7 @@ export class PracticeScreen {
     const id = ++this.loadId;
     this.close();
     this.piece = piece;
+    this.step = undefined;
     this.score = loadScore(piece.data);
     this.fingering = suggestFingering(this.score);
     this.sections = this.library.sections(piece);
@@ -265,6 +269,7 @@ export class PracticeScreen {
       if (!s.joinIn) this.setJoinIn(true);
     }
     player.pause();
+    this.step = step;
     if (step.bars) player.setLoopBars(step.bars[0], step.bars[1]);
     else player.clearLoop();
     player.seekToBar(step.bars?.[0] ?? 0);
@@ -370,14 +375,17 @@ export class PracticeScreen {
           const report = waitReport(score, wait.results);
           rounds++;
           wait.reset();
-          // Round and round until every note is right first time, or Pause.
-          if (report.overall >= 100) {
+          // Round and round until mastered (a Carry on step's pass mark, otherwise every note right first time), or Pause.
+          const target = this.stepTarget('wait');
+          if (report.overall >= target) {
             player.pause();
             this.finishRun(report, 'wait');
-            this.say(`Perfect! Every note right, round ${rounds}.`, 'good');
+            this.say(target < 100 ? `Mastered! ${report.overall}%, round ${rounds}.` : `Perfect! Every note right, round ${rounds}.`, 'good');
+            this.showRound(rounds, report.overall, true);
             return;
           }
           this.finishRun(report, 'wait', false);
+          this.showRound(rounds, report.overall, false);
           // The music plays on to the end of the loop, counts in a bar, and waits again once it comes round.
           if (player.isPlaying) {
             wrapping = true;
@@ -410,9 +418,23 @@ export class PracticeScreen {
     } else if (next === 'along') {
       const scorer = new FlowScorer(score, playerTimeline(player), { hands: learner });
       this.scorer = scorer;
+      const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
+      // What this attempt (or this round of a loop) is marked on: only its own results, and only the bars
+      // being practised. Notes before where the pupil started (or before a loop, such as its lead-in bar)
+      // aren't theirs to play, so they mustn't count as missed.
+      let passFrom = 0;
+      let fromBar = barAt(player.position);
+      const practised = (r: { measureIndex: number }) => {
+        const loop = player.loop;
+        const [lo, hi] = loop ? this.loopBars(loop) : [fromBar, Infinity];
+        return r.measureIndex >= lo && r.measureIndex <= hi;
+      };
+      const attempt = () => flowReport(score, scorer.results.slice(passFrom).filter(practised));
       const words = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: 'Missed one', wrong: 'Wrong note' } as const;
       this.unhook.push(
         scorer.onResult((r) => {
+          // Notes outside the bars being practised (such as before a loop) aren't the pupil's to play: say nothing.
+          if (!practised(r)) return;
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
           this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh');
@@ -423,7 +445,7 @@ export class PracticeScreen {
         player.on('statechange', (state) => {
           if (state === 'ended') {
             scorer.finish();
-            this.finishRun(flowReport(score, scorer.results), 'along');
+            this.finishRun(attempt(), 'along');
           }
           if (state === 'playing') this.hideReport();
         }),
@@ -439,24 +461,37 @@ export class PracticeScreen {
           const loop = comingRound;
           comingRound = null;
           if (loop) {
-            const report = flowReport(score, scorer.results);
+            // Settle the round just played (its last notes too), then mark that round alone.
             scorer.newPass(loop.start, loop.end);
+            const report = attempt();
+            passFrom = scorer.results.length;
             rounds++;
-            // Round and round, with a bar's lead-in each time, until it's all perfect or Pause.
-            if (report.overall >= 100) {
+            // Round and round, with a bar's lead-in each time, until it's mastered or Pause. A step Carry on
+            // chose is mastered at its pass mark (then Carry on moves on); otherwise only all perfect stops it.
+            const target = this.stepTarget('along');
+            if (report.overall >= target) {
               player.pause();
               this.finishRun(report, 'along');
-              this.say(`Perfect! 100%, round ${rounds}.`, 'good');
+              this.say(target < 100 ? `Mastered! ${report.overall}%, round ${rounds}.` : `Perfect! 100%, round ${rounds}.`, 'good');
+              this.showRound(rounds, report.overall, true);
             } else {
               this.finishRun(report, 'along', false);
               this.say(`Round ${rounds}: ${report.overall}%. Round again!`, report.overall >= 80 ? 'good' : 'meh');
+              this.showRound(rounds, report.overall, false);
             }
           } else {
             // A fresh attempt from here: notes already played can be played again.
             scorer.rewind(at);
+            passFrom = scorer.results.length;
+            fromBar = barAt(at);
             this.clearWrong();
             this.say('', '');
           }
+        } else if (!player.isPlaying && at > last + 1e-6) {
+          // Moved on while stopped (a tap on a later bar): a fresh attempt from there.
+          scorer.rewind(at);
+          passFrom = scorer.results.length;
+          fromBar = barAt(at);
         }
         last = at;
         // Not during a count-in: the lead-in before a loop comes round counts down from before the loop.
@@ -791,6 +826,29 @@ export class PracticeScreen {
     $('modePick').hidden = true;
     $('modeIntro').hidden = false;
     $<HTMLButtonElement>('introStart').focus();
+  }
+
+  /**
+   * The score a loop round must reach to stop going round. On the step Carry on chose (same activity, same
+   * bars), its pass mark, so the pupil moves on once it's mastered; otherwise only a perfect round.
+   */
+  private stepTarget(mode: 'wait' | 'along'): number {
+    const step = this.step;
+    const loop = this.player?.loop;
+    if (!step?.bars || step.activity !== mode || !loop) return 100;
+    const [from, to] = this.loopBars(loop);
+    return from === step.bars[0] && to === step.bars[1] ? GOOD : 100;
+  }
+
+  /** A loop round's score, big over the music for a moment, so it isn't missed. */
+  private showRound(round: number, score: number, done: boolean) {
+    const box = $('roundScore');
+    window.clearTimeout(this.roundTimer);
+    $('roundNum').textContent = `${score}%`;
+    $('roundWhat').textContent = done ? (score >= 100 ? 'Perfect!' : 'Mastered!') : `Round ${round}`;
+    box.dataset.tone = done || score >= GOOD ? 'good' : score >= 70 ? 'meh' : 'bad';
+    box.hidden = false;
+    this.roundTimer = window.setTimeout(() => (box.hidden = true), done ? 4000 : 2500);
   }
 
   private say(text: string, tone: '' | 'good' | 'bad' | 'meh') {
