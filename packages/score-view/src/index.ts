@@ -12,6 +12,7 @@ export {
   type PositionSource,
   type PlayedMark,
   type LoopLayoutOptions,
+  type NoteMark,
 } from './view.js';
 export { layoutMusicXml, loopLayout, type LayoutBar, type XmlTools } from './layout-xml.js';
 export { placeOnStaff, type SpelledPitch, type ClefLike } from './played-mark.js';

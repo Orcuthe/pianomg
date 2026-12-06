@@ -16,6 +16,8 @@ import { GOOD, type Step } from './next-step.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { carryOn, stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
+import { HearingGuard, LEARN_NOTES, PLAY_IN_TIME, cantHear } from './hearing.js';
+import type { NoteResult } from '@pianomg/performance-matcher';
 
 interface ViewModeElement extends HTMLElement {
   value: string;
@@ -94,6 +96,12 @@ export class PracticeScreen {
   private copySectionWanted: number | undefined;
   /** The name of who is practising, to talk to them; null when nobody has been added. */
   pupilName: string | null = null;
+  /** Notices when nothing at all is arriving from the input while the pupil should be playing. */
+  private guard = new HearingGuard(PLAY_IN_TIME);
+  /** Play in time slowed down because nothing was heard: the speed it was at, to go back to. */
+  private slowedFrom: number | null = null;
+  /** "I can't hear you" is showing. */
+  private cantHearShown = false;
 
   constructor(
     private readonly library: Library,
@@ -124,6 +132,7 @@ export class PracticeScreen {
     });
     this.wire();
     this.setPrefs(prefs);
+    window.setInterval(() => this.checkHearing(), 500);
   }
 
   get mode(): PracticeMode {
@@ -389,12 +398,16 @@ export class PracticeScreen {
       /** The learner finished the loop, and the music is playing on to its end before going round. */
       let wrapping = false;
       let rounds = 0;
+      /** Steps where a wrong key came first: their notes go gold, not green. */
+      const stumbled = new Set<number>();
       this.unhook.push(
         wait.on('correct', (e) => {
+          this.sheet?.markNote(e.step.beat, e.midi, stumbled.has(e.step.index) ? 'close' : 'hit');
           this.clearWrong();
           if (e.remaining.length) this.say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good');
         }),
         wait.on('wrong', (e) => {
+          stumbled.add(e.step.index);
           const due = e.step.notes.filter((n) => wait.waitingFor.includes(n.pitch.midi)).map((n) => n.pitch);
           const wrong = describeWrong(e.midi, due, score.measures[e.step.measureIndex]?.keyFifths);
           this.showWrong(wrong, 'wait');
@@ -412,6 +425,8 @@ export class PracticeScreen {
           const report = waitReport(score, wait.results);
           rounds++;
           wait.reset();
+          stumbled.clear();
+          this.sheet?.clearNoteMarks();
           // Round and round until mastered (a Carry on step's pass mark, otherwise every note right first time), or Pause.
           const target = this.stepTarget('wait');
           if (report.overall >= target) {
@@ -472,6 +487,8 @@ export class PracticeScreen {
         scorer.onResult((r) => {
           // Notes outside the bars being practised (such as before a loop) aren't the pupil's to play: say nothing.
           if (!practised(r)) return;
+          if (r.grade === 'missed') this.guard.missed();
+          this.markOnSheet(r);
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
           this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh');
@@ -500,6 +517,7 @@ export class PracticeScreen {
           if (loop) {
             // Settle the round just played (its last notes too), then mark that round alone.
             scorer.newPass(loop.start, loop.end);
+            this.sheet?.clearNoteMarks();
             const report = attempt();
             passFrom = scorer.results.length;
             rounds++;
@@ -522,6 +540,7 @@ export class PracticeScreen {
             passFrom = scorer.results.length;
             fromBar = barAt(at);
             this.clearWrong();
+            this.sheet?.clearNoteMarks();
             this.say('', '');
           }
         } else if (!player.isPlaying && at > last + 1e-6) {
@@ -557,6 +576,9 @@ export class PracticeScreen {
 
   private heard(note: HeardNote) {
     if (note.type !== 'on') return;
+    // Something arrived from the input, right or wrong: it can hear.
+    this.guard.heard(performance.now() / 1000);
+    if (this.cantHearShown) this.hideCantHear(true);
     // A sheet or card is open (Start, Next): a note there is for its button (middle C), not the music.
     if (document.querySelector('dialog[open]')) return;
     this.endIntro();
@@ -719,6 +741,16 @@ export class PracticeScreen {
       },
       show: () => this.showCopy(),
       ready: () => this.layoutReady(),
+      result: (r) => this.markOnSheet(r),
+      newTry: () => this.sheet?.clearNoteMarks(),
+      silent: (stopped) => {
+        if (stopped) this.showCantHear(true);
+        else {
+          const input = this.listening.mode;
+          const what = input === 'mic' ? ' If you were playing, the microphone isn’t hearing you.' : input === 'piano' ? ' If you were playing, no notes are reaching me from the piano.' : '';
+          this.say(`I didn’t hear you play. After the count of 3, 2, 1 it’s your turn.${what}`, 'bad');
+        }
+      },
       latency: () => {
         const ctx = audio.ctx;
         return ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
@@ -1175,6 +1207,10 @@ export class PracticeScreen {
       cursor: cssColour('--cursor'),
       loop: cssColour('--loopBand'),
       wrong: cssColour('--wrong'),
+      hit: cssColour('--ok'),
+      close: cssColour('--warn'),
+      // Grey, not red: the right hand's notes are already red-orange.
+      missed: cssColour('--muted'),
       suggested: cssColour('--muted'),
     };
   }
@@ -1315,6 +1351,77 @@ export class PracticeScreen {
     play.disabled = $<HTMLButtonElement>('restart').disabled = !this.player;
   }
 
+  /** Colour a judged note on the sheet: green right, gold a bit early or late, red missed. */
+  private markOnSheet(r: NoteResult) {
+    if (!this.sheet || r.grade === 'wrong') return;
+    const mark = r.grade === 'perfect' || r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';
+    this.sheet.markNote(r.beat, r.midi, mark);
+  }
+
+  /**
+   * Twice a second: is the pupil meant to be playing, and has anything been heard? In Play in time,
+   * after a while with nothing heard the music slows, then stops; in Learn the notes it just says so.
+   * Copy me notices for itself, a turn at a time.
+   */
+  private checkHearing() {
+    const player = this.player;
+    const now = performance.now() / 1000;
+    const mode = this.mode;
+    const should =
+      !!player && this.listening.judging && !document.querySelector('dialog[open]') &&
+      ((mode === 'along' && player.isPlaying && player.state !== 'counting-in') || (mode === 'wait' && player.isPlaying));
+    if (!should) {
+      if (this.guard.armed) this.guard.disarm();
+      if (this.slowedFrom !== null && !player?.isPlaying) this.restoreSpeed();
+      return;
+    }
+    this.guard.rules = mode === 'wait' ? LEARN_NOTES : PLAY_IN_TIME;
+    this.guard.arm(now);
+    const silence = this.guard.check(now);
+    if (silence === 'fine') return;
+    if (mode === 'along' && silence === 'stop') {
+      this.restoreSpeed();
+      player!.pause();
+      this.guard.disarm();
+      this.showCantHear(true);
+      return;
+    }
+    if (mode === 'along') {
+      // Slow down gently, to no slower than 60% of the speed chosen, while waiting to hear something.
+      if (this.slowedFrom === null) this.slowedFrom = player!.speed;
+      const floor = this.slowedFrom * 0.6;
+      if (player!.speed > floor + 1e-3) player!.setSpeed(Math.max(floor, player!.speed * 0.95));
+    }
+    if (!this.cantHearShown) this.showCantHear(false);
+  }
+
+  private restoreSpeed() {
+    const from = this.slowedFrom;
+    this.slowedFrom = null;
+    if (from !== null && this.player && Math.abs(this.player.speed - from) > 1e-3) this.player.setSpeed(from);
+  }
+
+  /** "I can't hear you", big over the music, with what to check and a button to go and check it. */
+  private showCantHear(stopped: boolean) {
+    const words = cantHear(this.listening.mode, $('listenStatus').dataset.problem === 'true' ? $('listenStatus').textContent : null);
+    $('cantHearTitle').textContent = stopped ? `${words.title}, so I’ve stopped` : `${words.title}…`;
+    $('cantHearText').textContent = words.text;
+    const check = $<HTMLButtonElement>('cantHearCheck');
+    check.hidden = !words.check;
+    check.textContent = words.check ?? '';
+    $('cantHear').hidden = false;
+    this.cantHearShown = true;
+    this.say(stopped ? `${words.title}.` : `${words.title}…`, 'bad');
+  }
+
+  /** Hide it: `heard` when a note has just come in (say so for a moment). */
+  private hideCantHear(heard = false) {
+    $('cantHear').hidden = true;
+    this.cantHearShown = false;
+    this.restoreSpeed();
+    if (heard) this.say('I can hear you now ✓', 'good');
+  }
+
   /** A message on the practice screen itself, such as a listening problem. Empty hides it. */
   alert(text: string, settingsLink = false): void {
     const el = $('listenAlert');
@@ -1349,7 +1456,8 @@ export class PracticeScreen {
     // Copy me sets the loop, speed and click turn by turn; the piece's own choices stay as they were.
     if (!p || !this.settings || this.mode === 'copy') return;
     const change: Partial<PieceSettings> = {
-      speed: p.speed,
+      // Slowed down for a moment because nothing was heard: keep the speed the pupil chose.
+      speed: this.slowedFrom ?? p.speed,
       loopBars: p.loop ? this.loopBars(p.loop) : null,
       metronome: p.metronomeOn,
     };
@@ -1443,6 +1551,18 @@ export class PracticeScreen {
   }
 
   private wire() {
+    $('cantHearCheck').addEventListener('click', () => {
+      this.hideCantHear();
+      this.pause();
+      location.hash = '#/settings';
+      // Once Settings shows, bring the input and piano cards into view.
+      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(this.listening.mode === 'piano' ? 'pianoCard' : 'listeningSetting')?.scrollIntoView({ behavior: 'smooth', block: 'center' })));
+    });
+    $('cantHearOk').addEventListener('click', () => {
+      this.hideCantHear();
+      // Start counting afresh.
+      this.guard.disarm();
+    });
     const chordLoop = () => {
       if (document.body.dataset.screen === 'practice' && this.backing) this.showChord();
       requestAnimationFrame(chordLoop);

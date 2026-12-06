@@ -21,6 +21,12 @@ export interface ScoreViewColors {
   suggested: string;
   /** The fixed play line of the `line` layout. */
   playLine: string;
+  /** A note played right and in time. */
+  hit: string;
+  /** The right note, a little early or late. */
+  close: string;
+  /** A note that was due and not played. */
+  missed: string;
 }
 
 export interface ScoreViewOptions {
@@ -72,7 +78,13 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   wrong: '#c2187a',
   suggested: '#6b6b7b',
   playLine: 'rgba(242, 84, 45, 0.85)',
+  hit: '#17a34a',
+  close: '#d99a00',
+  missed: '#d32f2f',
 };
+
+/** How a note the learner was due to play went: right, close (early or late), or missed. */
+export type NoteMark = 'hit' | 'close' | 'missed';
 
 /** Options for `showLoop`. */
 export interface LoopLayoutOptions {
@@ -172,6 +184,8 @@ export class ScoreView {
   private pending: Promise<void> = Promise.resolve();
   /** The bar of the score (as played) the cursor is in. */
   private playedNow = 0;
+  /** Noteheads coloured by `markNote`, with the colour each had, to put back. */
+  private marked: Array<{ el: Element; fill: string | null; stroke: string | null }> = [];
 
   private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions, xml: string) {
     this.container = container;
@@ -297,6 +311,86 @@ export class ScoreView {
   markPlayed(mark: PlayedMark | null): void {
     this.played = mark;
     this.drawPlayed();
+  }
+
+  /**
+   * Colour how a due note went: `hit` green, `close` gold (early or late), `missed` red. A hit or a
+   * close one also swells for a moment, so it's seen as it happens. `beat` and `midi` are the note's
+   * in the score; on a written-out loop the mark goes on the round the cursor is in. The marks stay
+   * until `clearNoteMarks()` or the sheet is redrawn.
+   */
+  markNote(beat: number, midi: number, mark: NoteMark): void {
+    const heads = this.noteheadsAt(beat, midi);
+    if (heads.length === 0) return;
+    const colour = this.options.colors[mark];
+    for (const el of heads) {
+      this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke') });
+      el.setAttribute('fill', colour);
+      el.setAttribute('stroke', colour);
+      const html = el as unknown as HTMLElement;
+      if (mark !== 'missed' && typeof html.animate === 'function') {
+        html.style.transformBox = 'fill-box';
+        html.style.transformOrigin = 'center';
+        html.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.55)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+      }
+    }
+  }
+
+  /** Put every note marked by `markNote` back as it was (such as when a loop goes round). */
+  clearNoteMarks(): void {
+    for (const m of this.marked) {
+      if (m.fill === null) m.el.removeAttribute('fill');
+      else m.el.setAttribute('fill', m.fill);
+      if (m.stroke === null) m.el.removeAttribute('stroke');
+      else m.el.setAttribute('stroke', m.stroke);
+    }
+    this.marked = [];
+  }
+
+  /** The drawn noteheads for a score note: in the drawn bar the cursor is in (or last passed) for its bar. */
+  private noteheadsAt(beat: number, midi: number): Element[] {
+    const measures = this.score.measures;
+    const played = this.playedAt(beat);
+    const measure = measures[played];
+    if (!measure || this.drawn.length === 0) return [];
+    let drawnIndex: number;
+    if (!this.bars) drawnIndex = this.writtenOf(played);
+    else {
+      // A written-out loop draws its bars several times: take the copy the cursor is in or has just left.
+      const now = this.map[this.current]?.beat ?? 0;
+      const copies = this.drawn.map((d, i) => ({ d, i })).filter(({ d }) => d.source === played);
+      if (copies.length === 0) return [];
+      const passed = copies.filter(({ d }) => d.start <= now + 0.01);
+      drawnIndex = (passed.length ? passed[passed.length - 1]! : copies[0]!).i;
+    }
+    const within = beat - measure.start;
+    const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
+    const staves = list[drawnIndex] ?? [];
+    for (const graphical of staves) {
+      for (const entry of graphical?.staffEntries ?? []) {
+        const at = (entry.relInMeasureTimestamp?.RealValue ?? -1) * 4;
+        if (Math.abs(at - within) > 0.01) continue;
+        for (const voice of entry.graphicalVoiceEntries ?? []) {
+          const notes = (voice.notes ?? []) as MarkableNoteLike[];
+          const note = notes.find((n) => !n.sourceNote.isRest() && (n.sourceNote.halfTone ?? -99) + 12 === midi);
+          if (!note) continue;
+          let heads: Element[] = [];
+          try {
+            heads = (note.getNoteheadSVGs?.() ?? []).filter(Boolean) as Element[];
+          } catch {
+            heads = [];
+          }
+          // A chord's heads come lowest first: pick this note's.
+          if (heads.length > 1) {
+            const order = notes.filter((n) => !n.sourceNote.isRest()).map((n) => n.sourceNote.halfTone ?? 0).sort((a, b) => a - b);
+            const rank = order.indexOf(note.sourceNote.halfTone ?? 0);
+            if (heads.length === order.length && rank >= 0) heads = [heads[rank]!];
+          }
+          if (heads.length) return heads;
+        }
+      }
+    }
+    return [];
   }
 
   /** The bar the cursor is in, 0-based. */
@@ -687,6 +781,8 @@ export class ScoreView {
     this.addSuggestedFingers();
     this.osmd.Zoom = o.zoom;
     this.osmd.render();
+    // A new drawing: the marked noteheads have gone with the old one.
+    this.marked = [];
     const line = o.layout === 'line';
     this.container.style.overflow = line ? 'hidden' : '';
     const svg = this.svg();
@@ -1065,6 +1161,9 @@ interface BoxLike {
 interface GraphicalNoteLike {
   PositionAndShape: BoxLike;
   sourceNote: SourceNoteLike;
+}
+interface MarkableNoteLike extends GraphicalNoteLike {
+  getNoteheadSVGs?(): Array<Element | null | undefined>;
 }
 interface CursorNoteLike extends GraphicalNoteLike {
   parentVoiceEntry?: { parentStaffEntry?: { parentMeasure?: GraphicalMeasureLike } };

@@ -1,7 +1,7 @@
 import type { Hand, Score } from '@pianomg/score-model';
 import type { PracticePlayer } from '@pianomg/practice-player';
 import { scoreWord } from './score-words.js';
-import { FlowScorer, flowReport, playerTimeline, type HeardNote, type Timeline } from '@pianomg/performance-matcher';
+import { FlowScorer, flowReport, playerTimeline, type HeardNote, type NoteResult, type Timeline } from '@pianomg/performance-matcher';
 import type { Chunk, CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
 
 /** What a Copy me session needs from the practice screen. */
@@ -31,7 +31,19 @@ export interface CopyMeHost {
   latency(): number;
   /** Resolves once the screen is ready for the music to start (the sheet music redrawn for the new bars). */
   ready?(): Promise<void>;
+  /** Each of the pupil's notes as it is judged, to show on the music. */
+  result?(r: NoteResult): void;
+  /** The pupil's turn is starting: clear the last one's marks. */
+  newTry?(): void;
+  /**
+   * Nothing at all was heard in the pupil's turn (not marked: it may be the piano, not the pupil).
+   * `stopped`: two turns in a row, so Copy me has stopped.
+   */
+  silent?(stopped: boolean): void;
 }
+
+/** Silent turns in a row before Copy me stops and says it can't hear. */
+const SILENT_TURNS = 2;
 
 /**
  * - example: PianOMG's loop.
@@ -88,6 +100,9 @@ export class CopyMeSession {
   private decided = false;
   /** The music is set to stop at the end of the pupil's loop. */
   private stopping = false;
+  /** Notes heard in the pupil's turn (and just after it), and silent turns in a row. */
+  private heardInTry = 0;
+  private silentTurns = 0;
 
   constructor(private readonly host: CopyMeHost) {
     const { player } = host;
@@ -180,6 +195,7 @@ export class CopyMeSession {
   }
 
   heard(note: HeardNote): void {
+    if (note.type === 'on' && (this.phase === 'try' || this.phase === 'judging')) this.heardInTry++;
     if (this.phase !== 'try' || note.type !== 'on') return;
     this.scorer?.heard(note);
   }
@@ -267,7 +283,17 @@ export class CopyMeSession {
     this.setHands('try');
     // After the pupil's loop, straight back round to PianOMG's: the pupil was counted in once, at the start.
     player.setLoopCountIn(0);
-    this.scorer = new FlowScorer(score, this.timeline(), { hands: learner });
+    this.heardInTry = 0;
+    this.host.newTry?.();
+    const scorer = new FlowScorer(score, this.timeline(), { hands: learner });
+    this.scorer = scorer;
+    if (this.host.result) {
+      const show = this.host.result;
+      const chunk = this.host.coach.chunk;
+      scorer.onResult((r) => {
+        if (r.measureIndex >= chunk.from && r.measureIndex <= chunk.to) show(r);
+      });
+    }
   }
 
   /**
@@ -318,6 +344,34 @@ export class CopyMeSession {
     if (this.phase !== 'judging' || !scorer) return;
     const chunk = coach.chunk;
     scorer.finish();
+    // Nothing at all heard: perhaps the piano isn't reaching the app. Don't mark it (it would slow down
+    // for nothing); say so, and after a second silent turn, stop.
+    if (this.heardInTry === 0) {
+      this.scorer = null;
+      this.silentTurns++;
+      const stop = this.silentTurns >= SILENT_TURNS;
+      this.host.silent?.(stop);
+      if (stop) {
+        this.silentTurns = 0;
+        this.phase = 'idle';
+        player.pause();
+        this.banner(null, 'app', '', true);
+        return;
+      }
+      if (!player.isPlaying) {
+        this.phase = 'between';
+        this.timer = window.setTimeout(() => {
+          if (this.phase === 'between') this.startTurn();
+        }, PAUSE_SLOWER * 1000);
+        return;
+      }
+      this.phase = 'example';
+      this.clickOn = false;
+      this.started = false;
+      this.announce = true;
+      return;
+    }
+    this.silentTurns = 0;
     const mine = scorer.results.filter((r) => r.measureIndex >= chunk.from && r.measureIndex <= chunk.to);
     const report = flowReport(score, mine);
     const outcome = coach.record({ score: mine.length ? report.overall : 0 });
