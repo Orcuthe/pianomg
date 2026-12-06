@@ -152,7 +152,8 @@ export class PiecePage {
   /** One of the four activities, on the bars Carry on is working on (or from the start). */
   private activityStep(mode: PracticeMode): Step {
     const section = this.next?.section !== undefined ? this.sections[this.next.section] : this.sections[0];
-    const bars: [number, number] | null = section ? [section.from, section.to] : null;
+    // Listen plays the whole piece from the start, with no loop; the others work on Carry on's section.
+    const bars: [number, number] | null = section && mode !== 'listen' ? [section.from, section.to] : null;
     const speed = mode === 'along' && this.next?.activity === 'along' ? this.next.speed : mode === 'copy' ? 0.6 : 1;
     return { activity: mode, bars, speed, section: section?.index, why: '' };
   }
