@@ -4,6 +4,7 @@ import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
@@ -54,6 +55,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Digital pianos for the app, over android.media.midi (Android 6 and later). The app's WebView has
@@ -104,6 +106,21 @@ public class NativeMidiPlugin extends Plugin {
     private final Map<String, JSObject> found = new HashMap<>();
     private boolean paused = false;
     private final ArrayDeque<String> log = new ArrayDeque<>();
+
+    // What has come from our Bluetooth piano since it connected, for the Bluetooth check. Written
+    // on Android's MIDI thread, read on the main thread.
+    private final AtomicLong bleBytes = new AtomicLong();
+    private final AtomicLong bleNotes = new AtomicLong();
+    private volatile long bleLastAt = 0;
+    private long bleConnectedAt = 0;
+    private int linkMisses = 0;
+
+    /** How often the watchdog asks Android whether the piano's link is really there. */
+    private static final long WATCH_MS = 5000;
+    /** How long the app may sit in the background holding the piano before letting it go. */
+    private static final long RELEASE_AFTER_MS = 60000;
+    /** How long the Bluetooth check listens for the piano advertising itself as free. */
+    private static final long CHECK_LISTEN_MS = 5000;
 
     private static final class Opened {
         final MidiDeviceInfo info;
@@ -183,6 +200,9 @@ public class NativeMidiPlugin extends Plugin {
     protected void handleOnPause() {
         // Android throttles searches in the background; stop and pick up again on return.
         paused = true;
+        // Let another tablet have the piano if this one is left in the background.
+        handler.removeCallbacks(releaseInBackground);
+        if (bleDevice != null) handler.postDelayed(releaseInBackground, RELEASE_AFTER_MS);
         if (activeScan != null) {
             boolean search = scanIsSearch;
             stopScan();
@@ -193,6 +213,7 @@ public class NativeMidiPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         paused = false;
+        handler.removeCallbacks(releaseInBackground);
         if (running && bleDevice == null && rememberedAddress() != null && !"connecting".equals(state)) waitForPiano();
     }
 
@@ -245,7 +266,7 @@ public class NativeMidiPlugin extends Plugin {
         for (int i = 0; i < info.getOutputPortCount(); i++) {
             MidiOutputPort port = device.openOutputPort(i);
             if (port == null) continue;
-            port.connect(new Framer(deviceId));
+            port.connect(new Framer(deviceId, ours));
             entry.ports.add(port);
         }
         opened.put(info.getId(), entry);
@@ -586,6 +607,7 @@ public class NativeMidiPlugin extends Plugin {
                 }
                 bleDevice = midiDevice;
                 failedConnects = 0;
+                startedWatching();
                 note("Connected in " + (System.currentTimeMillis() - started) / 100 / 10.0 + " s.");
                 setState("connected", null);
                 attachBle();
@@ -626,6 +648,7 @@ public class NativeMidiPlugin extends Plugin {
             }
             bleDevice = midiDevice;
             failedConnects = 0;
+            startedWatching();
             note("Using " + rememberedName() + ", already connected through another app.");
             setState("connected", null);
             attachBle();
@@ -677,6 +700,7 @@ public class NativeMidiPlugin extends Plugin {
     }
 
     private void disconnectPiano() {
+        handler.removeCallbacks(watchdog);
         connectingAddress = null;
         handler.removeCallbacks(connectTimeout);
         if (bleDevice == null) return;
@@ -684,6 +708,196 @@ public class NativeMidiPlugin extends Plugin {
         closeQuietly(bleDevice);
         bleDevice = null;
         sendDevices();
+    }
+
+    // ---------------------------------------------------------------- watching the link
+
+    /** A new connection: count from zero, and start checking it's really there. */
+    private void startedWatching() {
+        bleBytes.set(0);
+        bleNotes.set(0);
+        bleLastAt = 0;
+        bleConnectedAt = System.currentTimeMillis();
+        linkMisses = 0;
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, WATCH_MS);
+    }
+
+    /**
+     * Android doesn't always report a Bluetooth piano going (taken by another tablet, say), which
+     * left the app saying "connected" with nothing arriving. So ask Android about the link itself
+     * every few seconds; two "disconnected" answers in a row and the piano is treated as lost.
+     */
+    private final Runnable watchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (bleDevice == null) return;
+            String address = bluetoothAddress(bleDevice.getInfo());
+            if (address == null) address = rememberedAddress();
+            String link = address != null ? linkState(address) : "unknown";
+            if ("disconnected".equals(link)) linkMisses++;
+            else linkMisses = 0;
+            if (linkMisses >= 2) {
+                note("Android says the link to the piano has gone, though it wasn't reported. Reconnecting.");
+                linkMisses = 0;
+                disconnectPiano();
+                lostPiano();
+                return;
+            }
+            handler.postDelayed(this, WATCH_MS);
+        }
+    };
+
+    /** The piano's Bluetooth link as Android sees it, whichever app holds it. */
+    private String linkState(String address) {
+        BluetoothManager bm = (BluetoothManager) getContext().getSystemService(Context.BLUETOOTH_SERVICE);
+        BluetoothAdapter adapter = adapter();
+        if (bm == null || adapter == null || !adapter.isEnabled()) return "unknown";
+        try {
+            int st = bm.getConnectionState(adapter.getRemoteDevice(address), BluetoothProfile.GATT);
+            if (st == BluetoothProfile.STATE_CONNECTED) return "connected";
+            if (st == BluetoothProfile.STATE_CONNECTING) return "connecting";
+            if (st == BluetoothProfile.STATE_DISCONNECTING) return "disconnecting";
+            return "disconnected";
+        } catch (SecurityException | IllegalArgumentException e) {
+            return "unknown";
+        }
+    }
+
+    private final Runnable releaseInBackground = () -> {
+        if (!paused || bleDevice == null) return;
+        note("Let the piano go after a minute in the background, so another tablet can use it.");
+        disconnectPiano();
+        setState("off", null);
+    };
+
+    /** The tablet's own name, as set in its settings, so tablets in one house can be told apart. */
+    private String tabletName() {
+        String name = null;
+        try {
+            name = Settings.Global.getString(getContext().getContentResolver(), Settings.Global.DEVICE_NAME);
+        } catch (Exception ignored) {
+        }
+        if (name == null || name.isEmpty()) {
+            try {
+                BluetoothAdapter adapter = adapter();
+                if (adapter != null) name = adapter.getName();
+            } catch (SecurityException ignored) {
+            }
+        }
+        return name != null && !name.isEmpty() ? name : Build.MODEL;
+    }
+
+    /**
+     * The Bluetooth check: what the app thinks, what Android says about the link, what has
+     * arrived from the piano, and (when this tablet isn't linked) whether the piano is
+     * advertising itself as free. Takes up to five seconds.
+     */
+    @PluginMethod
+    public void checkPiano(PluginCall call) {
+        handler.post(() -> {
+            JSObject r = new JSObject();
+            BluetoothAdapter adapter = adapter();
+            r.put("tablet", tabletName());
+            r.put("maker", Build.MANUFACTURER);
+            r.put("model", Build.MODEL);
+            r.put("android", Build.VERSION.RELEASE);
+            String app;
+            try {
+                app = getContext().getApplicationInfo().loadLabel(getContext().getPackageManager()).toString();
+            } catch (Exception e) {
+                app = getContext().getPackageName();
+            }
+            r.put("app", app);
+            r.put("bluetoothOn", adapter != null && adapter.isEnabled());
+            r.put("blocker", blocker());
+            r.put("state", state);
+            r.put("problem", problem);
+            r.put("inBackground", paused);
+            String address = rememberedAddress();
+            if (address != null) {
+                JSObject piano = new JSObject();
+                piano.put("address", address);
+                piano.put("name", rememberedName());
+                r.put("piano", piano);
+            }
+            r.put("holding", bleDevice != null);
+            r.put("listed", address != null && ensureManager() && sharedPiano(address) != null);
+            r.put("link", address != null ? linkState(address) : "unknown");
+            int ports = 0;
+            if (bleDevice != null) {
+                Opened entry = opened.get(bleDevice.getInfo().getId());
+                if (entry != null) ports = entry.ports.size();
+            }
+            r.put("ports", ports);
+            long nowMs = System.currentTimeMillis();
+            r.put("connectedSeconds", bleDevice != null && bleConnectedAt > 0 ? (nowMs - bleConnectedAt) / 1000 : -1);
+            r.put("bytes", bleBytes.get());
+            r.put("notes", bleNotes.get());
+            r.put("lastMessageSecondsAgo", bleLastAt > 0 ? (nowMs - bleLastAt) / 1000 : -1);
+            r.put("pairedInSettings", wasPairedInSettings());
+            int others = 0;
+            if (ensureManager()) {
+                for (MidiDeviceInfo info : manager.getDevices()) {
+                    if (info.getType() != MidiDeviceInfo.TYPE_BLUETOOTH) continue;
+                    String a = bluetoothAddress(info);
+                    if (a == null || !a.equals(address)) others++;
+                }
+            }
+            r.put("otherBluetoothMidi", others);
+            note("Bluetooth check: app " + state + ", link " + r.getString("link") + ", " + bleNotes.get() + " notes since connecting.");
+
+            // A piano linked to nothing advertises itself; a linked one goes quiet. If this tablet
+            // isn't linked, listen briefly: heard means it's on and free, silence means it's off,
+            // out of range, or taken by another tablet or phone.
+            boolean listen = address != null && !"connected".equals(r.getString("link")) && blocker() == null;
+            BluetoothLeScanner scanner = listen ? adapter.getBluetoothLeScanner() : null;
+            if (scanner == null) {
+                call.resolve(r);
+                return;
+            }
+            final boolean[] done = { false };
+            final ScanCallback[] holder = new ScanCallback[1];
+            Runnable finish = () -> {
+                if (done[0]) return;
+                done[0] = true;
+                try {
+                    scanner.stopScan(holder[0]);
+                } catch (SecurityException | IllegalStateException ignored) {
+                }
+                if (!r.has("advertising")) r.put("advertising", false);
+                call.resolve(r);
+            };
+            holder[0] = new ScanCallback() {
+                @Override
+                public void onScanResult(int callbackType, ScanResult result) {
+                    handler.post(() -> {
+                        if (done[0]) return;
+                        r.put("advertising", true);
+                        r.put("signal", result.getRssi());
+                        finish.run();
+                    });
+                }
+
+                @Override
+                public void onScanFailed(int errorCode) {
+                    handler.post(() -> {
+                        r.put("listenFailed", errorCode);
+                        finish.run();
+                    });
+                }
+            };
+            try {
+                scanner.startScan(
+                    Collections.singletonList(new ScanFilter.Builder().setDeviceAddress(address).build()),
+                    new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+                    holder[0]);
+            } catch (SecurityException e) {
+                call.resolve(r);
+                return;
+            }
+            handler.postDelayed(finish, CHECK_LISTEN_MS);
+        });
     }
 
     // ---------------------------------------------------------------- scanning
@@ -931,13 +1145,20 @@ public class NativeMidiPlugin extends Plugin {
         private final int[] data = new int[2];
         private int count = 0;
         private boolean inSysex = false;
+        private final boolean ours;
 
-        Framer(String deviceId) {
+        Framer(String deviceId, boolean ours) {
             this.deviceId = deviceId;
+            this.ours = ours;
         }
 
         @Override
         public void onSend(byte[] msg, int offset, int length, long timestamp) {
+            if (ours) {
+                // Anything at all, even the piano's "still here" pings, shows the link is alive.
+                bleBytes.addAndGet(length);
+                bleLastAt = System.currentTimeMillis();
+            }
             for (int i = offset; i < offset + length; i++) {
                 int b = msg[i] & 0xFF;
                 if (b >= 0xF8) continue; // clock, active sensing and other real-time bytes
@@ -970,6 +1191,7 @@ public class NativeMidiPlugin extends Plugin {
         }
 
         private void emit(int n) {
+            if (ours && (status & 0xF0) == 0x90 && n == 2 && data[1] > 0) bleNotes.incrementAndGet();
             JSArray bytes = new JSArray();
             bytes.put(status);
             for (int i = 0; i < n; i++) bytes.put(data[i]);

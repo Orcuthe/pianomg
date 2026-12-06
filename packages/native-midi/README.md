@@ -28,6 +28,10 @@ Android's own Bluetooth settings can't pair a Bluetooth (BLE MIDI) piano, so the
 
 A Bluetooth piano holds one connection and stops advertising while connected, so a second app on the tablet can't find it by searching. Android does share a connected piano with every app, though, so if the remembered piano is already connected (by PianOMG while KeyQuest starts, say), the plug-in takes a handle on that connection instead of searching, and a search lists it as already connected. Android keeps the link while any app holds a handle, so the piano stays connected when the first app closes.
 
+Several tablets in one house, one piano: the piano talks to one tablet at a time, and a tablet keeps it as long as the app holds it. So the plug-in lets the piano go after a minute in the background, for another tablet to take, and reconnects when the app returns. Android doesn't always report a piano taken by another tablet, so a watchdog asks Android about the link every five seconds and treats two "disconnected" answers in a row as the piano lost.
+
+`checkPiano()` is the Bluetooth check: the tablet's own name, what the app believes, what Android says about the link, what has arrived from the piano since connecting, and, when this tablet isn't linked, whether the piano is advertising itself as free (it listens for up to five seconds). [`@pianomg/piano-connect`](../piano-connect) turns this into a verdict and adds a key-press test.
+
 Permissions are declared by the plug-in: "Nearby devices" on Android 12 and later, location on older versions and Fire OS (which Android requires for Bluetooth searches there).
 
 Only messages from the keyboard to the app are passed on (notes, pedal and so on); system exclusive and timing messages are dropped.
