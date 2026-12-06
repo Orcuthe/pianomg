@@ -139,7 +139,9 @@ dialog.sheet.small{max-width:520px}
 .joinIn{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 10px 0 8px;border:1px dashed var(--edge);border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
 .joinIn input{width:20px;height:20px;margin:0}
 .joinIn:has(input:checked){border-style:solid;border-color:var(--ink)}
-body:not([data-practice=listen]) .joinIn{display:none}
+body:not([data-practice=listen]) .joinIn:not(.guideNotes){display:none}
+body:not([data-practice=along]) .guideNotes{display:none}
+.guideNotes:has(input:disabled){opacity:.5}
 /* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
 body[data-practice=copy] .speeds,body[data-practice=copy] .loopToggle{display:none}
 body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip{display:none!important}
@@ -532,6 +534,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <label class="handTick" style="--hand:var(--rh)"><input type="checkbox" id="tickRight"><i aria-hidden="true"></i>Right hand</label>
             <pianomg-view-mode id="youPlay" value="both" label="Hands" options="left:Left,both:Both,right:Right" hidden></pianomg-view-mode>
             <label class="joinIn" title="Leave your part out, so you can play it with the music"><input type="checkbox" id="joinIn">Join in</label>
+            <label class="joinIn guideNotes" title="Play your notes quietly, to guide you"><input type="checkbox" id="guideNotes">Hear my notes</label>
           </div>
           <div class="pgroup speeds" role="group" aria-label="Speed">
             <button type="button" class="speed" data-speed="0.75" aria-pressed="false">75%</button>

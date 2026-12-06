@@ -62,6 +62,17 @@ describe('CopyMeCoach', () => {
     expect(bars(again.next()!)).toBe('6-7');
   });
 
+  it('previews a try without recording it', () => {
+    const coach = new CopyMeCoach({ sections: [{ from: 0, to: 3 }] });
+    expect(coach.preview(95)).toBe('again'); // one good try isn't enough yet
+    coach.record({ score: 95 });
+    expect(coach.preview(95)).toBe('passed');
+    expect(coach.preview(80)).toBe('again');
+    expect(coach.tries.good).toBe(1);
+    coach.record({ score: 40 });
+    expect(coach.preview(40)).toBe('slower');
+  });
+
   it('refuses no sections', () => {
     expect(() => new CopyMeCoach({ sections: [] })).toThrow();
   });

@@ -660,6 +660,7 @@ export class PracticeScreen {
       name: () => this.pupilName,
       say: (text, tone) => this.say(text, tone),
       percent: (score) => this.pct(score),
+      badge: (big, small, tone) => this.showBadge(big, small, tone, tone === 'good' && big === 'Mastered!' ? 3500 : 2500),
       save: () => {
         if (this.coach) void this.library.saveCopyState(piece.id, hands, this.coach.state);
       },
@@ -844,15 +845,26 @@ export class PracticeScreen {
 
   /** A loop round's score, big over the music for a moment, so it isn't missed. */
   private showRound(round: number, report: Report, done: boolean) {
-    const box = $('roundScore');
     const score = report.overall;
-    window.clearTimeout(this.roundTimer);
     const allPerfect = report.notes > 0 && report.perfect === report.notes;
-    $('roundNum').textContent = done && score < 100 ? 'Mastered!' : scoreWord(score, allPerfect);
-    $('roundWhat').textContent = [`Round ${round}`, allPerfect ? '' : perfectLine(report), this.prefs.showScores ? `${score}%` : ''].filter(Boolean).join(' · ');
-    box.dataset.tone = done || score >= GOOD ? 'good' : score >= 70 ? 'meh' : 'bad';
+    this.showBadge(
+      done && score < 100 ? 'Mastered!' : scoreWord(score, allPerfect),
+      [`Round ${round}`, allPerfect ? '' : perfectLine(report), this.prefs.showScores ? `${score}%` : ''].filter(Boolean).join(' · '),
+      done || score >= GOOD ? 'good' : score >= 70 ? 'meh' : 'bad',
+      done ? 4000 : 2500,
+    );
+  }
+
+  /** A big word over the music for a moment, with a line under it. */
+  private showBadge(big: string, small: string, tone: 'good' | 'meh' | 'bad', ms = 2500) {
+    const box = $('roundScore');
+    window.clearTimeout(this.roundTimer);
+    $('roundNum').textContent = big;
+    $('roundWhat').textContent = small;
+    $('roundWhat').hidden = !small;
+    box.dataset.tone = tone;
     box.hidden = false;
-    this.roundTimer = window.setTimeout(() => (box.hidden = true), done ? 4000 : 2500);
+    this.roundTimer = window.setTimeout(() => (box.hidden = true), ms);
   }
 
   /** " (92%)" for grown-ups who turned percentages on; nothing for pupils. */
@@ -1113,6 +1125,11 @@ export class PracticeScreen {
     if (!s) return;
     const value = s.youPlay;
     $<HTMLInputElement>('joinIn').checked = s.joinIn;
+    const guide = $<HTMLInputElement>('guideNotes');
+    guide.checked = s.guideNotes;
+    // The microphone would hear the app playing the pupil's notes and mark them as the pupil's.
+    guide.disabled = this.listening.micHearsApp;
+    guide.parentElement!.title = guide.disabled ? 'Not while the microphone is listening: it would hear the app’s notes as yours. Headphones help.' : 'Play your notes quietly, to guide you';
     const row = $<ViewModeElement>('youPlay');
     if (row.value !== value) row.value = value;
     $<HTMLInputElement>('tickLeft').checked = value !== 'right';
@@ -1297,9 +1314,20 @@ export class PracticeScreen {
     const s = this.settings;
     if (!player || !s) return;
     const learner = handsFor(s.youPlay);
-    const muted = this.mode === 'listen' && !s.joinIn ? [] : learner;
+    // Hear my notes, in Play in time: the pupil's part plays quietly as a guide, unless the microphone could hear it.
+    const guide = this.mode === 'along' && s.guideNotes && !this.listening.micHearsApp;
+    const muted = (this.mode === 'listen' && !s.joinIn) || guide ? [] : learner;
     for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
-    audio.quietHands = [];
+    audio.quietHands = guide ? learner : [];
+  }
+
+  /** Hear my notes, in Play in time: the app plays the pupil's part quietly, as a guide. */
+  setGuideNotes(on: boolean): void {
+    if (!this.settings) return;
+    this.settings.guideNotes = on;
+    this.save({ guideNotes: on });
+    this.applyHands();
+    this.say(on ? 'Your notes play quietly, to guide you.' : 'Your notes are left for you to play.', '');
   }
 
   /** Join in, in Listen: the app leaves out the pupil's part, for them to play with the music. */
@@ -1361,6 +1389,7 @@ export class PracticeScreen {
     };
     requestAnimationFrame(chordLoop);
     $('joinIn').addEventListener('change', (e) => this.setJoinIn((e.target as HTMLInputElement).checked));
+    $('guideNotes').addEventListener('change', (e) => this.setGuideNotes((e.target as HTMLInputElement).checked));
     $('modeButton').addEventListener('click', () => this.openModes());
     $('modeList').addEventListener('click', (e) => {
       const card = (e.target as Element).closest<HTMLButtonElement>('button[data-mode]');
