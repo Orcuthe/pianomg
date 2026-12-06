@@ -711,6 +711,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <h3>Help</h3>
           <p class="muted">If the piano won’t connect, or something else isn’t working, make a report and send it: it says what this device can do and what happened, with nothing personal in it.</p>
           <div class="row"><button id="makeReport" type="button">Make a compatibility report</button></div>
+          <div class="row"><label class="check"><input type="checkbox" id="timingCheck">Show a playback timing check over the music (for finding why music plays out of time)</label></div>
           <div id="reportBox" hidden>
             <textarea id="reportText" readonly spellcheck="false" aria-label="Compatibility report"></textarea>
             <div class="row"><button id="copyReport" type="button">Copy</button><span id="reportStatus" class="muted" aria-live="polite"></span></div>

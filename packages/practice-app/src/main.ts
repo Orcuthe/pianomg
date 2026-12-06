@@ -27,6 +27,7 @@ import { SharedScreen } from './shared.js';
 import { IdbStore } from './store.js';
 import { $, esc, noteName, timeAgo } from './ui.js';
 import { currentDevice, deviceKey, savedDevices, shouldOfferCheck, timingFor, type TimingDevice } from './device-timing.js';
+import { setTimingCheck, startTimingCheck, timingCheckOn } from './diagnostics.js';
 
 defineControls();
 defineScoreDoctor();
@@ -589,3 +590,13 @@ void start().catch((error) => {
 });
 
 export type { PieceRecord };
+
+// Settings > Help: the playback timing check, kept on across visits until turned off.
+{
+  const box = document.getElementById('timingCheck') as HTMLInputElement | null;
+  if (box) {
+    box.checked = timingCheckOn();
+    box.addEventListener('change', () => setTimingCheck(box.checked));
+  }
+  if (timingCheckOn()) startTimingCheck();
+}
