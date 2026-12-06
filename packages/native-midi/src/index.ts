@@ -51,6 +51,8 @@ export interface BluetoothStatus {
   piano?: { address: string; name: string };
   /** The piano is also paired in Android's Bluetooth settings, which often stops it connecting. */
   pairedInSettings?: boolean;
+  /** Let go for another tablet: it won't reconnect by itself until `reconnect()` (Connect). */
+  released?: boolean;
 }
 
 export interface FoundPiano {
@@ -58,8 +60,23 @@ export interface FoundPiano {
   name: string;
   /** Signal strength in dBm: nearer zero is nearer (0 when already connected). */
   signal: number;
-  /** Already connected, by this app or another (PianOMG or KeyQuest): choosing it shares the connection. */
+  /**
+   * Listed by Android as connected to this tablet, not heard over the air (a connected piano stops
+   * announcing itself). Choosing it shares the connection. If it is then heard announcing itself,
+   * it's sent again with `connected: false`.
+   */
   connected?: boolean;
+  /** Who holds it when `connected`: this app, or another app on this tablet (PianOMG or KeyQuest). */
+  heldBy?: 'thisApp' | 'anotherApp';
+}
+
+/** After forgetting: whether the piano's link really closed. */
+export interface ForgetResult {
+  /** The link closed: the piano is free for any tablet. */
+  released: boolean;
+  /** Android still lists the piano for MIDI (another app on this tablet holds it). */
+  listed: boolean;
+  link: string;
 }
 
 /**
@@ -83,6 +100,8 @@ export interface PianoCheck {
   problem: BluetoothProblem | null;
   /** The app is in the background (it lets the piano go after a minute there). */
   inBackground: boolean;
+  /** Let go for another tablet on purpose (it won't reconnect until Connect). */
+  released?: boolean;
   piano?: { address: string; name: string };
   /** This app holds a connection to the piano. */
   holding: boolean;
@@ -119,7 +138,13 @@ export interface NativeMidiPlugin {
   stopFinding(): Promise<void>;
   /** Connect this piano, remember it, and reconnect it whenever MIDI is the input and it's switched on. */
   useBluetoothPiano(options: { address: string; name: string }): Promise<void>;
-  forgetBluetoothPiano(): Promise<void>;
+  /** Let go of the piano, forget it, and say (after about 2.5 s) whether its link really closed. */
+  forgetBluetoothPiano(): Promise<ForgetResult>;
+  /**
+   * Let go of the piano for another tablet, still remembering it: no reconnecting by itself until
+   * `reconnect()`. Says (after about 2.5 s) whether its link really closed.
+   */
+  releasePiano(): Promise<ForgetResult>;
   reconnect(): Promise<void>;
   bluetoothStatus(): Promise<BluetoothStatus>;
   /** Ask Android to switch Bluetooth on. */
@@ -133,7 +158,8 @@ export interface NativeMidiPlugin {
   addListener(event: 'devices', listener: (d: { devices: NativeMidiDevice[] }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'bluetooth', listener: (s: BluetoothStatus) => void): Promise<PluginListenerHandle>;
   addListener(event: 'found', listener: (p: FoundPiano) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'searchDone', listener: (r: { pianos: number; others: number }) => void): Promise<PluginListenerHandle>;
+  /** `heard`: pianos heard announcing themselves, as opposed to listed as already connected. */
+  addListener(event: 'searchDone', listener: (r: { pianos: number; heard?: number; others: number }) => void): Promise<PluginListenerHandle>;
 }
 
 /** The native plug-in itself (only usable where `nativeMidiAvailable()`). */

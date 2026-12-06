@@ -43,6 +43,15 @@ export function diagnose(c: PianoCheck, keyHeard: boolean | null): Diagnosis {
   if (!c.bluetoothOn) {
     return { verdict: 'blocked', ok: false, headline: 'Bluetooth is switched off on this tablet.', steps: ['Switch Bluetooth on, then run the check again.'], fixes: [{ action: 'enableBluetooth', label: 'Switch Bluetooth on' }] };
   }
+  if (c.released && !c.holding) {
+    return {
+      verdict: 'free',
+      ok: false,
+      headline: `This tablet let go of ${name} for another tablet, so it isn’t connected here.`,
+      steps: [c.advertising === false ? `${name} isn’t free right now: another tablet seems to have it. Tap “Let go of the piano” there first.` : 'Tap Connect to use it on this tablet.'],
+      fixes: [{ action: 'reconnect', label: 'Connect' }],
+    };
+  }
   if (c.link === 'connected' && c.holding) {
     if (keyHeard) {
       return { verdict: 'working', ok: true, headline: `Working: this tablet is connected to ${name} and heard your key.`, steps: [], fixes: [] };
@@ -125,7 +134,7 @@ export function checkLines(c: PianoCheck, keyHeard: boolean | null): string[] {
   const lines = [
     `Tablet: ${c.tablet} (${c.maker} ${c.model}, Android ${c.android}), in ${c.app}`,
     `Piano: ${c.piano ? `${c.piano.name} (…${c.piano.address.slice(-5)})` : 'none chosen'}`,
-    `The app says: ${c.state}${c.problem ? ` (${c.problem})` : ''}${c.inBackground ? ', in the background' : ''}`,
+    `The app says: ${c.state}${c.problem ? ` (${c.problem})` : ''}${c.released ? ', let go for another tablet' : ''}${c.inBackground ? ', in the background' : ''}`,
     `Android says the link is: ${c.link}`,
     `This app holds the piano: ${c.holding ? 'yes' : 'no'}${c.holding ? `, ${c.ports} port${c.ports === 1 ? '' : 's'} open, for ${c.connectedSeconds} s` : ''}`,
     `From the piano since connecting: ${c.notes} note${c.notes === 1 ? '' : 's'}, ${c.bytes} bytes; last ${ago(c.lastMessageSecondsAgo)}`,

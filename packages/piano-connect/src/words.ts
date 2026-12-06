@@ -92,7 +92,7 @@ export function nothingFoundAdvice(others: number): string {
 
 /** Shown while waiting a while for the remembered piano. */
 export function stillWaitingText(name: string): string {
-  return `Still looking for ${name}. Is it switched on, with its Bluetooth on, and not connected to another tablet or piano app?`;
+  return `Still looking for ${name}. If it’s switched on, another tablet probably has it: a piano in use doesn’t announce itself. On that tablet, tap “Let go of the piano” (or close KeyQuest and PianOMG there).`;
 }
 
 /** The things to check before searching, short enough to read at the piano. */
@@ -101,7 +101,7 @@ export const BLUETOOTH_CHECKLIST = [
   'Make sure the piano’s Bluetooth is on. On a Roland FP-10: hold Function and press the top C♯ (C♯7). The Function button lights once it’s connected.',
   'Don’t pair the piano in the tablet’s Bluetooth settings: the app connects it itself. If it’s already listed there, remove it.',
   'Close other piano apps (such as Roland Piano App): a piano talks to one app at a time.',
-  'Several tablets? The piano talks to one at a time. On the others, close KeyQuest and PianOMG or switch Bluetooth off. (The apps let the piano go after a minute in the background.)',
+  'Several tablets? The piano talks to one at a time. When you finish, tap “Let go of the piano” so the next tablet can connect. (The apps also let it go after a minute in the background.)',
   'If the tablet asks to pair, tap Pair.',
 ];
 
@@ -130,7 +130,33 @@ export function inputIndicator(kind: InputKind, devices: readonly NativeMidiDevi
     return { text: `Input: ${d.name}${d.bluetooth ? ' (Bluetooth)' : ''} ✓`, ok: true };
   }
   const name = bluetooth?.piano?.name;
+  if (name && bluetooth.released) return { text: `Input: ${name} let go · tap Connect`, ok: false };
   if (name && (bluetooth.state === 'waiting' || bluetooth.state === 'connecting') && !bluetooth.problem)
     return { text: `Input: looking for ${name}…`, ok: false };
   return { text: 'Input: no piano connected', ok: false };
+}
+
+/** After "Forget this piano": whether the piano was really let go. */
+export function forgottenText(name: string, released: boolean): string {
+  return released
+    ? `Forgotten. ${name} is free: any tablet can find it now.`
+    : `Forgotten here, but ${name} is still connected to this tablet, so another app on it (PianOMG or KeyQuest) must be holding it. Close that app to free the piano; until then it can’t be found by searching, only listed as already connected.`;
+}
+
+/** After "Let go of the piano": whether it is really free for another tablet. */
+export function letGoText(name: string, released: boolean): string {
+  return released
+    ? `${name} is free for another tablet. This one won’t take it back until you tap Connect.`
+    : `This app has let go, but ${name} is still connected to this tablet: another app on it (PianOMG or KeyQuest) is holding it. Close that app too, then the piano is free.`;
+}
+
+/**
+ * The quick button beside the input chip on the main page: let go when this tablet has the
+ * Bluetooth piano, connect when it was let go. Nothing otherwise.
+ */
+export function handoverButton(kind: InputKind, bluetooth?: BluetoothStatus | null): { label: string; action: 'letGo' | 'connect' } | null {
+  if (kind !== 'midi' || !bluetooth?.piano) return null;
+  if (bluetooth.released) return { label: `Connect ${bluetooth.piano.name}`, action: 'connect' };
+  if (bluetooth.state === 'connected') return { label: 'Let go of the piano', action: 'letGo' };
+  return null;
 }
