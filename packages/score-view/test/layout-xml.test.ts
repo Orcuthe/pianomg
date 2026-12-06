@@ -50,4 +50,9 @@ describe('layoutMusicXml', () => {
     // Bar 1 had G major in force after bar 4; going back restates C major ahead of bar 1's own attributes.
     expect(second.indexOf('<fifths>0</fifths>')).toBeGreaterThan(-1);
   });
+
+  it('can lead into the first round only, the rest following straight on (Copy me)', () => {
+    expect(loopLayout(3, 4, 3, 0, 1)).toEqual([null, 3, 4, 3, 4, 3, 4]);
+    expect(loopLayout(3, 4, 3, [1, 0])).toEqual([null, 3, 4, 3, 4, null, 3, 4]);
+  });
 });

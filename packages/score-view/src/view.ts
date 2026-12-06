@@ -93,6 +93,11 @@ export interface LoopLayoutOptions {
    * `[1, 0]` when only every other round has a bar of clicks before it). Default 0.
    */
   leadIn?: number | readonly number[];
+  /**
+   * Empty bars before the first round only, in place of `leadIn` there: a count-in once, then the rounds
+   * straight after one another (as in Copy me, where the turns follow on without a break).
+   */
+  leadInFirst?: number;
   /** Rounds written out in the `page` layout. Default 4. The `line` layout writes out enough to keep sliding. */
   copies?: number;
 }
@@ -169,7 +174,7 @@ export class ScoreView {
   /** Each drawn bar, on the drawn timeline (the same as the score's when it is drawn as written). */
   private drawn: DrawnBar[] = [];
   /** A loop written out, and which round of it the music has reached. */
-  private written: { from: number; to: number; copies: number; leadIn: number[]; key: string } | null = null;
+  private written: { from: number; to: number; copies: number; leadIn: number[]; first?: number; key: string } | null = null;
   /** Where each round of a written-out loop starts, as an index into `drawn`. */
   private roundStarts: number[] = [];
   private round = 0;
@@ -519,9 +524,16 @@ export class ScoreView {
     );
     const copies = Math.max(1, Math.floor(options.copies ?? 4));
     const next = range
-      ? { from: Math.min(...range), to: Math.max(...range), copies, leadIn: leads.length ? leads : [0], key: '' }
+      ? {
+          from: Math.min(...range),
+          to: Math.max(...range),
+          copies,
+          leadIn: leads.length ? leads : [0],
+          first: options.leadInFirst === undefined ? undefined : Math.max(0, Math.floor(options.leadInFirst)),
+          key: '',
+        }
       : null;
-    if (next) next.key = `${next.from}-${next.to}x${next.copies}/${next.leadIn.join(',')}`;
+    if (next) next.key = `${next.from}-${next.to}x${next.copies}/${next.leadIn.join(',')}/${next.first ?? ''}`;
     if ((next?.key ?? null) === (this.written?.key ?? null)) return this.pending;
     this.written = next;
     this.onlyBars = null;
@@ -592,7 +604,7 @@ export class ScoreView {
       let bars: LayoutBar[] | null = null;
       if (written) {
         // The line keeps sliding, so it writes out more rounds than fit on screen and goes back a few, unseen.
-        bars = loopLayout(written.from, written.to, line ? LINE_COPIES : written.copies, written.leadIn);
+        bars = loopLayout(written.from, written.to, line ? LINE_COPIES : written.copies, written.leadIn, written.first);
       } else if (line) {
         // An empty bar first, so the first notes slide in during the count-in.
         const lead = Math.max(0, Math.floor(this.options.lineLeadIn));
@@ -617,13 +629,21 @@ export class ScoreView {
         let at = 0;
         for (let r = 0; at < bars!.length; r++) {
           this.roundStarts.push(at);
-          at += written.leadIn[r % written.leadIn.length]! + length;
+          at += this.leadOf(r) + length;
         }
       }
       this.draw();
     };
     this.pending = this.pending.then(run, run);
     return this.pending;
+  }
+
+  /** Empty bars before round `r` of a written-out loop. */
+  private leadOf(r: number): number {
+    const w = this.written;
+    if (!w) return 0;
+    if (r === 0 && w.first !== undefined) return w.first;
+    return w.leadIn[r % w.leadIn.length]!;
   }
 
   /** The printed bar (0-based) a bar of the score, as played, comes from. */
@@ -688,14 +708,16 @@ export class ScoreView {
         const copies = this.options.layout === 'line' ? LINE_COPIES : written.copies;
         // Going back keeps the same place in a list of lead-ins: LINE_BACK and the wrap are even, and so is the page's.
         const period = written.leadIn.length;
+        // With a lead-in before the first round only, going back never returns to the first round.
+        const lowest = written.first === undefined ? 0 : 1;
         if (this.options.layout === 'line') {
           if (this.round >= copies - LINE_AHEAD) this.round = LINE_BACK + ((this.round - LINE_BACK) % period);
-        } else if (this.round >= copies) this.round = this.round % period;
+        } else if (this.round >= copies) this.round = Math.max(lowest, this.round % period);
       }
       this.lastBeat = beat;
       const startIndex = this.roundStarts[this.round] ?? 0;
       const roundStart = drawn[startIndex]?.start ?? 0;
-      const first = drawn[startIndex + written.leadIn[this.round % written.leadIn.length]!]?.start ?? roundStart;
+      const first = drawn[startIndex + this.leadOf(this.round)]?.start ?? roundStart;
       return Math.max(roundStart, first + Math.min(beat, loopEnd) - loopStart);
     }
     // Straight through, after the empty bars at the start.

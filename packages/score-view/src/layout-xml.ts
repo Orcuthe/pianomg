@@ -241,11 +241,12 @@ export function layoutMusicXml(xml: string, bars: readonly LayoutBar[], tools: X
  * it. `leadIn` is the number of empty bars before every round, or a list taken in turn (Copy me: `[1, 0]`, a bar of
  * clicks before PianOMG's round and none before the pupil's).
  */
-export function loopLayout(from: number, to: number, copies: number, leadIn: number | readonly number[]): LayoutBar[] {
+export function loopLayout(from: number, to: number, copies: number, leadIn: number | readonly number[], first?: number): LayoutBar[] {
   const leads = typeof leadIn === 'number' ? [leadIn] : leadIn.length ? leadIn : [0];
   const out: LayoutBar[] = [];
   for (let c = 0; c < copies; c++) {
-    for (let i = 0; i < leads[c % leads.length]!; i++) out.push(null);
+    const lead = c === 0 && first !== undefined ? first : leads[c % leads.length]!;
+    for (let i = 0; i < lead; i++) out.push(null);
     for (let b = from; b <= to; b++) out.push(b);
   }
   return out;

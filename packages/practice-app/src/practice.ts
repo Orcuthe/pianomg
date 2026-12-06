@@ -1290,9 +1290,10 @@ export class PracticeScreen {
       return;
     }
     this.layoutWaiting = false;
-    // Copy me: a bar of clicks before PianOMG's round, and the pupil's round straight after it.
-    const leadIn = this.copy ? [1, 0] : (this.player?.loopCountInBars ?? 0);
-    void this.sheet?.showLoop(bars, { leadIn });
+    // Copy me: a bar of clicks once, before PianOMG's first round; then the turns follow on without a break,
+    // PianOMG's and the pupil's, round after round until it moves on or Stop.
+    const leadIn = this.copy ? 0 : (this.player?.loopCountInBars ?? 0);
+    void this.sheet?.showLoop(bars, this.copy ? { leadIn, leadInFirst: 1 } : { leadIn });
     const first = bars ? this.score?.measures[bars[0]] : undefined;
     const gap = first ? (first.timeSignature.beats * 4) / first.timeSignature.beatType : 0;
     this.roll?.setOptions({ repeatLoop: !!bars, loopGap: (this.player?.loopCountInBars ?? 0) * gap });
