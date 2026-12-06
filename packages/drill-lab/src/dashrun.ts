@@ -1,5 +1,5 @@
 import { DrillSession, parseNote, type DrillItem, type DrillNote, type DrillSummary, type ItemResult } from '@pianomg/drill-engine';
-import { DASH_HINT_AFTER, DASH_LENGTH, DASH_PENALTY, dashDrill, dashHint, scoreDash, type DashScore } from '@pianomg/keyquest-core';
+import { DASH_HINT_AFTER, DASH_LENGTH, DASH_PENALTY, dashDrill, dashHint, scoreDash, type DashScore, dashPace } from '@pianomg/keyquest-core';
 import type { StatsBook, DrillSettings } from '@pianomg/drill-engine';
 import type { Inputs, PlayedKey } from './inputs.js';
 import type { KeyStrip } from './keys.js';
@@ -164,7 +164,9 @@ export class DashRun {
       this.strip.clear();
       this.draw();
       this.inputs.expect(item.notes.map((n) => n.pitch.midi));
-      this.el.progress.textContent = `${index + 1} of ${DASH_LENGTH}`;
+      // The pace so far, and the stars it's heading for.
+      const pace = dashPace(this.banked, index);
+      this.el.progress.textContent = `${index + 1} of ${DASH_LENGTH}${pace ? ` · ${pace}` : ''}`;
       if (index > 0) this.say('');
     });
     s.on('hit', ({ note, reaction }) => {

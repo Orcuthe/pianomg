@@ -114,6 +114,13 @@ import {
   SPECIAL_EFFECTS,
   type Check,
   type ItemKind,
+  forgeGoal,
+  forgeCrackLine,
+  practiceSlipLine,
+  siegeGoal,
+  journeyGoal,
+  dashGoal,
+  brewGoal,
 } from '@pianomg/keyquest-core';
 import { DashRun } from './dashrun.js';
 import { Cauldron, bottle } from './labart.js';
@@ -919,6 +926,9 @@ function renderItem() {
   $('forgeTakeBox').hidden = forgeMode !== 'hot';
   if (forgeMode === 'hot') drawTake('forge', 'forgeTake');
   $('startForge').textContent = forgeMode === 'practice' ? 'Practise' : forgeMode === 'master' ? 'Master forge' : made ? 'Reforge' : 'Forge it';
+  // What this forging must reach: practice says so on its own button; forging and reforging here.
+  $('forgeGoal').textContent = forgeMode === 'hot' ? forgeGoal(b.id, forgeMetal) : '';
+  $('forgeGoal').hidden = forgeMode !== 'hot';
 }
 $('itemBack').addEventListener('click', () => show('rack'));
 
@@ -940,9 +950,11 @@ interface ForgePotions {
   lit(): void;
 }
 
-function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions, practice = false): DrillTheme {
+function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions, practice = false, crackLine: (cracks: number) => string = () => ''): DrillTheme {
   let cracked = false;
   let lapsed = false;
+  /** Wrong keys that counted, for the one word when Fine is out of reach. */
+  let cracks = 0;
   return {
     prompt: (item) => {
       cracked = false;
@@ -970,8 +982,11 @@ function forgeTheme(armour: boolean, beat: boolean, potions: ForgePotions, pract
         return `That was ${w.played}, but your steady hand held: no ${armour ? 'dent' : 'crack'}. Try again.${lit}`;
       }
       cracked = true;
-      if (lit) return `That was ${w.played}: ${armour ? 'a dent' : 'a crack'}.${lit}`;
-      return armour ? `That was ${w.played}: a dent in the plate. Try again.` : `That was ${w.played}: the steel cracked. Try again.`;
+      cracks++;
+      const below = crackLine(cracks);
+      const more = below ? ` ${below}` : '';
+      if (lit) return `That was ${w.played}: ${armour ? 'a dent' : 'a crack'}.${lit}${more}`;
+      return (armour ? `That was ${w.played}: a dent in the plate. Try again.` : `That was ${w.played}: the steel cracked. Try again.`) + more;
     },
     lapse: () => {
       lapsed = true;
@@ -1026,7 +1041,14 @@ async function startForging() {
     title: `${mode === 'practice' ? 'Practice' : mode === 'master' ? 'Master forging' : 'Forging'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
     landmarks: forgeLandmarks(choice),
-    theme: forgeTheme(b.kind === 'armour', b.kind === 'armour' && choice.hot, potions, !choice.hot),
+    theme: forgeTheme(
+      b.kind === 'armour',
+      b.kind === 'armour' && choice.hot,
+      potions,
+      !choice.hot,
+      // One word when a wrong key puts the goal out of reach this time: Fine when forging, a pass when practising.
+      choice.master ? undefined : choice.hot ? (n) => forgeCrackLine(n, b.id, m.id) : (n) => practiceSlipLine(n, b.id, m.id),
+    ),
     countIn: choice.hot ? 3 : 0,
     onFinished: (summary, results) => {
       store.persist();
@@ -1154,6 +1176,7 @@ function drawSiegeChoices() {
     `${w.count} ${siegeChoice.roads === 'green' ? 'vulture flocks' : 'raiders'}, ${w.concurrent === 1 ? 'one at a time' : `up to ${w.concurrent} at once`}` +
     (kinds.includes('chieftain') ? ', and a chieftain' : kinds.includes('brute') ? ', with brutes' : '') +
     '.';
+  $('siegeGoal').textContent = siegeGoal(w.walls);
   const { weapon } = bestGear(player);
   const power = weapon?.power ?? 2;
   const hits = kinds.map((k) => `${k === 'grunt' ? 'ogres' : k === 'brute' ? 'brutes' : 'the chieftain'} ${hitsFor(k, power) === 1 ? 'in one hit' : `in ${hitsFor(k, power)} hits`}`);
@@ -1301,6 +1324,7 @@ let labPotion: PotionId = 'clarity';
 const cauldron = new Cauldron($('cauldron'));
 
 function renderLab() {
+  $('brewGoal').textContent = brewGoal();
   const player = store.player;
   if (!player) return show('players');
   if (isPotionId(player.choices.labPotion)) labPotion = player.choices.labPotion;
@@ -1484,7 +1508,8 @@ function renderTravel() {
   const notes = journeyNotes(travelRoute, travelHand);
   $('journeyAbout').textContent =
     `Stage ${p.stage} of 4: ${STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute. Notes ${notes[0]!.pitch.name} to ${notes[notes.length - 1]!.pitch.name}. ` +
-    (p.stage < 4 ? 'Three stars takes you to the next stage.' : 'Two stars or more speeds the music up.');
+    '';
+  $('journeyGoal').textContent = journeyGoal(p.stage);
   const t = deviceLatency();
   $('travelTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
   $('travelTiming').hidden = t.checked;
@@ -1623,6 +1648,7 @@ function dashPool(choice: DashChoice): DrillNote[] {
 }
 
 function renderDash() {
+  $('dashGoal').textContent = dashGoal();
   const player = store.player;
   if (!player) return show('players');
   const c = player.choices;

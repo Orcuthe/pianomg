@@ -150,7 +150,7 @@ export class SiegeRun {
     s.on('spawn', (target) => {
       this.field.spawn(target);
       expectLive();
-      if (target.index === 0) this.say('Here they come! Read each boulder and play its note.');
+      if (target.index === 0) this.say(`Here they come! Play each boulder's note, and don't let ${opts.walls} reach the tower.`);
     });
     s.on('hit', ({ target, note, defeated }) => {
       flash(note.pitch.midi, 'right');
