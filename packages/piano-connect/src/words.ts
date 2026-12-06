@@ -134,3 +134,10 @@ export function inputIndicator(kind: InputKind, devices: readonly NativeMidiDevi
     return { text: `Input: looking for ${name}…`, ok: false };
   return { text: 'Input: no piano connected', ok: false };
 }
+
+/** After "Forget this piano": whether the piano was really let go. */
+export function forgottenText(name: string, released: boolean): string {
+  return released
+    ? `Forgotten. ${name} is free: any tablet can find it now.`
+    : `Forgotten here, but ${name} is still connected to this tablet, so another app on it (PianOMG or KeyQuest) must be holding it. Close that app to free the piano; until then it can’t be found by searching, only listed as already connected.`;
+}

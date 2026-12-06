@@ -11,6 +11,7 @@ import {
   type PianoCheck,
 } from '@pianomg/native-midi';
 import { checkLines, checkReport, diagnose, wantsKeyTest } from './check.js';
+import { forgottenText } from './words.js';
 import {
   BLUETOOTH_CHECKLIST,
   BLUETOOTH_TEXT_WEB,
@@ -63,7 +64,9 @@ export class PianoConnectElement extends HTMLElement {
   bluetooth: BluetoothStatus | null = null;
   private connected: NativeMidiDevice[] = [];
   private found: FoundPiano[] = [];
-  private searchResult: { pianos: number; others: number } | null = null;
+  private searchResult: { pianos: number; heard?: number; others: number } | null = null;
+  /** What happened when the piano was last forgotten. */
+  private forgotten: { name: string; released: boolean } | null = null;
   private localProblem: BluetoothProblem | null = null;
   private waitingSince = 0;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,7 +104,10 @@ export class PianoConnectElement extends HTMLElement {
     this.handles = await Promise.all([
       plugin.addListener('bluetooth', (s) => this.setStatus(s)),
       plugin.addListener('found', (p) => {
-        if (!this.found.some((f) => f.address === p.address)) this.found.push(p);
+        // A piano listed as connected and then heard announcing itself comes again: replace it.
+        const i = this.found.findIndex((f) => f.address === p.address);
+        if (i >= 0) this.found[i] = p;
+        else this.found.push(p);
         this.render();
       }),
       plugin.addListener('searchDone', (r) => {
@@ -161,6 +167,7 @@ export class PianoConnectElement extends HTMLElement {
   /** Search for Bluetooth pianos. */
   async find(): Promise<void> {
     if (!this.plugin) return;
+    this.forgotten = null;
     this.found = [];
     this.searchResult = null;
     this.localProblem = null;
@@ -255,6 +262,20 @@ export class PianoConnectElement extends HTMLElement {
       window.prompt('Copy the results:', text);
     }
     this.render();
+  }
+
+  /** Forget the piano, then say whether it was really let go. */
+  async forget(): Promise<void> {
+    const plugin = this.plugin;
+    const name = this.bluetooth?.piano?.name ?? 'The piano';
+    if (!plugin) return;
+    this.checking = 'idle';
+    this.forgotten = null;
+    this.found = [];
+    this.searchResult = null;
+    const result = await plugin.forgetBluetoothPiano();
+    this.forgotten = { name, released: result?.released ?? true };
+    await this.refresh();
   }
 
   private async choose(piano: FoundPiano): Promise<void> {
@@ -364,10 +385,7 @@ export class PianoConnectElement extends HTMLElement {
       buttons.append(
         button('Bluetooth check', () => this.runCheck()),
         button('Find a different piano', () => this.find()),
-        button('Forget this piano', async () => {
-          await this.plugin?.forgetBluetoothPiano();
-          await this.refresh();
-        }),
+        button('Forget this piano', () => this.forget()),
       );
       bt.append(buttons);
       const checkBox = this.renderCheck(el, button);
@@ -377,14 +395,15 @@ export class PianoConnectElement extends HTMLElement {
     } else if (searching) {
       bt.append(el('p', 'Searching… Switch the piano on and keep it close to the tablet.'));
       const list = el('div', undefined, 'pc-found');
-      for (const p of this.found) list.append(button(`Use ${p.name}${p.connected ? ' (already connected)' : ''}`, () => this.choose(p), 'go'));
+      for (const p of this.found) list.append(button(`Use ${p.name}${foundLabel(p)}`, () => this.choose(p), 'go'));
       bt.append(list);
       bt.append(button('Stop searching', () => this.plugin?.stopFinding()));
     } else {
+      if (this.forgotten) bt.append(el('p', forgottenText(this.forgotten.name, this.forgotten.released), this.forgotten.released ? 'pc-about' : 'pc-advice'));
       bt.append(el('p', 'Connect it once here and the app will reconnect it by itself whenever the piano is switched on.', 'pc-about'));
       if (this.found.length) {
         const list = el('div', undefined, 'pc-found');
-        for (const p of this.found) list.append(button(`Use ${p.name}${p.connected ? ' (already connected)' : ''}`, () => this.choose(p), 'go'));
+        for (const p of this.found) list.append(button(`Use ${p.name}${foundLabel(p)}`, () => this.choose(p), 'go'));
         bt.append(list);
       }
       const buttons = el('div', undefined, 'pc-buttons');
@@ -422,6 +441,12 @@ export class PianoConnectElement extends HTMLElement {
 export interface PanelParts {
   el: (tag: string, text?: string, className?: string) => HTMLElement;
   button: (label: string, act: () => unknown, extra?: string) => HTMLButtonElement;
+}
+
+/** How a found piano is offered: heard announcing itself, or already connected to this tablet. */
+export function foundLabel(p: FoundPiano): string {
+  if (!p.connected) return '';
+  return p.heldBy === 'anotherApp' ? ' (connected to this tablet by another app)' : ' (already connected to this tablet)';
 }
 
 function stateText(s: BluetoothStatus): string {
