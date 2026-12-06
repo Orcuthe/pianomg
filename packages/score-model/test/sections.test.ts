@@ -33,7 +33,11 @@ describe('findSections', () => {
 
   it('treats repeat signs as section ends, on either side of a bar', () => {
     const s = piece(8, { 3: '<barline location="right"><repeat direction="backward"/></barline>', 6: '<barline location="left"><repeat direction="forward"/></barline>' });
-    expect(ranges(findSections(s))).toEqual([['1', 0, 3], ['2', 4, 5], ['3', 6, 7]]);
+    // Bars 1–4 are played twice: the second time is the same music, so it is a repeat of section 1.
+    const sections = findSections(s);
+    expect(ranges(sections)).toEqual([['1', 0, 3], ['1', 4, 7], ['2', 8, 9], ['3', 10, 11]]);
+    expect(sections.map((x) => x.repeatOf)).toEqual([undefined, 0, undefined, undefined]);
+    expect([sections[1]!.firstNumber, sections[1]!.lastNumber]).toEqual(['1', '4']);
   });
 
   it('splits a long marked section into phrases, and keeps a pickup bar with the first', () => {

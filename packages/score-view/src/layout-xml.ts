@@ -98,6 +98,8 @@ function trimUnmatched(measures: Element[]): void {
   for (const list of opened.values()) for (const el of list) el.parentNode?.removeChild(el);
 }
 
+const JUMP_WORDS = /^(d\.\s?c\.|d\.\s?s\.|da capo|dal segno|to coda|al coda|fine\.?$)/i;
+
 /** Repeat signs, first- and second-time bars and system or page breaks would mislead or get in the way. */
 function straighten(measure: Element): void {
   for (const barline of elementChildren(measure, 'barline')) {
@@ -113,9 +115,13 @@ function straighten(measure: Element): void {
     print.removeAttribute('new-system');
     print.removeAttribute('new-page');
   }
+  // Signs and words that send the player elsewhere (segno, coda, D.C., D.S., Fine, To Coda): written out, there is nowhere to go.
   for (const direction of elementChildren(measure, 'direction')) {
-    const words = elementChildren(direction, 'direction-type').flatMap((t) => elementChildren(t));
-    if (words.some((w) => w.nodeName === 'segno' || w.nodeName === 'coda')) measure.removeChild(direction);
+    const marks = elementChildren(direction, 'direction-type').flatMap((t) => elementChildren(t));
+    const jump = marks.some(
+      (w) => w.nodeName === 'segno' || w.nodeName === 'coda' || (w.nodeName === 'words' && JUMP_WORDS.test((w.textContent ?? '').trim())),
+    );
+    if (jump) measure.removeChild(direction);
   }
 }
 

@@ -1,5 +1,6 @@
 import { isStep, pitchFromSpelling } from './pitch.js';
 import { buildScore, type RawMeasure, type RawNote } from './build.js';
+import { endingNumbers, jumpWords, playOrder, type BarNav } from './repeats.js';
 import type { Articulation, DynamicMark, Part, Score, TempoMark, TimeSignature, ValidationIssue } from './types.js';
 import { child, children, elements, num, parseXml, path, ScoreParseError, text, type XmlElement } from './xml.js';
 
@@ -57,6 +58,7 @@ export function parseMusicXml(xml: string): Score {
   const dynamics: Array<Omit<DynamicMark, 'start'> & { beatInMeasure: number }> = [];
   const issues: ValidationIssue[] = [];
   const measuresByPart: RawMeasure[][] = [];
+  let order: number[] | undefined;
 
   children(root, 'part').forEach((partEl, partIndex) => {
     const partId = partEl.getAttribute('id') ?? `P${partIndex + 1}`;
@@ -66,13 +68,8 @@ export function parseMusicXml(xml: string): Score {
     tempos.push(...parsed.tempos);
     dynamics.push(...parsed.dynamics);
     measuresByPart.push(parsed.measures);
-    if (parsed.hasRepeats && !issues.some((i) => i.code === 'unsupported-repeat')) {
-      issues.push({
-        severity: 'info',
-        code: 'unsupported-repeat',
-        message: 'This score has repeat signs. They are played through once; repeats are not expanded yet.',
-      });
-    }
+    // The first part's repeats and jumps set the order the bars are played in.
+    if (partIndex === 0 && parsed.hasRepeats) order = playOrder(parsed.nav);
   });
 
   return buildScore({
@@ -85,6 +82,7 @@ export function parseMusicXml(xml: string): Score {
     tempos,
     dynamics,
     issues,
+    ...(order ? { order } : {}),
   });
 }
 
@@ -94,7 +92,10 @@ interface ParsedPart {
   measures: RawMeasure[];
   tempos: Array<{ bpm: number; measureIndex: number; beatInMeasure: number }>;
   dynamics: Array<Omit<DynamicMark, 'start'> & { beatInMeasure: number }>;
+  /** True when any bar has a repeat, an ending or a jump. */
   hasRepeats: boolean;
+  /** Each bar's repeats, endings and jumps. */
+  nav: BarNav[];
 }
 
 function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): ParsedPart {
@@ -110,6 +111,9 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
   const measures: RawMeasure[] = [];
   const tempos: ParsedPart['tempos'] = [];
   const dynamics: ParsedPart['dynamics'] = [];
+  const nav: BarNav[] = [];
+  /** The ending bracket open at the end of the last bar, if any. */
+  let openEnding: number[] | null = null;
 
   children(partEl, 'measure').forEach((measureEl, measureIndex) => {
     let pos = 0;
@@ -131,6 +135,23 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
     const beatOf = (divs: number) => divs / divisions;
     let mark: string | undefined;
     let sectionEnd = false;
+    const bar: BarNav = openEnding ? { ending: openEnding } : {};
+    let closeEnding = false;
+    /** Playback marks on a <sound>: they say plainly where to go. */
+    const readSound = (sound: XmlElement | undefined) => {
+      if (!sound) return;
+      if (sound.getAttribute('dacapo') === 'yes') bar.daCapo = true;
+      const dalSegno = sound.getAttribute('dalsegno');
+      if (dalSegno) bar.dalSegno = dalSegno;
+      const toCoda = sound.getAttribute('tocoda');
+      if (toCoda) bar.toCoda = toCoda;
+      const fine = sound.getAttribute('fine');
+      if (fine !== null && fine !== undefined && fine !== 'no') bar.fine = true;
+      const segno = sound.getAttribute('segno');
+      if (segno) bar.segno = segno;
+      const coda = sound.getAttribute('coda');
+      if (coda) bar.coda = coda;
+    };
 
     for (const el of elements(measureEl)) {
       switch (el.nodeName) {
@@ -172,7 +193,16 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
         case 'direction': {
           const offset = num(el, 'offset') ?? 0;
           const at = beatOf(pos + offset);
+          readSound(child(el, 'sound'));
           for (const dt of children(el, 'direction-type')) {
+            if (child(dt, 'segno') && bar.segno === undefined) bar.segno = 'segno';
+            if (child(dt, 'coda') && bar.coda === undefined) bar.coda = 'coda';
+            for (const words of children(dt, 'words')) {
+              // Written-out jumps, for scores without playback marks: the marks, where present, win.
+              for (const [key, value] of Object.entries(jumpWords(words.textContent ?? ''))) {
+                if ((bar as Record<string, unknown>)[key] === undefined) (bar as Record<string, unknown>)[key] = value;
+              }
+            }
             const rehearsal = text(dt, 'rehearsal')?.trim();
             if (rehearsal && !mark) mark = rehearsal;
             const dyn = child(dt, 'dynamics');
@@ -200,12 +230,26 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
           break;
         }
         case 'sound': {
+          readSound(el);
           const t = Number(el.getAttribute('tempo'));
           if (collectTempo && t > 0) tempos.push({ bpm: t, measureIndex, beatInMeasure: beatOf(pos) });
           break;
         }
         case 'barline': {
           if (child(el, 'repeat') || child(el, 'ending')) hasRepeats = true;
+          const repeatEl = child(el, 'repeat');
+          if (repeatEl?.getAttribute('direction') === 'forward') bar.forward = true;
+          if (repeatEl?.getAttribute('direction') === 'backward') bar.backward = Number(repeatEl.getAttribute('times')) || 2;
+          const ending = child(el, 'ending');
+          if (ending) {
+            const type = ending.getAttribute('type');
+            if (type === 'start') {
+              const numbers = endingNumbers(ending.getAttribute('number') ?? '1');
+              bar.ending = numbers.length ? numbers : [1];
+              bar.endingStart = true;
+              openEnding = bar.ending;
+            } else if (type === 'stop' || type === 'discontinue') closeEnding = true;
+          }
           // A double bar line or a repeat sign marks the end of a section: on the right of this
           // bar, or on the left of this bar (which closes the bar before).
           const style = text(el, 'bar-style') ?? '';
@@ -291,6 +335,9 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
       }
     }
 
+    if (closeEnding) openEnding = null;
+    if (bar.daCapo || bar.dalSegno !== undefined || bar.toCoda !== undefined || bar.fine) hasRepeats = true;
+    nav.push(bar);
     const nominal = (time.beats * 4) / time.beatType;
     measures.push({
       number: measureEl.getAttribute('number') ?? String(measureIndex + 1),
@@ -305,5 +352,12 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
     });
   });
 
-  return { staves, notes, measures, tempos, dynamics, hasRepeats };
+  // The last bracket of a run of endings is the one taken after a D.C. or D.S.
+  nav.forEach((b, i) => {
+    if (!b.ending) return;
+    let j = i;
+    while (j + 1 < nav.length && nav[j + 1]!.ending && !nav[j + 1]!.endingStart) j++;
+    if (!nav[j + 1]?.endingStart) b.endingLast = true;
+  });
+  return { staves, notes, measures, tempos, dynamics, hasRepeats, nav };
 }

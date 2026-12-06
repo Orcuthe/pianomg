@@ -466,7 +466,15 @@ export function starLimit(run: Pick<Session, 'mode' | 'speed'>): Stars {
 
 /** How a run went in each section, with the star limit for its mode and speed. */
 export function runSections(run: Pick<Session, 'mode' | 'speed' | 'loopBars' | 'bars'>, sections: readonly Section[]) {
-  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) });
+  // A repeat of an earlier section (the same printed bars again) counts for that section: it is learnt once.
+  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) }).map((r) =>
+    r.section.repeatOf !== undefined && sections[r.section.repeatOf] ? { ...r, section: sections[r.section.repeatOf]! } : r,
+  );
+}
+
+/** The sections to learn: a repeat of an earlier one (the same printed bars) is left out, as it is learnt with it. */
+export function learnableSections(sections: readonly Section[]): Section[] {
+  return sections.filter((s) => s.repeatOf === undefined);
 }
 
 /** How each section is going, for one hands choice: best stars so far, and the latest score. */
@@ -482,11 +490,13 @@ export interface SectionProgress {
 
 /** Each section's best stars and latest score over a piece's runs (oldest first) with these hands. */
 export function sectionProgress(sessions: readonly Session[], sections: readonly Section[], hands: HandChoice): SectionProgress[] {
-  const progress = sections.map<SectionProgress>((section) => ({ section, best: 0, runs: 0 }));
+  const progress = learnableSections(sections).map<SectionProgress>((section) => ({ section, best: 0, runs: 0 }));
+  const bySection = new Map(progress.map((p) => [p.section.index, p]));
   for (const run of sessions) {
     if (run.hands !== hands) continue;
     for (const r of runSections(run, sections)) {
-      const p = progress[r.section.index]!;
+      const p = bySection.get(r.section.index);
+      if (!p) continue;
       p.best = Math.max(p.best, r.stars) as Stars;
       p.last = r.score;
       p.runs++;

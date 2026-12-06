@@ -83,7 +83,8 @@ function nextSpeed(last: { score: number; speed: number } | undefined, start: nu
 export function nextStep(input: NextStepInput): Step {
   const { style, sections, sessions, hands, listened, copy } = input;
   const all: Section[] = sections.length ? [...sections] : [];
-  for (const sec of all) {
+  // A repeat of an earlier section is the same music: it is learnt with that one.
+  for (const sec of all.filter((s) => s.repeatOf === undefined)) {
     const bars: [number, number] = [sec.from, sec.to];
     const along = sectionRuns(sessions, all, sec.index, hands, 'along');
     const last = along.at(-1);

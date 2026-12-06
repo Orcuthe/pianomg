@@ -6,14 +6,14 @@ import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { suggestFingering, type FingeringResult } from '@pianomg/fingering';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import { audio } from './audio.js';
-import { barProgress, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
+import { barProgress, learnableSections, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { LISTENING_OFF_LINE, MODES, MODE_ORDER, modeLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import type { Step } from './next-step.js';
-import { stepWords } from './piece-page.js';
+import { stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
 
 interface ViewModeElement extends HTMLElement {
@@ -587,7 +587,9 @@ export class PracticeScreen {
     const s = this.settings;
     if (!piece || !s) return;
     const hands = s.youPlay;
-    const sections = this.sections.length ? this.sections.map((sec) => ({ from: sec.from, to: sec.to })) : [{ from: 0, to: score.measures.length - 1 }];
+    // Repeats of a section (the same printed bars again) are learnt with it, so Copy me leaves them out.
+    const learnable = learnableSections(this.sections);
+    const sections = learnable.length ? learnable.map((sec) => ({ from: sec.from, to: sec.to })) : [{ from: 0, to: score.measures.length - 1 }];
     // Starts slowly (60%) whatever the piece's own speed, and works up as bars are learnt.
     const coach = new CopyMeCoach({ sections });
     this.coach = coach;
@@ -632,10 +634,11 @@ export class PracticeScreen {
       if (this.coach !== coach || session.active) return;
       if (saved) this.coach = new CopyMeCoach({ sections }, saved);
       // Started on a section from the piece page: go there, unless Copy me is already in it.
-      const sec = wanted !== undefined ? sections[wanted] : undefined;
+      const place = wanted !== undefined ? this.coachIndex(wanted) : -1;
+      const sec = place >= 0 ? sections[place] : undefined;
       const at = this.coach!.chunk;
       if (sec && (this.coach!.finished || at.from < sec.from || at.from > sec.to)) {
-        this.coach!.goToSection(wanted!);
+        this.coach!.goToSection(place);
         void this.library.saveCopyState(piece.id, hands, this.coach!.state);
       }
       this.showCopy();
@@ -669,13 +672,23 @@ export class PracticeScreen {
   }
 
   /** Copy me from the start of a section, as when a section or a bar in it is tapped. */
+  /** Where a section (by index) sits among Copy me's sections, which leave out repeats; -1 if nowhere. */
+  private coachIndex(index: number): number {
+    const section = this.sections[index];
+    const own = section?.repeatOf ?? index;
+    const learnable = learnableSections(this.sections);
+    return learnable.length ? learnable.findIndex((s) => s.index === own) : index === 0 ? 0 : -1;
+  }
+
   private copySection(index: number) {
     if (!this.copy || !this.coach || index < 0) return;
+    const place = this.coachIndex(index);
+    if (place < 0) return;
     this.copy.stop();
-    const chunk = this.coach.goToSection(index);
+    const chunk = this.coach.goToSection(place);
     void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
     this.showCopy();
-    const section = this.sections[chunk.section];
+    const section = learnableSections(this.sections)[chunk.section];
     this.say(section ? `${sectionName(section)}, from the start. Press Play.` : 'Press Play.', '');
   }
 
@@ -1049,7 +1062,8 @@ export class PracticeScreen {
     loop.setAttribute('aria-pressed', String(looping));
     const bars = player?.loop && this.score ? this.loopBars(player.loop) : null;
     const nums = bars ? bars.map((b) => this.score!.measures[b]?.number ?? String(b + 1)) : null;
-    loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}` : `Loop bars ${nums[0]}–${nums[1]}`) : 'Loop';
+    const time = bars && this.score ? timeWords(this.score, bars) : '';
+    loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}${time}` : `Loop bars ${nums[0]}–${nums[1]}${time}`) : 'Loop';
   }
 
   /**

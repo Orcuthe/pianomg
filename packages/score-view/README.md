@@ -72,7 +72,7 @@ Accepts `.musicxml`, `.xml` and `.mxl` files as bytes or text. MIDI files have n
 - `placeOnStaff(pitch, clef)` is exported too: where a note sits on a five-line staff, and its ledger lines.
 - `layoutMusicXml(xml, bars)` and `loopLayout(from, to, copies, leadIn)` are exported too: they rewrite a MusicXML score as a new run of bars (repeated bars, empty bars, repeat signs taken out), restating clefs, key and time where the music jumps and dropping ties and slurs cut off by a jump.
 
-- Repeats: the timeline plays each bar once (see score-model's `unsupported-repeat` warning), so the cursor does too.
+- Repeats: the score plays repeats (see score-model). On the page the music is drawn as printed and the cursor goes back to the repeat; on the line, and in written-out loops, the repeat is written out as the next music to play, with repeat signs, segno, coda and D.C./D.S. words taken out. Taps give the bar as played.
 - OpenSheetMusicDisplay adds about 1.3 MB (minified) to an app. Load this package only on screens that show sheet music.
 
 ## License

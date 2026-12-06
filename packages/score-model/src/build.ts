@@ -61,32 +61,58 @@ export interface BuildInput {
   issues: ValidationIssue[];
   /** Skip the bar-length check, for formats such as MIDI that have no written bars. */
   skipBarCheck?: boolean;
+  /**
+   * The written bars (0-based) in the order they are played, when repeats or jumps change it. The score's bars,
+   * notes and marks then follow that order, each bar knowing which written bar it is.
+   */
+  order?: number[];
 }
 
 /** Lay out bars, place notes in time, join tied notes, check bar lengths and sort. */
 export function buildScore(input: BuildInput): Score {
   const layout = input.measuresByPart[0] ?? [];
-  const measures: Measure[] = [];
-  let cursor = 0;
-  layout.forEach((m, index) => {
-    measures.push({
-      index,
-      number: m.number,
-      start: cursor,
-      duration: m.duration,
-      timeSignature: m.timeSignature,
-      keyFifths: m.keyFifths,
-      implicit: m.implicit,
-      ...(m.mark ? { mark: m.mark } : {}),
-      ...(m.sectionEnd ? { sectionEnd: true } : {}),
+  const lay = (order: readonly number[], unrolled: boolean): Measure[] => {
+    const out: Measure[] = [];
+    const passes = new Map<number, number>();
+    let cursor = 0;
+    order.forEach((w, index) => {
+      const m = layout[w]!;
+      const pass = (passes.get(w) ?? 0) + 1;
+      passes.set(w, pass);
+      out.push({
+        index,
+        number: m.number,
+        start: cursor,
+        duration: m.duration,
+        timeSignature: m.timeSignature,
+        keyFifths: m.keyFifths,
+        implicit: m.implicit,
+        ...(m.mark ? { mark: m.mark } : {}),
+        // Where the music jumps, a section ends too.
+        ...(m.sectionEnd || (unrolled && order[index + 1] !== undefined && order[index + 1] !== w + 1) ? { sectionEnd: true } : {}),
+        ...(unrolled ? { written: w, pass } : {}),
+      });
+      cursor += m.duration;
     });
-    cursor += m.duration;
-  });
-  const duration = cursor;
+    return out;
+  };
+  const identity = layout.map((_, i) => i);
+  const order = input.order?.filter((w) => w >= 0 && w < layout.length) ?? identity;
+  const unrolled = order.length !== identity.length || order.some((w, i) => w !== i);
+  const measures = lay(unrolled ? order : identity, unrolled);
+  const writtenMeasures = unrolled ? lay(identity, false) : measures;
+  const duration = measures.reduce((sum, m) => sum + m.duration, 0);
   const startOf = (measureIndex: number, beat: number) => (measures[measureIndex]?.start ?? duration) + beat;
+  /** Each played bar's copy of whatever was read for its written bar. */
+  const unroll = <T extends { measureIndex: number }>(items: readonly T[]): T[] => {
+    if (!unrolled) return [...items];
+    const byBar = new Map<number, T[]>();
+    for (const item of items) byBar.set(item.measureIndex, [...(byBar.get(item.measureIndex) ?? []), item]);
+    return order.flatMap((w, index) => (byBar.get(w) ?? []).map((item) => ({ ...item, measureIndex: index })));
+  };
 
   const notes = joinTies(
-    input.notes
+    unroll(input.notes)
       .map((n) => ({ ...n, start: startOf(n.measureIndex, n.beatInMeasure) }))
       .sort((a, b) => a.start - b.start || a.pitch.midi - b.pitch.midi),
   )
@@ -111,7 +137,8 @@ export function buildScore(input: BuildInput): Score {
     }));
 
   const issues = [...input.issues];
-  if (!input.skipBarCheck) issues.push(...checkBars(measures, input.measuresByPart, input.parts));
+  // Bars are checked as written: the issues point at the printed bars.
+  if (!input.skipBarCheck) issues.push(...checkBars(writtenMeasures, input.measuresByPart, input.parts));
   if (notes.length === 0) {
     issues.push({ severity: 'error', code: 'no-notes', message: 'No playable notes were found in this file.' });
   }
@@ -122,9 +149,10 @@ export function buildScore(input: BuildInput): Score {
     source: input.source,
     parts: input.parts,
     measures,
+    ...(unrolled ? { writtenMeasures } : {}),
     notes,
-    tempos: normalizeTempos(input.tempos.map((t) => ({ start: startOf(t.measureIndex, t.beatInMeasure), bpm: t.bpm }))),
-    dynamics: input.dynamics
+    tempos: normalizeTempos(unroll(input.tempos).map((t) => ({ start: startOf(t.measureIndex, t.beatInMeasure), bpm: t.bpm }))),
+    dynamics: unroll(input.dynamics)
       .map((d) => ({
         start: startOf(d.measureIndex, d.beatInMeasure),
         measureIndex: d.measureIndex,

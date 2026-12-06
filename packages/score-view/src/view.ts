@@ -170,6 +170,8 @@ export class ScoreView {
   private playLineElement: HTMLDivElement | undefined;
   private pinElement: HTMLDivElement | undefined;
   private pending: Promise<void> = Promise.resolve();
+  /** The bar of the score (as played) the cursor is in. */
+  private playedNow = 0;
 
   private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions, xml: string) {
     this.container = container;
@@ -273,8 +275,9 @@ export class ScoreView {
     if (this.options.layout === 'line') this.slideTo(at);
     const index = stepIndexAt(this.map, at);
     if (index === this.current) return;
-    const bar = this.sourceOf(this.map[index]?.measureIndex ?? 0);
+    const bar = this.playedAt(beat);
     if (this.onlyBars && !this.bars && (bar < this.onlyBars[0] || bar > this.onlyBars[1])) return;
+    this.playedNow = bar;
     this.current = index;
     if (this.played) this.markPlayed(null);
     const cursor = this.osmd.cursor;
@@ -298,7 +301,7 @@ export class ScoreView {
 
   /** The bar the cursor is in, 0-based. */
   get measureIndex(): number {
-    return this.sourceOf(this.map[Math.max(0, this.current)]?.measureIndex ?? 0);
+    return this.playedNow;
   }
 
   /** Shade bars `from` to `to` (0-based, inclusive), as for an A–B loop. Pass null to clear. */
@@ -430,7 +433,8 @@ export class ScoreView {
       rules.RenderSingleHorizontalStaffline = line;
       rules.FixedMeasureWidth = line;
       rules.FixedMeasureWidthFixedValue = 16;
-      const xml = bars ? layoutMusicXml(this.xml, bars) : this.xml;
+      // The bars to draw are bars as played; the music for each is its printed bar.
+      const xml = bars ? layoutMusicXml(this.xml, bars.map((b) => (b === null ? null : this.writtenOf(b)))) : this.xml;
       if (xml !== this.loaded || line !== this.loadedLine) {
         await this.osmd.load(xml);
         this.loaded = xml;
@@ -453,6 +457,33 @@ export class ScoreView {
     return this.pending;
   }
 
+  /** The printed bar (0-based) a bar of the score, as played, comes from. */
+  private writtenOf(played: number): number {
+    return this.score.measures[played]?.written ?? played;
+  }
+
+  /** The bar of the score, as played, sounding at `beat`. */
+  private playedAt(beat: number): number {
+    const measures = this.score.measures;
+    let index = 0;
+    while (index + 1 < measures.length && measures[index + 1]!.start <= beat + 1e-9) index++;
+    return index;
+  }
+
+  /**
+   * The bar of the score, as played, that a tap on drawn bar `drawnIndex` means. On the page a repeated bar is drawn
+   * once: the tap means it on the time through the cursor is on, or else the first.
+   */
+  private playedForTap(drawnIndex: number): number | null {
+    const bar = this.drawn[drawnIndex];
+    if (!bar || bar.source === null) return null;
+    if (this.bars) return bar.source;
+    const measures = this.score.measures;
+    const pass = measures[this.playedNow]?.pass ?? 1;
+    const same = measures.find((m) => (m.written ?? m.index) === drawnIndex && (m.pass ?? 1) === pass);
+    return same ? same.index : bar.source;
+  }
+
   /** The bar of the score a drawn bar shows; an empty bar counts as the next bar of music. */
   private sourceOf(drawnIndex: number): number {
     for (let i = Math.max(0, drawnIndex); i < this.drawn.length; i++) {
@@ -467,7 +498,15 @@ export class ScoreView {
     const bars = this.bars;
     const drawn = this.drawn;
     const measures = this.score.measures;
-    if (!bars || drawn.length === 0) return beat;
+    if (drawn.length === 0) return beat;
+    if (!bars) {
+      // The page as printed: a repeated bar is drawn once, so the cursor goes back to it.
+      if (!this.score.writtenMeasures) return beat;
+      const played = this.playedAt(beat);
+      const bar = drawn[this.writtenOf(played)];
+      const measure = measures[played];
+      return bar && measure ? bar.start + Math.min(beat - measure.start, bar.duration) : beat;
+    }
     const written = this.written;
     if (written) {
       const loopStart = measures[written.from]?.start ?? 0;
@@ -491,8 +530,7 @@ export class ScoreView {
       return Math.max(roundStart, first + Math.min(beat, loopEnd) - loopStart);
     }
     // Straight through, after the empty bars at the start.
-    let index = 0;
-    while (index + 1 < measures.length && measures[index + 1]!.start <= beat + 1e-9) index++;
+    const index = this.playedAt(beat);
     const at = drawn.findIndex((b) => b.source === index);
     const bar = drawn[at];
     if (!bar) return beat;
@@ -641,8 +679,9 @@ export class ScoreView {
     rules.RenderTitle = o.title;
     rules.RenderComposer = o.title;
     const only = this.bars ? null : this.onlyBars;
-    rules.MinMeasureToDrawIndex = only ? only[0] : 0;
-    rules.MaxMeasureToDrawIndex = only ? only[1] : Number.MAX_VALUE;
+    const printed = only ? [this.writtenOf(only[0]), this.writtenOf(only[1])] : null;
+    rules.MinMeasureToDrawIndex = printed ? Math.min(...printed) : 0;
+    rules.MaxMeasureToDrawIndex = printed ? Math.max(...printed) : Number.MAX_VALUE;
     this.osmd.setOptions({ defaultColorMusic: o.colors.ink, defaultColorLabel: o.colors.ink, defaultColorTitle: o.colors.ink });
     this.colourNotes();
     this.addSuggestedFingers();
@@ -696,6 +735,7 @@ export class ScoreView {
     if (wanted.size === 0) return;
     const measures = this.score.measures;
     forEachSourceNote(this.osmd, (note, staffIndex, measureIndex, entry) => {
+      // On the page, a repeated bar is drawn once: its first time through stands for it.
       const source = this.drawn[measureIndex]?.source;
       const measure = source === null || source === undefined ? undefined : measures[source];
       if (!measure || note.isRest() || !entry.Timestamp || entry.IsGrace || !entry.TechnicalInstructions) return;
@@ -788,9 +828,17 @@ export class ScoreView {
     if (!this.loopBars || this.written) return;
     const [from, to] = this.loopBars;
     const scale = UNIT * this.osmd.Zoom;
+    // On the page, a printed bar is shaded when any time it is played falls in the loop.
+    const inLoop = (drawnIndex: number) => {
+      if (this.bars) {
+        const source = this.drawn[drawnIndex]?.source;
+        return source !== null && source !== undefined && source >= from && source <= to;
+      }
+      for (let k = from; k <= to; k++) if (this.writtenOf(k) === drawnIndex) return true;
+      return false;
+    };
     for (const box of this.measureBoxes()) {
-      const source = this.drawn[box.measureIndex]?.source;
-      if (source === null || source === undefined || source < from || source > to) continue;
+      if (!inLoop(box.measureIndex)) continue;
       const rect = g.ownerDocument.createElementNS(SVG_NS, 'rect');
       rect.setAttribute('x', String(box.x * scale));
       rect.setAttribute('y', String(box.y * scale));
@@ -988,8 +1036,8 @@ export class ScoreView {
     const x = (event.clientX - rect.left) / scale;
     const y = (event.clientY - rect.top) / scale;
     const hit = this.measureBoxes().find((b) => x >= b.x && x <= b.x + b.width && y >= b.y - 2 && y <= b.y + b.height + 2);
-    const source = hit ? this.drawn[hit.measureIndex]?.source : null;
-    if (source !== null && source !== undefined) for (const listener of this.listeners) listener(source);
+    const source = hit ? this.playedForTap(hit.measureIndex) : null;
+    if (source !== null) for (const listener of this.listeners) listener(source);
   }
 
   private scrollToCursor(): void {
@@ -1046,7 +1094,15 @@ const LINE_BACK = 2;
 /** Each drawn bar and where it falls on the drawn timeline. An empty bar lasts a full bar of the music after it. */
 function drawnBars(score: Score, bars: readonly LayoutBar[] | null): DrawnBar[] {
   const measures = score.measures;
-  if (!bars) return measures.map((m, i) => ({ source: i, start: m.start, duration: m.duration }));
+  if (!bars) {
+    // The page as printed. Each printed bar stands for its first time through.
+    const printed = score.writtenMeasures ?? measures;
+    return printed.map((m, i) => ({
+      source: score.writtenMeasures ? (measures.find((p) => p.written === i)?.index ?? null) : i,
+      start: m.start,
+      duration: m.duration,
+    }));
+  }
   const full = (i: number) => {
     const m = measures[i] ?? measures[0];
     return m ? (m.timeSignature.beats * 4) / m.timeSignature.beatType : 4;

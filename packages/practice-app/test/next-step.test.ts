@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Section } from '@pianomg/score-model';
 import { nextStep, type NextStepInput } from '../src/next-step.js';
-import type { Session } from '../src/library.js';
+import { sectionProgress, type Session } from '../src/library.js';
 
 // Two sections of four bars each.
 const sections: Section[] = [
@@ -82,5 +82,25 @@ describe('Carry on, Casual', () => {
   it('slows down after a poor go, and offers Copy me after two', () => {
     expect(nextStep(casual([run('along', 0.75, 50)]))).toMatchObject({ activity: 'along', speed: 0.65 });
     expect(nextStep(casual([run('along', 0.75, 50), run('along', 0.65, 40)]))).toMatchObject({ activity: 'copy', section: 0 });
+  });
+});
+
+describe('Repeated sections', () => {
+  // Bars 1–4 played twice (a repeat sign), then bars 5–8.
+  const repeated: Section[] = [
+    { index: 0, label: '1', from: 0, to: 3, firstNumber: '1', lastNumber: '4' },
+    { index: 1, label: '1', from: 4, to: 7, firstNumber: '1', lastNumber: '4', repeatOf: 0 },
+    { index: 2, label: '2', from: 8, to: 11, firstNumber: '5', lastNumber: '8' },
+  ];
+
+  it('learns a repeat with the section it repeats, and moves on past it', () => {
+    const done = run('along', 1, 95, [0, 3]);
+    expect(nextStep(base({ sections: repeated, listened: [0, 2], sessions: [done], copy: { from: 8, to: 9, speed: 0.6, finished: false } }))).toMatchObject({ section: 2 });
+  });
+
+  it('counts a good second time through for the section it repeats', () => {
+    const second = run('along', 1, 95, [4, 7]);
+    const progress = sectionProgress([second], repeated, 'right');
+    expect(progress.map((p) => [p.section.index, p.best])).toEqual([[0, 3], [2, 0]]);
   });
 });

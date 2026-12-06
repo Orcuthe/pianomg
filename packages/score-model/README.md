@@ -56,7 +56,8 @@ All times are in **beats, where one beat is a quarter note**, counted from the s
 | `notesForHand(score, hand)` | Practise hands separately |
 | `notesInBars(score, from, to)` | Notes for an A–B loop |
 | `notesSoundingAt(score, beat)` | What should be held down right now (for Wait mode) |
-| `findSections(score, options?)` | Sections to practise and score: at rehearsal marks, double bar lines and repeat signs, otherwise four-bar phrases (a pickup joins the first) |
+| `findSections(score, options?)` | Sections to practise and score: at rehearsal marks, double bar lines and repeat signs, otherwise four-bar phrases (a pickup joins the first). A section that plays the same printed bars as an earlier one has `repeatOf` (that section's index) |
+| `playOrder(nav)` | The order written bars are played in, from each bar's repeats, endings and jumps |
 | `sectionOf(sections, measureIndex)` | The section a bar is in |
 
 Bars also carry `mark` (a rehearsal mark, such as "A") and `sectionEnd` (a double bar line or repeat sign closes the bar) when the MusicXML has them.
@@ -71,7 +72,7 @@ MIDI stores sounds, not notation, so some things are guessed:
 
 ## Not supported yet
 
-- Repeats and endings are played through once (the score gets an `info` issue).
+- Repeats are played: repeat signs (and `times="3"`), first- and second-time endings, D.C. and D.S., al Fine and al Coda (from MusicXML's playback marks, or from the words alone). After a D.C. or D.S. the music plays through without repeats, taking the last ending. `measures` are the bars as played, each with `written` (its printed bar) and `pass` (1, 2...); `writtenMeasures` are the bars as printed. Bar problems are reported against the printed bars.
 - Timewise MusicXML (rare) throws an error asking for partwise.
 - Tuplets work, because positions come from MusicXML durations, but are not labelled.
 

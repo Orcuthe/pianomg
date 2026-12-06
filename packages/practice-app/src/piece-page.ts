@@ -24,7 +24,21 @@ const sectionName = (s: Section) => (/^\d+$/.test(s.label) ? `Section ${s.label}
 export function barsWords(score: Score, bars: [number, number] | null): string {
   if (!bars) return 'the whole piece';
   const n = (i: number) => score.measures[i]?.number ?? String(i + 1);
-  return bars[0] === bars[1] ? `bar ${n(bars[0])}` : `bars ${n(bars[0])}–${n(bars[1])}`;
+  const words = bars[0] === bars[1] ? `bar ${n(bars[0])}` : `bars ${n(bars[0])}–${n(bars[1])}`;
+  return words + timeWords(score, bars);
+}
+
+const ORDINALS = ['', '1st', '2nd', '3rd'];
+
+/**
+ * " (2nd time)" when bars of a repeated passage are played for the second time or more, so "bars 1–4" says which
+ * time through; empty when it is the first time, or the bars are on different times.
+ */
+export function timeWords(score: Score, bars: [number, number]): string {
+  const a = score.measures[bars[0]]?.pass ?? 1;
+  const b = score.measures[bars[1]]?.pass ?? 1;
+  if (a !== b || a < 2) return '';
+  return ` (${ORDINALS[a] ?? `${a}th`} time)`;
 }
 
 /** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
@@ -103,7 +117,9 @@ export class PiecePage {
     const [sessions, copyState] = await Promise.all([this.library.sessions(piece.id), this.library.copyState<CopyMeState>(piece.id, this.hands)]);
     if (id !== this.loadId) return;
     const sections = this.sections.length ? this.sections : [{ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' }];
-    const coachSections = sections.map((s) => ({ from: s.from, to: s.to }));
+    // Copy me learns each section once: a repeat of an earlier one is left out, as in the practice screen.
+    const learnable = sections.filter((s) => s.repeatOf === undefined);
+    const coachSections = (learnable.length ? learnable : sections).map((s) => ({ from: s.from, to: s.to }));
     const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
     const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
     this.next = nextStep({ style: this.style, sections, sessions, hands: this.hands, listened: this.plan.listened, copy });
