@@ -1,5 +1,6 @@
 import type { Hand, Score } from '@pianomg/score-model';
 import type { PracticePlayer } from '@pianomg/practice-player';
+import { scoreWord } from './score-words.js';
 import { FlowScorer, flowReport, playerTimeline, type HeardNote, type Timeline } from '@pianomg/performance-matcher';
 import type { CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
 
@@ -13,6 +14,8 @@ export interface CopyMeHost {
   /** The pupil's name, or null. */
   name(): string | null;
   say(text: string, tone: '' | 'good' | 'bad' | 'meh'): void;
+  /** " (92%)" when percentages are shown (for grown-ups), else nothing. */
+  percent?(score: number): string;
   /** Keep the coach's state, so it carries on next time. */
   save(): void;
   /** Show where the pupil has got to. */
@@ -309,11 +312,12 @@ export class CopyMeSession {
     const { score, coach } = this.host;
     const pct = (s: number) => `${Math.round(s * 100)}%`;
     const { needed } = coach.tries;
+    const mark = 'tryScore' in o ? (this.host.percent?.(o.tryScore) ?? '') : '';
     switch (o.kind) {
       case 'again':
-        return this.host.say(o.good > 0 ? `${o.tryScore}%. Great! ${needed - o.good} more like that.` : `${o.tryScore}%. Listen again, then have another go.`, o.good > 0 ? 'good' : 'meh');
+        return this.host.say(o.good > 0 ? `Great!${mark} ${needed - o.good} more like that.` : `${scoreWord(o.tryScore)}${mark} Listen again, then have another go.`, o.good > 0 ? 'good' : 'meh');
       case 'slower':
-        return this.host.say(`${o.tryScore}%. Let’s slow down to ${pct(o.speed)}.`, 'meh');
+        return this.host.say(`${scoreWord(o.tryScore)}${mark} Let’s slow down to ${pct(o.speed)}.`, 'meh');
       case 'passed':
         return this.host.say(`Got it! Next: ${barsName(score, o.next.from, o.next.to)}${o.next.kind === 'section' ? ', the whole section' : ''}, at ${pct(o.speed)}.`, 'good');
       case 'finished':

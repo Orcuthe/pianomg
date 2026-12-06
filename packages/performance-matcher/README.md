@@ -4,7 +4,7 @@ Checks what a learner plays against the score:
 
 - **Wait mode.** The music waits on each note or chord until it is played. Wrong notes are counted but never block.
 - **Play along (Flow mode).** Notes are graded perfect, good, early, late, missed or wrong, inside timing windows that are forgiving for beginners.
-- **A bar-by-bar report.** It gives an overall score, the weakest bars, and a suggested loop and speed in plain words: "Good work. 77% overall. Next, try looping bars 2 and 3 at 60% speed."
+- **A bar-by-bar report.** It gives an overall score, the weakest bars, and a suggested loop and speed in plain words: "Good work. Next, try looping bars 2 and 3 at 60% speed." On-time notes (Perfect or Good) score in full; Perfect notes are also counted, to celebrate.
 
 It doesn't care where notes come from. Anything that gives a `HeardNote` (`midi`, `time`, and optionally `confidence` and `source`) works, whether a digital piano or the computer keyboard via [`@pianomg/midi-input`](https://github.com/Orcuthe/pianomg/tree/main/packages/midi-input), taps on the screen, or a microphone. Unsure notes are ignored (`minConfidence`). A microphone gets extra timing allowance (`slack`), since listening takes time.
 
