@@ -391,6 +391,12 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
 /* Settings */
 .settings{display:grid;gap:16px;max-width:820px}
 .card{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:16px 18px}
+details.advanced summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+details.advanced summary::-webkit-details-marker{display:none}
+details.advanced summary h3{margin:0}
+details.advanced summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin-left:auto;align-self:center}
+details.advanced[open] summary::after{transform:rotate(225deg)}
+details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;padding-top:12px}
 .card p{margin:6px 0 0}
 .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px}
 #heard{font-weight:700;font-size:20px;min-height:1.5em;letter-spacing:.02em}
@@ -621,7 +627,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <div class="row"><pianomg-view-mode id="listening" value="off" label="Input" options="off:None,keys:Screen keys,piano:Digital piano (MIDI),mic:Microphone"></pianomg-view-mode><span class="meter" aria-hidden="true"><i></i></span></div>
             <p id="listenStatus" aria-live="polite"></p>
             <p class="muted">Choose how to practise with the mode button beside the title.</p>
-            <a class="more" href="#/settings">Input settings: connect a piano, microphone and timing checks ›</a>
+            <a class="more" href="#/settings">Input settings: connect a piano or microphone (checks are under Advanced) ›</a>
           </div>
         </details>
         <details class="group">
@@ -642,13 +648,13 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <details class="group">
           <summary>Sounds<span class="val" id="sumSounds"></span></summary>
           <div class="groupBody">
-            <h4 class="sub">Keyboard sound</h4>
+            <h4 class="advPart">Keyboard sound</h4>
             <pianomg-view-mode id="keySound" value="auto" label="Keyboard sound" options="auto:Automatic,on:On,off:Off"></pianomg-view-mode>
             <p class="muted">Automatic: tapping the keyboard on screen (or the letter keys) makes a sound with Screen keys, and stays quiet otherwise.</p>
-            <h4 class="sub">Count-in</h4>
+            <h4 class="advPart">Count-in</h4>
             <pianomg-view-mode id="countIn" value="1" label="Count-in" options="0:Off,1:1 bar,2:2 bars"></pianomg-view-mode>
             <p class="muted">Clicks before the music starts, each time you press Play, with a countdown on screen.</p>
-            <h4 class="sub">Click</h4>
+            <h4 class="advPart">Click</h4>
             <label class="check"><input type="checkbox" id="metronome">Metronome while the music plays</label>
           </div>
         </details>
@@ -677,22 +683,6 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <h3>Digital piano</h3>
           <pianomg-piano-connect id="pianoConnect"></pianomg-piano-connect>
         </div>
-        <div class="card" id="micCheck">
-          <h3>Microphone check</h3>
-          <p class="muted">Put the phone or tablet on the music stand. Headphones stop the app’s own sound being heard.</p>
-          <p class="muted">About 20 seconds that fit the microphone to your room, your phone and its speaker. Put the phone where you practise, with the volume where you like it. The app listens to the quiet, plays a few of its own sounds (so it can tell them from your piano, drums and all), then asks you to play middle C on eight clicks.</p>
-          <div class="row"><button id="micCheckStart" type="button">Start</button><span class="meter" aria-hidden="true"><i></i></span><button id="micCheckReset" type="button" hidden>Forget the check</button></div>
-          <p id="micCheckStep" aria-live="polite"></p>
-          <ul id="micCheckResult" aria-live="polite"></ul>
-          <p class="muted" id="micCheckLast"></p>
-        </div>
-        <div class="card" id="timingCard">
-          <h3>Timing check</h3>
-          <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play in time then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
-          <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
-          <p class="muted" id="latencyNow"></p>
-          <ul id="deviceTimings" class="deviceTimings"></ul>
-        </div>
         <div class="card">
           <h3>Look</h3>
           <div class="row"><label for="theme">Theme</label><select id="theme"><option value="system">Same as this device</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
@@ -708,15 +698,6 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <p class="muted">A wrong note turns its key pink, with its name, and in Learn the notes it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
         </div>
         <div class="card">
-          <h3>Help</h3>
-          <p class="muted">If the piano won’t connect, or something else isn’t working, make a report and send it: it says what this device can do and what happened, with nothing personal in it.</p>
-          <div class="row"><button id="makeReport" type="button">Make a compatibility report</button></div>
-          <div id="reportBox" hidden>
-            <textarea id="reportText" readonly spellcheck="false" aria-label="Compatibility report"></textarea>
-            <div class="row"><button id="copyReport" type="button">Copy</button><span id="reportStatus" class="muted" aria-live="polite"></span></div>
-          </div>
-        </div>
-        <div class="card">
           <h3>Pupils</h3>
           <p class="muted">Each pupil keeps their own stars, and the app talks to them by name. With more than one, the app asks who’s practising when it opens.</p>
           <ul id="pupilSettings" class="pupilSettings"></ul>
@@ -727,6 +708,39 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <p class="muted">Pieces, settings and results are kept only on this device. The shared library keeps your email address and the name you joined with; you can delete your account from the Shared screen.</p>
           <div class="row"><button id="resetData" type="button">Remove all pieces and results</button></div>
         </div>
+        <details class="card advanced" id="advanced">
+          <summary><h3>Advanced</h3><span class="muted">Set-up checks and troubleshooting</span></summary>
+          <div class="advPart" id="micCheck">
+            <h3>Microphone check</h3>
+            <p class="muted">Put the phone or tablet on the music stand. Headphones stop the app’s own sound being heard.</p>
+            <p class="muted">About 20 seconds that fit the microphone to your room, your phone and its speaker. Put the phone where you practise, with the volume where you like it. The app listens to the quiet, plays a few of its own sounds (so it can tell them from your piano, drums and all), then asks you to play middle C on eight clicks.</p>
+            <div class="row"><button id="micCheckStart" type="button">Start</button><span class="meter" aria-hidden="true"><i></i></span><button id="micCheckReset" type="button" hidden>Forget the check</button></div>
+            <p id="micCheckStep" aria-live="polite"></p>
+            <ul id="micCheckResult" aria-live="polite"></ul>
+            <p class="muted" id="micCheckLast"></p>
+          </div>
+          <div class="advPart" id="timingCard">
+            <h3>Piano and microphone timing</h3>
+            <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play in time then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
+            <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
+            <p class="muted" id="latencyNow"></p>
+            <ul id="deviceTimings" class="deviceTimings"></ul>
+          </div>
+          <div class="advPart">
+            <h3>Playback check</h3>
+            <p class="muted">If the music plays out of time on this device, turn this on and play a piece. A box over the music shows whether the screen or the sound is holding things up. Copy the results to send them.</p>
+            <div class="row"><label class="check"><input type="checkbox" id="timingCheck">Show the playback check over the music</label><button id="copyTimingCheck" type="button">Copy results</button><span id="timingCheckStatus" class="muted" aria-live="polite"></span></div>
+          </div>
+          <div class="advPart">
+            <h3>Compatibility report</h3>
+            <p class="muted">If the piano won’t connect, or something else isn’t working, make a report and send it: it says what this device can do and what happened, with nothing personal in it.</p>
+            <div class="row"><button id="makeReport" type="button">Make a compatibility report</button></div>
+            <div id="reportBox" hidden>
+              <textarea id="reportText" readonly spellcheck="false" aria-label="Compatibility report"></textarea>
+              <div class="row"><button id="copyReport" type="button">Copy</button><span id="reportStatus" class="muted" aria-live="polite"></span></div>
+            </div>
+          </div>
+        </details>
       </div>
       <p class="foot">PianOMG is free and open source (MIT). Sheet music is drawn by OpenSheetMusicDisplay (BSD-3-Clause). The built-in pieces are public domain. The piano and backing band are synthesised, so the app works with no downloads.</p>
     </section>
