@@ -162,6 +162,21 @@ export class CopyMeCoach {
     return { learnt: this.s.learnt.length, total };
   }
 
+  /**
+   * What `record` would decide for a try with this score, without recording it: whether the same bars
+   * come round again, or the pupil moves on (or slows down). Lets an app stop the music at the end of a
+   * try that will move on, instead of going round.
+   */
+  preview(score: number): CopyOutcome['kind'] {
+    const tryScore = Math.round(score);
+    if (tryScore >= this.o.passScore) {
+      if (this.s.good + 1 < this.o.passesNeeded) return 'again';
+      return this.s.step + 1 < this.all.length ? 'passed' : 'finished';
+    }
+    const poor = tryScore < this.o.poorScore ? this.s.poor + 1 : 0;
+    return poor >= this.o.poorInRow && this.s.speed > this.o.minSpeed + 1e-9 ? 'slower' : 'again';
+  }
+
   /** Mark a try at the current chunk and decide what comes next. */
   record(attempt: CopyTry): CopyOutcome {
     const tryScore = Math.round(attempt.score);

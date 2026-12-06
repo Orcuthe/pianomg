@@ -16,6 +16,8 @@ export interface CopyMeHost {
   say(text: string, tone: '' | 'good' | 'bad' | 'meh'): void;
   /** " (92%)" when percentages are shown (for grown-ups), else nothing. */
   percent?(score: number): string;
+  /** Show a try's result big over the music for a moment. */
+  badge?(big: string, small: string, tone: 'good' | 'meh' | 'bad'): void;
   /** Keep the coach's state, so it carries on next time. */
   save(): void;
   /** Show where the pupil has got to. */
@@ -36,6 +38,8 @@ type Phase = 'idle' | 'example' | 'try' | 'judging' | 'between';
 
 /** Seconds to wait after the pupil's loop for a late last note, before marking it. */
 const LATE_NOTES = 0.35;
+/** Seconds before the end of the pupil's loop to decide whether it stops there (it must be before the player schedules going round). */
+const DECIDE_SECONDS = 0.6;
 /** Seconds before starting again after slowing down, or after moving on (to read the message). */
 const PAUSE_SLOWER = 1;
 const PAUSE_NEW = 2;
@@ -75,6 +79,10 @@ export class CopyMeSession {
   private announce = false;
   /** Counts turns, so a turn stopped before its music started doesn't start late. */
   private turn = 0;
+  /** Near the end of the pupil's loop: whether it has been decided to stop there (a try that moves on) rather than go round. */
+  private decided = false;
+  /** The music is set to stop at the end of the pupil's loop. */
+  private stopping = false;
 
   constructor(private readonly host: CopyMeHost) {
     const { player } = host;
@@ -85,6 +93,13 @@ export class CopyMeSession {
         else if (this.phase === 'try') this.endTry();
       }),
       player.on('statechange', (state) => {
+        // The pupil's loop ended where it was set to stop (it looks like it moves on): mark it, then move on.
+        if (state === 'ended' && this.stopping && this.phase === 'try') {
+          this.stopping = false;
+          player.setStopAtLoopEnd(false);
+          this.finishTry(0);
+          return;
+        }
         // Paused by hand (or the piece ended): the turn stops; Play starts it again with PianOMG's loop.
         if ((state === 'paused' || state === 'ended' || state === 'stopped') && (this.phase === 'example' || this.phase === 'try' || this.phase === 'judging')) this.halt();
       }),
@@ -173,6 +188,8 @@ export class CopyMeSession {
 
   private halt() {
     this.turn++;
+    this.stopping = false;
+    this.host.player.setStopAtLoopEnd(false);
     window.clearTimeout(this.timer);
     this.host.player.setLoopCountIn(0);
     this.phase = 'idle';
@@ -208,6 +225,18 @@ export class CopyMeSession {
         this.banner(this.who, 'pupil');
       }
       if (this.started && this.scorer && player.state === 'playing') this.scorer.update(at);
+      // Just before the loop ends (before the player schedules going round): if the try so far would move
+      // the pupil on (or slow down), stop at the end of it instead of going round into PianOMG's loop.
+      const left = (loop.end - at) * (60 / Math.max(1, player.tempo.currentBpm));
+      if (this.started && !this.decided && this.scorer && left <= DECIDE_SECONDS) {
+        this.decided = true;
+        const chunk = this.host.coach.chunk;
+        const sofar = this.scorer.results.filter((r) => r.measureIndex >= chunk.from && r.measureIndex <= chunk.to);
+        if (sofar.length && this.host.coach.preview(flowReport(this.host.score, sofar).overall) !== 'again') {
+          this.stopping = true;
+          player.setStopAtLoopEnd(true);
+        }
+      }
     } else if (this.phase === 'judging') {
       // The pupil's loop has been heard to the end: the sign gives way to how it went, while the clicks lead round.
       if (at < this.lastPos - 1e-6) this.banner(null);
@@ -227,11 +256,12 @@ export class CopyMeSession {
     const { player, score, learner } = this.host;
     this.phase = 'try';
     this.started = false;
+    this.decided = false;
     this.endedAt = null;
     this.lastPos = player.position;
     this.setHands('try');
-    // After the pupil's loop, a bar of clicks back round to PianOMG's: time to mark it, in time.
-    player.setLoopCountIn(1);
+    // After the pupil's loop, straight back round to PianOMG's: the pupil was counted in once, at the start.
+    player.setLoopCountIn(0);
     this.scorer = new FlowScorer(score, this.timeline(), { hands: learner });
   }
 
@@ -261,12 +291,16 @@ export class CopyMeSession {
     const loop = player.loop;
     const spb = 60 / Math.max(1, player.tempo.currentBpm);
     const left = loop ? Math.max(0, (loop.end - player.position) * spb) : 0;
+    this.finishTry(left);
+  }
+
+  /** The pupil's loop ends `left` seconds from now: mark it once a late last note has had a moment. */
+  private finishTry(left: number) {
+    const { player } = this.host;
     this.endedAt = performance.now() / 1000 + left;
     this.phase = 'judging';
     this.lastPos = player.position;
-    // Only the one bar of clicks: PianOMG's loop then goes straight on to the pupil's.
-    player.setLoopCountIn(0);
-    // PianOMG's next loop plays everything; the lead-in clicks are already on their way.
+    // PianOMG's next loop plays everything, with no clicks.
     this.setHands('example');
     // A moment for a late last note, then mark the loop.
     this.timer = window.setTimeout(() => this.mark(), (left + LATE_NOTES) * 1000);
@@ -286,6 +320,15 @@ export class CopyMeSession {
     this.host.save();
     this.host.show();
     this.tell(outcome);
+    this.host.badge?.(...this.badgeFor(outcome, report));
+    if (outcome.kind === 'again' && !player.isPlaying) {
+      // It stopped at the end of the try (it looked like moving on), but a late note spoilt it: go again from the top.
+      this.phase = 'between';
+      this.timer = window.setTimeout(() => {
+        if (this.phase === 'between') this.startTurn();
+      }, PAUSE_SLOWER * 1000);
+      return;
+    }
     if (outcome.kind === 'again') {
       // Another go at the same bars and speed: the music carries on, in time, into PianOMG's loop.
       this.phase = 'example';
@@ -306,6 +349,26 @@ export class CopyMeSession {
     this.timer = window.setTimeout(() => {
       if (this.phase === 'between') this.startTurn();
     }, pause * 1000);
+  }
+
+  /** The big word over the music after a try, and a line under it. */
+  private badgeFor(o: CopyOutcome, report: { overall: number; perfect: number; notes: number }): [string, string, 'good' | 'meh' | 'bad'] {
+    const { needed } = this.host.coach.tries;
+    const extra = this.host.percent?.(o.tryScore).trim() ?? '';
+    const line = (text: string) => [text, extra].filter(Boolean).join(' · ');
+    const allPerfect = report.notes > 0 && report.perfect === report.notes;
+    switch (o.kind) {
+      case 'again':
+        return o.good > 0
+          ? [scoreWord(o.tryScore, allPerfect), line(`${needed - o.good} more like that!`), 'good']
+          : [scoreWord(o.tryScore), line('Listen, then have another go'), o.tryScore >= 70 ? 'meh' : 'bad'];
+      case 'slower':
+        return [scoreWord(o.tryScore), line('A little slower'), 'meh'];
+      case 'passed':
+        return ['Mastered!', line(`On to ${barsName(this.host.score, o.next.from, o.next.to)}`), 'good'];
+      case 'finished':
+        return ['Mastered!', line('The whole piece!'), 'good'];
+    }
   }
 
   private tell(o: CopyOutcome) {

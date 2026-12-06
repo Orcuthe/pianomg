@@ -84,6 +84,8 @@ export interface PieceSettings {
   youPlay: HandChoice;
   /** In Listen, leave the learner's part out so they can play it with the music (unmarked). */
   joinIn: boolean;
+  /** In Play in time, play the pupil's own part quietly as a guide (not while the microphone could hear it). */
+  guideNotes: boolean;
   /** The older choice of view, kept to read pieces saved before `shown`. */
   view: ViewMode;
   /** Which of sheet music, falling notes and keyboard are open. Unset: worked out from `view`. */
@@ -102,6 +104,7 @@ export const DEFAULT_SETTINGS: PieceSettings = {
   practice: 'listen',
   youPlay: 'right',
   joinIn: false,
+  guideNotes: false,
   view: 'both',
   // New pieces start with the sheet music only; falling notes and the keyboard are a tap away.
   shown: { sheet: true, falling: false, keys: false },
