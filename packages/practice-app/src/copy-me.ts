@@ -19,6 +19,8 @@ export interface CopyMeHost {
   show(): void;
   /** Seconds between the audio clock and the sound coming out of the speaker, so the sign keeps time with what is heard. */
   latency(): number;
+  /** Resolves once the screen is ready for the music to start (the sheet music redrawn for the new bars). */
+  ready?(): Promise<void>;
 }
 
 /**
@@ -68,6 +70,8 @@ export class CopyMeSession {
   private lastSign = '';
   /** Another go: say "PianOMG plays" once the clicks have led round to its loop. */
   private announce = false;
+  /** Counts turns, so a turn stopped before its music started doesn't start late. */
+  private turn = 0;
 
   constructor(private readonly host: CopyMeHost) {
     const { player } = host;
@@ -129,7 +133,13 @@ export class CopyMeSession {
     this.host.show();
     this.banner('PianOMG plays', 'app');
     this.host.say(`Listen to ${barsName(score, chunk.from, chunk.to)}${chunk.kind === 'section' ? ', the whole section' : ''}. Then it’s your turn.`, '');
-    player.play();
+    // Start once the sheet music shows the new bars, so redrawing it doesn't hold up the clicks and notes.
+    const turn = ++this.turn;
+    const ready = this.host.ready?.();
+    if (!ready) return player.play();
+    void ready.then(() => {
+      if (turn === this.turn && this.phase === 'example' && !player.isPlaying) player.play();
+    });
   }
 
   /** Stop where it is: Pause, or leaving Copy me. */
@@ -159,6 +169,7 @@ export class CopyMeSession {
   }
 
   private halt() {
+    this.turn++;
     window.clearTimeout(this.timer);
     this.host.player.setLoopCountIn(0);
     this.phase = 'idle';

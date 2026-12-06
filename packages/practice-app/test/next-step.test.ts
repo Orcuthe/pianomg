@@ -30,8 +30,11 @@ const run = (mode: 'wait' | 'along', speed: number, score: number, bars: [number
 const base = (more: Partial<NextStepInput> = {}): NextStepInput => ({ style: 'traditional', sections, sessions: [], hands: 'right', listened: [], ...more });
 
 describe('Carry on, Traditional', () => {
-  it('starts by listening to the first section', () => {
-    expect(nextStep(base())).toMatchObject({ activity: 'listen', bars: [0, 3], section: 0 });
+  it('starts by listening to the whole piece once, then goes straight to Copy me', () => {
+    expect(nextStep(base())).toMatchObject({ activity: 'listen', bars: null, speed: 1 });
+    expect(nextStep(base({ listened: [0, 1] }))).toMatchObject({ activity: 'copy', bars: [0, 1], section: 0 });
+    // Already practising (Copy me started, or runs on the piece): no listening first.
+    expect(nextStep(base({ copy: { from: 0, to: 1, speed: 0.6, finished: false } }))).toMatchObject({ activity: 'copy' });
   });
 
   it('then copies it, from where Copy me has got to', () => {
@@ -52,7 +55,7 @@ describe('Carry on, Traditional', () => {
 
   it('moves to the next section once one goes well at full speed, then plays it all through', () => {
     const done0 = [run('along', 1, 95)];
-    expect(nextStep(base({ listened: [0], sessions: done0 }))).toMatchObject({ activity: 'listen', section: 1, bars: [4, 7] });
+    expect(nextStep(base({ listened: [0], sessions: done0 }))).toMatchObject({ activity: 'copy', section: 1, bars: [4, 5] });
     const both = [...done0, run('along', 1, 95, [4, 7])];
     expect(nextStep(base({ sessions: both }))).toMatchObject({ activity: 'through', bars: null, speed: 1 });
   });
