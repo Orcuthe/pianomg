@@ -160,6 +160,8 @@ export interface Prefs {
   pupils: Pupil[];
   /** Who is practising now (a `Pupil` id), or null with nobody added. */
   pupil: string | null;
+  /** Show percentage scores (for grown-ups). Off: pupils see words and stars. */
+  showScores: boolean;
 }
 
 /** The microphone check's findings, used whenever the microphone listens. */
@@ -187,6 +189,7 @@ export const DEFAULT_PREFS: Prefs = {
   countIn: 2,
   pupils: [],
   pupil: null,
+  showScores: false,
 };
 
 /** `style` follows the piece's learning style: a scrolling line for Casual, a page for Traditional. */

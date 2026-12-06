@@ -15,7 +15,9 @@ const BUILT_INS = [
 
 const report = (overall: number, bars: Array<[number, number]>) => ({
   overall,
-  bars: bars.map(([i, score]) => ({ measureIndex: i, measureNumber: String(i + 1), score, right: 0, wrong: 0, missed: 0, offBeat: 0 })),
+  perfect: 0,
+  notes: 0,
+  bars: bars.map(([i, score]) => ({ measureIndex: i, measureNumber: String(i + 1), score, right: 0, wrong: 0, missed: 0, offBeat: 0, perfect: 0 })),
   weakest: [],
   suggestedLoop: null,
   suggestedSpeed: null,

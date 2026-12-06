@@ -16,11 +16,16 @@ export interface BarReport {
   missed: number;
   /** Right notes that were early or late (Flow mode only). */
   offBeat: number;
+  /** Right notes bang on the beat, graded Perfect (Flow mode only). */
+  perfect: number;
 }
 
 export interface Report {
-  /** 0 to 100 across every bar played. */
+  /** 0 to 100 across every bar played. Perfect and Good notes both count in full. */
   overall: number;
+  /** Notes graded Perfect, and notes to play, across every bar (Flow mode; 0 in Wait mode). */
+  perfect: number;
+  notes: number;
   bars: BarReport[];
   /** Up to three bars that need the most work, worst first. */
   weakest: BarReport[];
@@ -37,10 +42,10 @@ const GOOD_ENOUGH = 90;
 
 /** Turn Flow mode results into a report. */
 export function flowReport(score: Score, results: readonly NoteResult[]): Report {
-  const bars = new Map<number, { points: number; expected: number; right: number; wrong: number; missed: number; offBeat: number }>();
+  const bars = new Map<number, { points: number; expected: number; right: number; wrong: number; missed: number; offBeat: number; perfect: number }>();
   const bar = (i: number) => {
     let b = bars.get(i);
-    if (!b) bars.set(i, (b = { points: 0, expected: 0, right: 0, wrong: 0, missed: 0, offBeat: 0 }));
+    if (!b) bars.set(i, (b = { points: 0, expected: 0, right: 0, wrong: 0, missed: 0, offBeat: 0, perfect: 0 }));
     return b;
   };
   for (const r of results) {
@@ -50,9 +55,11 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
         b.points += 1;
         b.expected++;
         b.right++;
+        b.perfect++;
         break;
       case 'good':
-        b.points += 0.85;
+        // On time: full marks. Perfect is a bonus to celebrate, not a cost to Good.
+        b.points += 1;
         b.expected++;
         b.right++;
         break;
@@ -77,7 +84,7 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
   const reports = [...bars.entries()].map(([i, b]) => {
     // A wrong note costs a quarter of a note: enough to notice, not enough to discourage.
     const raw = b.expected ? (b.points - 0.25 * b.wrong) / b.expected : b.wrong ? 0 : 1;
-    return toBar(score, i, raw, b.right, b.wrong, b.missed, b.offBeat);
+    return toBar(score, i, raw, b.right, b.wrong, b.missed, b.offBeat, b.perfect);
   });
   return finish(reports);
 }
@@ -86,11 +93,11 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
 export function waitReport(score: Score, results: readonly WaitBarResult[]): Report {
   const reports = results
     .filter((r) => r.steps > 0 || r.wrong > 0)
-    .map((r) => toBar(score, r.measureIndex, r.steps / (r.steps + r.wrong) || 0, r.steps, r.wrong, 0, 0));
+    .map((r) => toBar(score, r.measureIndex, r.steps / (r.steps + r.wrong) || 0, r.steps, r.wrong, 0, 0, 0));
   return finish(reports);
 }
 
-function toBar(score: Score, i: number, raw: number, right: number, wrong: number, missed: number, offBeat: number): BarReport {
+function toBar(score: Score, i: number, raw: number, right: number, wrong: number, missed: number, offBeat: number, perfect: number): BarReport {
   return {
     measureIndex: i,
     measureNumber: score.measures[i]?.number ?? String(i + 1),
@@ -99,6 +106,7 @@ function toBar(score: Score, i: number, raw: number, right: number, wrong: numbe
     wrong,
     missed,
     offBeat,
+    perfect,
   };
 }
 
@@ -126,14 +134,16 @@ function finish(bars: BarReport[]): Report {
     };
     suggestedSpeed = worst.score < 50 ? 0.6 : worst.score < 75 ? 0.75 : 0.9;
   }
-  return { overall, bars, weakest, suggestedLoop, suggestedSpeed, summary: summarise(overall, bars, suggestedLoop, suggestedSpeed) };
+  const perfect = bars.reduce((n, b) => n + b.perfect, 0);
+  const notes = bars.reduce((n, b) => n + b.right + b.missed, 0);
+  return { overall, perfect, notes, bars, weakest, suggestedLoop, suggestedSpeed, summary: summarise(overall, bars, suggestedLoop, suggestedSpeed) };
 }
 
 function summarise(overall: number, bars: BarReport[], loop: Report['suggestedLoop'], speed: number | null): string {
   if (bars.length === 0) return 'Nothing played yet.';
   const opening = overall >= 95 ? 'Brilliant!' : overall >= 80 ? 'Great playing!' : overall >= 60 ? 'Good work.' : 'A good start.';
-  if (!loop || speed === null) return `${opening} ${overall}% overall, and every bar went well.`;
+  if (!loop || speed === null) return `${opening} Every bar went well.`;
   const name = (i: number) => bars.find((b) => b.measureIndex === i)?.measureNumber ?? String(i + 1);
   const which = loop.from === loop.to ? `bar ${name(loop.from)}` : `bars ${name(loop.from)} and ${name(loop.to)}`;
-  return `${opening} ${overall}% overall. Next, try looping ${which} at ${Math.round(speed * 100)}% speed.`;
+  return `${opening} Next, try looping ${which} at ${Math.round(speed * 100)}% speed.`;
 }

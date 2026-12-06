@@ -13,6 +13,7 @@ import { LISTENING_OFF_LINE, MODES, MODE_ORDER, modeLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
+import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
 
@@ -380,18 +381,18 @@ export class PracticeScreen {
           if (report.overall >= target) {
             player.pause();
             this.finishRun(report, 'wait');
-            this.say(target < 100 ? `Mastered! ${report.overall}%, round ${rounds}.` : `Perfect! Every note right, round ${rounds}.`, 'good');
-            this.showRound(rounds, report.overall, true);
+            this.say(target < 100 ? `Mastered!${this.pct(report.overall)} Round ${rounds}.` : `Perfect! Every note right, round ${rounds}.`, 'good');
+            this.showRound(rounds, report, true);
             return;
           }
           this.finishRun(report, 'wait', false);
-          this.showRound(rounds, report.overall, false);
+          this.showRound(rounds, report, false);
           // The music plays on to the end of the loop, counts in a bar, and waits again once it comes round.
           if (player.isPlaying) {
             wrapping = true;
             player.holdAt(null);
           }
-          this.say(`Round ${rounds}: ${report.overall}%. Round again!`, report.overall >= 80 ? 'good' : 'meh');
+          this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} Round again!`, report.overall >= 80 ? 'good' : 'meh');
         }),
         wait.on('finished', (e) => {
           this.say('You reached the end!', 'good');
@@ -472,12 +473,12 @@ export class PracticeScreen {
             if (report.overall >= target) {
               player.pause();
               this.finishRun(report, 'along');
-              this.say(target < 100 ? `Mastered! ${report.overall}%, round ${rounds}.` : `Perfect! 100%, round ${rounds}.`, 'good');
-              this.showRound(rounds, report.overall, true);
+              this.say(`${target < 100 ? 'Mastered!' : scoreWord(report.overall, report.perfect === report.notes)}${this.pct(report.overall)} Round ${rounds}.`, 'good');
+              this.showRound(rounds, report, true);
             } else {
               this.finishRun(report, 'along', false);
-              this.say(`Round ${rounds}: ${report.overall}%. Round again!`, report.overall >= 80 ? 'good' : 'meh');
-              this.showRound(rounds, report.overall, false);
+              this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} Round again!`, report.overall >= 80 ? 'good' : 'meh');
+              this.showRound(rounds, report, false);
             }
           } else {
             // A fresh attempt from here: notes already played can be played again.
@@ -658,6 +659,7 @@ export class PracticeScreen {
       },
       name: () => this.pupilName,
       say: (text, tone) => this.say(text, tone),
+      percent: (score) => this.pct(score),
       save: () => {
         if (this.coach) void this.library.saveCopyState(piece.id, hands, this.coach.state);
       },
@@ -841,14 +843,21 @@ export class PracticeScreen {
   }
 
   /** A loop round's score, big over the music for a moment, so it isn't missed. */
-  private showRound(round: number, score: number, done: boolean) {
+  private showRound(round: number, report: Report, done: boolean) {
     const box = $('roundScore');
+    const score = report.overall;
     window.clearTimeout(this.roundTimer);
-    $('roundNum').textContent = `${score}%`;
-    $('roundWhat').textContent = done ? (score >= 100 ? 'Perfect!' : 'Mastered!') : `Round ${round}`;
+    const allPerfect = report.notes > 0 && report.perfect === report.notes;
+    $('roundNum').textContent = done && score < 100 ? 'Mastered!' : scoreWord(score, allPerfect);
+    $('roundWhat').textContent = [`Round ${round}`, allPerfect ? '' : perfectLine(report), this.prefs.showScores ? `${score}%` : ''].filter(Boolean).join(' · ');
     box.dataset.tone = done || score >= GOOD ? 'good' : score >= 70 ? 'meh' : 'bad';
     box.hidden = false;
     this.roundTimer = window.setTimeout(() => (box.hidden = true), done ? 4000 : 2500);
+  }
+
+  /** " (92%)" for grown-ups who turned percentages on; nothing for pupils. */
+  private pct(score: number): string {
+    return percentNote(score, this.prefs.showScores);
   }
 
   private say(text: string, tone: '' | 'good' | 'bad' | 'meh') {
@@ -916,8 +925,12 @@ export class PracticeScreen {
     this.lastReport = report;
     const sheet = $<HTMLDialogElement>('reportSheet');
     if (!sheet.open) sheet.showModal();
-    $('overall').textContent = `${report.overall}%`;
-    $('summary').textContent = report.summary;
+    const allPerfect = report.notes > 0 && report.perfect === report.notes;
+    $('overall').textContent = this.prefs.showScores ? `${report.overall}%` : scoreWord(report.overall, allPerfect);
+    $('overall').dataset.tone = scoreTone(report.overall);
+    // The heading already says how it went in a word, so the summary drops its own opening word ("Brilliant!").
+    const summary = this.prefs.showScores ? report.summary : report.summary.replace(/^[^.!]*[.!]\s*/, '');
+    $('summary').textContent = [summary, perfectLine(report)].filter(Boolean).join(' ');
     const scored = runSections({ ...run, bars: report.bars }, this.sections);
     $('sectionStars').innerHTML = scored
       .map((r) => {
@@ -927,7 +940,7 @@ export class PracticeScreen {
       .join('');
     // Bars that need work, when the run didn't cover a whole section (a short loop).
     const weak = scored.length ? [] : report.bars.filter((b) => b.score < 90);
-    $('bars').innerHTML = weak.map((b) => `<li class="${b.score >= 60 ? 'meh' : 'bad'}"><b>Bar ${esc(b.measureNumber)}</b><span>${b.score}%</span></li>`).join('');
+    $('bars').innerHTML = weak.map((b) => `<li class="${b.score >= 60 ? 'meh' : 'bad'}"><b>Bar ${esc(b.measureNumber)}</b><span>${this.prefs.showScores ? `${b.score}%` : scoreWord(b.score)}</span></li>`).join('');
     const capped = starLimit(run) < 3 && scored.some((r) => r.score >= 95);
     $('starHint').textContent = capped ? 'For the third star, play it in Play in time at 100% speed.' : '';
     $('tryLoop').hidden = !report.suggestedLoop;
@@ -953,7 +966,7 @@ export class PracticeScreen {
     $('sectionList').innerHTML = progress
       .map(
         (p) => `<li><button type="button" class="section${p === next ? ' next' : ''}" data-section="${p.section.index}" aria-label="${sectionName(p.section)}, ${barsText(p.section)}, ${p.best} of 3 stars. Loop it.">
-          <b>${sectionName(p.section)}</b><span class="muted">${barsText(p.section)}</span>${starsHtml(p.best)}<span class="last muted">${p.last === undefined ? 'not played' : `last ${p.last}%`}</span>${p === next ? '<em>Next</em>' : ''}
+          <b>${sectionName(p.section)}</b><span class="muted">${barsText(p.section)}</span>${starsHtml(p.best)}<span class="last muted">${p.last === undefined ? 'not played' : this.prefs.showScores ? `last ${p.last}%` : ''}</span>${p === next ? '<em>Next</em>' : ''}
         </button></li>`,
       )
       .join('');
@@ -970,13 +983,13 @@ export class PracticeScreen {
     box.innerHTML = `
       <h4>Last runs</h4>
       <ol class="runs">${recent
-        .map((s) => `<li><span class="score ${s.overall >= 90 ? 'ok' : s.overall >= 60 ? 'meh' : 'bad'}">${s.overall}%</span>
+        .map((s) => `<li><span class="score ${s.overall >= 90 ? 'ok' : s.overall >= 60 ? 'meh' : 'bad'}">${this.prefs.showScores ? `${s.overall}%` : scoreWord(s.overall)}</span>
           <span>${mode[s.mode]}, ${handsName[s.hands]}, ${Math.round(s.speed * 100)}% speed${s.loopBars ? `, bars ${s.loopBars[0] + 1}–${s.loopBars[1] + 1}` : ''}</span>
           <span class="muted">${esc(timeAgo(s.at))}</span></li>`)
         .join('')}</ol>
       <details class="eachBar"><summary>Each bar, over the last ${Math.min(5, sessions.length)} run${sessions.length === 1 ? '' : 's'}</summary>
       <ul class="barGrid">${bars
-        .map((b) => `<li class="${b.average >= 90 ? 'ok' : b.average >= 60 ? 'meh' : 'bad'}" title="Bar ${esc(b.measureNumber)}: ${b.average}% average over ${b.runs} run${b.runs === 1 ? '' : 's'}"><b>${esc(b.measureNumber)}</b><span>${b.average}%${arrow[b.trend]}</span></li>`)
+        .map((b) => `<li class="${b.average >= 90 ? 'ok' : b.average >= 60 ? 'meh' : 'bad'}" title="Bar ${esc(b.measureNumber)}${this.prefs.showScores ? `: ${b.average}% average` : ''} over ${b.runs} run${b.runs === 1 ? '' : 's'}"><b>${esc(b.measureNumber)}</b><span>${this.prefs.showScores ? `${b.average}%` : ''}${arrow[b.trend]}</span></li>`)
         .join('')}</ul></details>`;
   }
 

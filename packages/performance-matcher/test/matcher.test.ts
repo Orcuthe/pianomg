@@ -227,19 +227,20 @@ describe('reports', () => {
     expect(r.bars.map((b) => [b.measureNumber, b.score])).toEqual([
       ['1', 100],
       ['2', 0],
-      ['3', 80],
+      ['3', 88],
     ]);
     expect(r.weakest.map((b) => b.measureNumber)).toEqual(['2', '3']);
     expect(r.suggestedLoop).toEqual({ from: 1, to: 2 });
     expect(r.suggestedSpeed).toBe(0.6);
-    expect(r.overall).toBe(80); // weighted by notes: (4 × 100 + 1 × 0 + 2 × 80) / 7
-    expect(r.summary).toBe('Great playing! 80% overall. Next, try looping bars 2 and 3 at 60% speed.');
+    expect(r.overall).toBe(82); // weighted by notes: (4 × 100 + 1 × 0 + 2 × 88) / 7
+    expect([r.perfect, r.notes]).toEqual([4, 7]);
+    expect(r.summary).toBe('Great playing! Next, try looping bars 2 and 3 at 60% speed.');
   });
 
   it('praises a clean run', () => {
     const r = flowReport(score, [{ grade: 'perfect', midi: C5, measureIndex: 0, beat: 0 }]);
     expect(r.suggestedLoop).toBeNull();
-    expect(r.summary).toBe('Brilliant! 100% overall, and every bar went well.');
+    expect(r.summary).toBe('Brilliant! Every bar went well.');
   });
 
   it('reports Wait mode too', () => {

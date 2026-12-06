@@ -245,7 +245,7 @@ button.fold[hidden],button.show[hidden]{display:none}
 #countdown{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);width:148px;height:148px;border-radius:50%;display:grid;place-content:center;justify-items:center;gap:4px;background:color-mix(in srgb,var(--bg) 90%,transparent);border:4px solid var(--rh);box-shadow:0 8px 30px rgba(0,0,0,.18);pointer-events:none}
 #countdown[hidden]{display:none}
 /* A loop round's score: big at the top of the music for a moment. */
-#roundScore{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:baseline;gap:10px;padding:8px 20px;border-radius:999px;background:color-mix(in srgb,var(--bg) 92%,transparent);border:3px solid var(--ok);box-shadow:0 6px 24px rgba(0,0,0,.18);pointer-events:none}
+#roundScore{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 28px;border-radius:24px;text-align:center;background:color-mix(in srgb,var(--bg) 92%,transparent);border:3px solid var(--ok);box-shadow:0 6px 24px rgba(0,0,0,.18);pointer-events:none}
 #roundScore[hidden]{display:none}
 #roundScore b{font-size:2.2rem;line-height:1}
 #roundScore[data-tone=good] b{color:var(--ok)}
@@ -292,6 +292,9 @@ pianomg-view-mode::part(choice){box-shadow:inset 0 0 0 1px var(--edge)}
 .report{padding:4px 2px}
 .reportTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 #overall{font-size:34px;font-weight:800;letter-spacing:-.02em}
+#overall[data-tone=good]{color:var(--ok)}
+#overall[data-tone=meh]{color:var(--warn)}
+#overall[data-tone=bad]{color:var(--err)}
 #summary{font-size:17px;margin:4px 0 12px}
 .chips{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}
 .chips li,.barGrid li{display:flex;gap:8px;padding:8px 12px;border-radius:10px;background:var(--panel);font-size:15px}
@@ -623,7 +626,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <li><i style="background:var(--loopBand)"></i>Looped bars are shaded yellow. Press Loop, then tap the first and last bar.</li>
           <li>Numbers above and below the notes are fingers. Slanted grey ones are suggestions.</li>
           <li>Tap a bar to jump there. The space bar plays and pauses.</li>
-          <li>In Copy me, PianOMG plays two bars, counts you in (3, 2, 1), then you play them while it plays the other hand. Two good goes in a row (90% or more) and it moves on a bar. Tap a bar to start from its section.</li>
+          <li>In Copy me, PianOMG plays two bars, counts you in (3, 2, 1), then you play them while it plays the other hand. Two good goes in a row and it moves on a bar. Tap a bar to start from its section.</li>
           <li>Show or hide the sheet music, falling notes and keyboard with the buttons in their corners.</li>
         </ul>
       </dialog>
@@ -736,6 +739,11 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
             <p class="muted" id="latencyNow"></p>
             <ul id="deviceTimings" class="deviceTimings"></ul>
+          </div>
+          <div class="advPart">
+            <h3>Scores for grown-ups</h3>
+            <p class="muted">Pupils see how they did in words and stars, because a score like 92% can feel like failing. Turn this on to see the percentages as well.</p>
+            <div class="row"><label class="check"><input type="checkbox" id="set-showScores">Show percentage scores</label></div>
           </div>
           <div class="advPart">
             <h3>Playback check</h3>

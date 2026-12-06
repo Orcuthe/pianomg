@@ -264,7 +264,7 @@ async function start() {
         const facts = [piece.composer, `${piece.bars} bars`, lastPractised ? `practised ${timeAgo(lastPractised)}` : 'not practised yet'].filter(Boolean);
         return `<li class="piece" data-id="${esc(piece.id)}">
           <a class="open" href="#/piece/${esc(piece.id)}"><strong>${esc(piece.title)}</strong><span class="muted">${esc(facts.join(' · '))}</span></a>
-          ${stars ? `<span class="best" title="${stars.earned} of ${stars.total} stars, over ${sessions} run${sessions === 1 ? '' : 's'}"><i aria-hidden="true">★</i> ${stars.earned}/${stars.total}</span>` : best !== undefined ? `<span class="best" title="Best of ${sessions} run${sessions === 1 ? '' : 's'}">${best}%</span>` : ''}
+          ${stars ? `<span class="best" title="${stars.earned} of ${stars.total} stars, over ${sessions} run${sessions === 1 ? '' : 's'}"><i aria-hidden="true">★</i> ${stars.earned}/${stars.total}</span>` : best !== undefined && prefs.showScores ? `<span class="best" title="Best of ${sessions} run${sessions === 1 ? '' : 's'}">${best}%</span>` : ''}
           <div class="pieceActions"><a href="#/check/${esc(piece.id)}">Check</a><button type="button" data-remove="${esc(piece.id)}">Remove</button></div>
         </li>`;
       })
@@ -368,6 +368,11 @@ async function start() {
       practice.setPrefs(prefs);
     });
   }
+  $<HTMLInputElement>('set-showScores').checked = prefs.showScores;
+  $<HTMLInputElement>('set-showScores').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ showScores: (e.target as HTMLInputElement).checked });
+    practice.setPrefs(prefs);
+  });
   $<HTMLSelectElement>('wrongNotes').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'] });
     practice.setPrefs(prefs);
