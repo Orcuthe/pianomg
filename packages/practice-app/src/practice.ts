@@ -158,7 +158,8 @@ export class PracticeScreen {
     // a moment (a redraw, tidying memory), and notes handed over too late play late, out of time.
     this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click, lookahead: 0.25, startDelay: 0.08 });
     this.player.setSpeed(s.speed);
-    if (s.loopBars) this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
+    // A loop kept from last time, except in Listen, which starts with looping off.
+    if (s.loopBars && s.practice !== 'listen') this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
     this.player.setMetronome(s.metronome);
     this.player.setCountIn(this.prefs.countIn);
     // A bar's lead-in each time a loop comes round, so there's time to get ready again.
@@ -334,6 +335,8 @@ export class PracticeScreen {
     player.pause();
     const learner = handsFor(this.settings.youPlay);
     this.applyHands();
+    // Listen starts with looping off (Loop can still be turned on while listening).
+    if (next === 'listen' && player.loop) player.clearLoop();
     // The sheet shows a loop written out, or not (Listen), once this mode is set up.
     requestAnimationFrame(() => this.showLoopOnly());
 
