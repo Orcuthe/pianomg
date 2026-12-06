@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { BluetoothStatus, MidiCapabilities, NativeMidiPlugin } from '@pianomg/native-midi';
+import type { BluetoothStatus, MidiCapabilities, NativeMidiPlugin, PianoCheck } from '@pianomg/native-midi';
 import { bluetoothAdvice, compatibilityReport, definePianoConnect, inputIndicator, nothingFoundAdvice, PianoConnectElement } from '../src/index.js';
 
 const CAPS: MidiCapabilities = {
@@ -62,6 +62,11 @@ function fakeTablet(caps: Partial<MidiCapabilities> = {}, opts: { findFails?: st
     },
     async openSettings(o: { which: string }) {
       calls.push(`settings ${o.which}`);
+    },
+    check: null as PianoCheck | null,
+    async checkPiano() {
+      calls.push('check');
+      return plugin.check!;
     },
     async report() {
       return { ...status, log: ['12:00:00  Searching for Bluetooth pianos…'] };
@@ -150,8 +155,38 @@ describe('the piano panel', () => {
     await click(panel, 'Use FP-10');
     expect(tablet.calls).toEqual(['find', 'use FP-10']);
     expect(panel.textContent).toMatch(/FP-10: connected ✓/);
-    expect(buttons(panel)).toEqual(['Find a different piano', 'Forget this piano']);
+    expect(buttons(panel)).toEqual(['Bluetooth check', 'Find a different piano', 'Forget this piano']);
     expect(changes.length).toBeGreaterThan(0);
+  });
+
+  it('runs the Bluetooth check: catches a stale "connected", then confirms a working one with a key press', async () => {
+    const tablet = fakeTablet();
+    const panel = await panelWith(tablet);
+    await click(panel, 'Find my piano');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: -50 });
+    await click(panel, 'Use FP-10');
+    const facts: PianoCheck = {
+      tablet: 'Woody’s tablet', maker: 'Amazon', model: 'KFTRWI', android: '11', app: 'KeyQuest', bluetoothOn: true, blocker: null,
+      state: 'connected', problem: null, inBackground: false, piano: { address: 'AA:BB', name: 'FP-10' }, holding: true, listed: false,
+      link: 'disconnected', ports: 1, connectedSeconds: 300, bytes: 0, notes: 0, lastMessageSecondsAgo: -1, pairedInSettings: false,
+      otherBluetoothMidi: 0, advertising: false,
+    };
+    tablet.check = facts;
+    await click(panel, 'Bluetooth check');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(panel.textContent).toMatch(/says it’s connected to FP-10, but Android says the link has gone/);
+    expect(panel.textContent).toMatch(/Woody’s tablet/);
+    await click(panel, 'Reconnect');
+    expect(tablet.calls).toContain('reconnect');
+
+    tablet.check = { ...facts, link: 'connected', listed: true };
+    await click(panel, 'Bluetooth check');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(panel.textContent).toMatch(/press any key/);
+    tablet.fire('message', { deviceId: '1', data: [0x90, 60, 80] });
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(panel.textContent).toMatch(/Working: this tablet is connected to FP-10 and heard your key/);
   });
 
   it('offers a piano another app already has connected, to share it', async () => {

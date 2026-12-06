@@ -62,6 +62,54 @@ export interface FoundPiano {
   connected?: boolean;
 }
 
+/**
+ * The Bluetooth check: what the app thinks, what Android says, and what has actually come from the
+ * piano. `checkPiano()` takes up to five seconds when this tablet isn't linked, to listen for the
+ * piano advertising itself as free.
+ */
+export interface PianoCheck {
+  /** The tablet's own name from its settings (or its model), to tell tablets in one house apart. */
+  tablet: string;
+  maker: string;
+  model: string;
+  android: string;
+  /** "KeyQuest" or "PianOMG". */
+  app: string;
+  bluetoothOn: boolean;
+  /** What stands in the way of a Bluetooth search, if anything. */
+  blocker: BluetoothProblem | null;
+  /** What the app believes. */
+  state: BluetoothState;
+  problem: BluetoothProblem | null;
+  /** The app is in the background (it lets the piano go after a minute there). */
+  inBackground: boolean;
+  piano?: { address: string; name: string };
+  /** This app holds a connection to the piano. */
+  holding: boolean;
+  /** Android's MIDI service lists the piano (some app on this tablet has it). */
+  listed: boolean;
+  /** The Bluetooth link itself, as Android sees it. */
+  link: 'connected' | 'connecting' | 'disconnecting' | 'disconnected' | 'unknown';
+  /** Ports open for listening to the piano. */
+  ports: number;
+  /** Seconds since this app connected, or -1. */
+  connectedSeconds: number;
+  /** Bytes and notes received from the piano since connecting. */
+  bytes: number;
+  notes: number;
+  /** Seconds since anything arrived from the piano, or -1 if nothing has. */
+  lastMessageSecondsAgo: number;
+  pairedInSettings: boolean;
+  /** Other Bluetooth MIDI devices connected to this tablet. */
+  otherBluetoothMidi: number;
+  /** Only when this tablet isn't linked: heard advertising, so it's on and free. */
+  advertising?: boolean;
+  /** Signal strength when heard, in dBm. */
+  signal?: number;
+  /** The listen failed with this Android error code. */
+  listenFailed?: number;
+}
+
 export interface NativeMidiPlugin {
   start(): Promise<{ devices: NativeMidiDevice[] }>;
   stop(): Promise<void>;
@@ -77,6 +125,8 @@ export interface NativeMidiPlugin {
   /** Ask Android to switch Bluetooth on. */
   enableBluetooth(): Promise<{ on: boolean }>;
   openSettings(options: { which: 'bluetooth' | 'location' | 'app' }): Promise<void>;
+  /** The Bluetooth check (see `PianoCheck`). */
+  checkPiano(): Promise<PianoCheck>;
   /** The status and a log of recent Bluetooth steps, for the compatibility report. */
   report(): Promise<BluetoothStatus & { log: string[] }>;
   addListener(event: 'message', listener: (m: { deviceId: string; data: number[] }) => void): Promise<PluginListenerHandle>;

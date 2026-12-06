@@ -8,7 +8,9 @@ import {
   type MidiCapabilities,
   type NativeMidiDevice,
   type NativeMidiPlugin,
+  type PianoCheck,
 } from '@pianomg/native-midi';
+import { checkLines, checkReport, diagnose, wantsKeyTest } from './check.js';
 import {
   BLUETOOTH_CHECKLIST,
   BLUETOOTH_TEXT_WEB,
@@ -21,6 +23,8 @@ import {
 } from './words.js';
 
 const STILL_WAITING_MS = 20000;
+/** How long the check listens for a key press. */
+const KEY_TEST_MS = 8000;
 
 const STYLES = `
 pianomg-piano-connect{display:block}
@@ -36,6 +40,11 @@ pianomg-piano-connect{display:block}
 .pc ol{margin:6px 0 0;padding-left:1.3em}
 .pc ol li{margin:3px 0}
 .pc details summary{cursor:pointer;font-weight:600}
+.pc .pc-check{border-left:4px solid #888;padding:8px 12px;border-radius:6px;background:color-mix(in srgb,currentColor 6%,transparent)}
+.pc .pc-check.pc-good{border-left-color:#1d9a52}
+.pc .pc-check.pc-bad{border-left-color:#c0392b}
+.pc .pc-check ul{margin:6px 0 0;padding-left:1.2em;font-size:.88em;opacity:.85}
+.pc .pc-check strong{display:block}
 `;
 
 /**
@@ -59,6 +68,10 @@ export class PianoConnectElement extends HTMLElement {
   private waitingSince = 0;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
   private handles: PluginListenerHandle[] = [];
+  /** The Bluetooth check: where it's got to, and what it found. */
+  private checking: 'idle' | 'looking' | 'key' | 'done' = 'idle';
+  private checkResult: { check: PianoCheck; keyHeard: boolean | null } | null = null;
+  private copied = false;
   private readonly onVisible = () => {
     if (document.visibilityState === 'visible') void this.refresh();
   };
@@ -182,12 +195,117 @@ export class PianoConnectElement extends HTMLElement {
     await this.refresh();
   }
 
+  /**
+   * The Bluetooth check: ask the plug-in what's really going on, then, if this tablet is linked,
+   * ask for a key press and see whether it arrives.
+   */
+  async runCheck(): Promise<void> {
+    const plugin = this.plugin;
+    if (!plugin || this.checking === 'looking' || this.checking === 'key') return;
+    this.checking = 'looking';
+    this.checkResult = null;
+    this.copied = false;
+    this.render();
+    let check: PianoCheck;
+    try {
+      check = await plugin.checkPiano();
+    } catch {
+      this.checking = 'idle';
+      this.render();
+      return;
+    }
+    let keyHeard: boolean | null = null;
+    if (wantsKeyTest(check)) {
+      this.checking = 'key';
+      this.render();
+      keyHeard = await new Promise<boolean>((resolve) => {
+        let handle: PluginListenerHandle | null = null;
+        let settled = false;
+        const end = (heard: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          void handle?.remove();
+          resolve(heard);
+        };
+        const timer = setTimeout(() => end(false), KEY_TEST_MS);
+        void plugin
+          .addListener('message', ({ data }) => {
+            if ((data[0]! & 0xf0) === 0x90 && (data[2] ?? 0) > 0) end(true);
+          })
+          .then((h) => {
+            handle = h;
+            if (settled) void h.remove();
+          });
+      });
+    }
+    this.checkResult = { check, keyHeard };
+    this.checking = 'done';
+    await this.refresh();
+  }
+
+  private async copyCheck(): Promise<void> {
+    if (!this.checkResult) return;
+    const text = checkReport(this.checkResult.check, this.checkResult.keyHeard);
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied = true;
+    } catch {
+      // No clipboard: show the text to select by hand.
+      window.prompt('Copy the results:', text);
+    }
+    this.render();
+  }
+
   private async choose(piano: FoundPiano): Promise<void> {
     if (!this.plugin) return;
     this.found = [];
     this.searchResult = null;
     await this.plugin.useBluetoothPiano({ address: piano.address, name: piano.name });
     await this.refresh();
+  }
+
+  /** The check in progress, or its result: a verdict, what to do, the facts, and buttons. */
+  private renderCheck(el: PanelParts['el'], button: PanelParts['button']): HTMLElement | null {
+    if (this.checking === 'idle') return null;
+    const box = el('div', undefined, 'pc-check');
+    box.setAttribute('aria-live', 'polite');
+    if (this.checking === 'looking') {
+      box.append(el('p', 'Checking… (up to five seconds)'));
+      return box;
+    }
+    if (this.checking === 'key') {
+      box.append(el('strong', 'Now press any key on the piano.'), el('p', 'Listening for eight seconds…', 'pc-about'));
+      return box;
+    }
+    const r = this.checkResult;
+    if (!r) return null;
+    const d = diagnose(r.check, r.keyHeard);
+    box.classList.add(d.ok ? 'pc-good' : 'pc-bad');
+    box.append(el('strong', d.headline));
+    if (d.steps.length) {
+      const ol = el('ol');
+      for (const step of d.steps) ol.append(el('li', step));
+      box.append(ol);
+    }
+    const facts = el('details') as HTMLDetailsElement;
+    facts.append(el('summary', 'What the check found'));
+    const ul = el('ul');
+    for (const line of checkLines(r.check, r.keyHeard)) ul.append(el('li', line));
+    facts.append(ul);
+    box.append(facts);
+    const buttons = el('div', undefined, 'pc-buttons');
+    for (const f of d.fixes) buttons.append(button(f.label, async () => {
+      await this.fix(f.action);
+      this.checking = 'idle';
+      this.render();
+    }));
+    buttons.append(
+      button('Check again', () => this.runCheck()),
+      button(this.copied ? 'Copied ✓' : 'Copy the results', () => this.copyCheck()),
+    );
+    box.append(buttons);
+    return box;
   }
 
   private render(): void {
@@ -244,6 +362,7 @@ export class PianoConnectElement extends HTMLElement {
       const buttons = el('div', undefined, 'pc-buttons');
       if (s.state !== 'connected') buttons.append(button('Reconnect', () => this.fix('reconnect')));
       buttons.append(
+        button('Bluetooth check', () => this.runCheck()),
         button('Find a different piano', () => this.find()),
         button('Forget this piano', async () => {
           await this.plugin?.forgetBluetoothPiano();
@@ -251,6 +370,8 @@ export class PianoConnectElement extends HTMLElement {
         }),
       );
       bt.append(buttons);
+      const checkBox = this.renderCheck(el, button);
+      if (checkBox) bt.append(checkBox);
       if (s.state === 'waiting' && !s.problem && Date.now() - this.waitingSince >= STILL_WAITING_MS)
         bt.append(el('p', stillWaitingText(s.piano.name), 'pc-advice'));
     } else if (searching) {
@@ -296,6 +417,11 @@ export class PianoConnectElement extends HTMLElement {
 
     this.replaceChildren(root);
   }
+}
+
+export interface PanelParts {
+  el: (tag: string, text?: string, className?: string) => HTMLElement;
+  button: (label: string, act: () => unknown, extra?: string) => HTMLButtonElement;
 }
 
 function stateText(s: BluetoothStatus): string {

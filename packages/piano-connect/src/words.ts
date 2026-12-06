@@ -101,6 +101,7 @@ export const BLUETOOTH_CHECKLIST = [
   'Make sure the piano’s Bluetooth is on. On a Roland FP-10: hold Function and press the top C♯ (C♯7). The Function button lights once it’s connected.',
   'Don’t pair the piano in the tablet’s Bluetooth settings: the app connects it itself. If it’s already listed there, remove it.',
   'Close other piano apps (such as Roland Piano App): a piano talks to one app at a time.',
+  'Several tablets? The piano talks to one at a time. On the others, close KeyQuest and PianOMG or switch Bluetooth off. (The apps let the piano go after a minute in the background.)',
   'If the tablet asks to pair, tap Pair.',
 ];
 
