@@ -81,6 +81,8 @@ button:disabled{opacity:.45;cursor:default}
 .status{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:40px}
 #feedback{font-size:26px;font-weight:700;min-height:40px;margin:6px 0}
 #feedback[data-tone=good]{color:var(--ok)}
+.goal{background:var(--panel);border-left:5px solid var(--ok);border-radius:12px;padding:10px 14px;margin:12px 0;font-weight:600;line-height:1.4}
+.goal::before{content:"🎯 "}
 #feedback[data-tone=bad]{color:var(--bad)}
 #heat{height:14px;border-radius:7px;background:var(--panel);overflow:hidden;border:1px solid var(--edge)}
 #heatFill{height:100%;width:100%;background:var(--heat);transition:background .3s}
@@ -361,6 +363,7 @@ button:disabled{opacity:.45;cursor:default}
     <h3>What to do</h3>
     <div id="modes" class="modes"></div>
     <div id="forgeTakeBox" hidden><h3>Potions to take to the anvil</h3><div id="forgeTake" class="takes"></div></div>
+    <p id="forgeGoal" class="goal" hidden></p>
     <div class="row"><button id="startForge" class="go">Practise</button></div>
   </section>
 
@@ -420,6 +423,7 @@ button:disabled{opacity:.45;cursor:default}
       <strong id="waveNumber" style="font-size:22px;min-width:5ch;text-align:center"></strong>
       <button id="waveUp" class="small" aria-label="Harder wave">+</button>
       <span id="waveAbout" class="about"></span>
+      <p id="siegeGoal" class="goal"></p>
     </div>
     <p id="weaponLine" class="note"></p>
     <h3>Potions to take into battle</h3>
@@ -445,6 +449,7 @@ button:disabled{opacity:.45;cursor:default}
     <label class="check"><input type="checkbox" id="dashHints"> Landmark hints: show a nearby landmark if a note takes a while</label>
     <p id="dashStarsAbout" class="note"></p>
     <p id="dashError" class="err" role="alert"></p>
+    <p id="dashGoal" class="goal"></p>
     <div class="row"><button id="startDash" class="go">Dash!</button></div>
   </section>
 
@@ -470,6 +475,7 @@ button:disabled{opacity:.45;cursor:default}
     <p id="brewNotes" class="note"></p>
     <label class="check"><input type="checkbox" id="rare"> <span id="rareLabel">Add a rare ingredient, for a stronger potion</span></label>
     <p id="labError" class="err" role="alert"></p>
+    <p id="brewGoal" class="goal"></p>
     <div class="row"><button id="startBrew" class="go">Brew</button></div>
     <h3>The apothecary</h3>
     <p class="note" style="margin-top:0">Potions ready-made, at a price. Brewing your own is free.</p>
@@ -494,6 +500,7 @@ button:disabled{opacity:.45;cursor:default}
     <h3>Which hand</h3>
     <div id="hands" class="choices"></div>
     <p id="journeyAbout" class="note"></p>
+    <p id="journeyGoal" class="goal"></p>
     <p id="travelTiming" class="note"></p>
     <div class="row"><button id="startTravel" class="go">Set off</button></div>
   </section>

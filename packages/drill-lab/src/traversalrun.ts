@@ -292,7 +292,8 @@ export class TraversalRun {
         this.scene.step(next, judged.result);
         this.say(judged.result, judged.offset);
         next++;
-        this.el.progress.textContent = `${next} of ${childNotes.length}`;
+        // Stars so far, by the journey's own scoring.
+        this.el.progress.textContent = `${next} of ${childNotes.length} · ${'★'.repeat(scoreJourney(steps, this.hook).stars)}`;
         expectNext();
       }
       if (t >= end && next >= childNotes.length) {
