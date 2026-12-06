@@ -317,12 +317,14 @@ export class ScoreView {
    * Colour how a due note went: `hit` green, `close` gold (early or late), `missed` red. A hit or a
    * close one also swells for a moment, so it's seen as it happens. `beat` and `midi` are the note's
    * in the score; on a written-out loop the mark goes on the round the cursor is in. The marks stay
-   * until `clearNoteMarks()` or the sheet is redrawn.
+   * until `clearNoteMarks()` or the sheet is redrawn. `label` ("Perfect!", "A bit early") is written
+   * at a slant just above the note, and drifts up and fades, with a faint copy of the notehead.
    */
-  markNote(beat: number, midi: number, mark: NoteMark): void {
+  markNote(beat: number, midi: number, mark: NoteMark, label?: string): void {
     const heads = this.noteheadsAt(beat, midi);
     if (heads.length === 0) return;
     const colour = this.options.colors[mark];
+    if (mark !== 'missed') this.floatUp(heads[0]!, colour, label);
     for (const el of heads) {
       this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke') });
       el.setAttribute('fill', colour);
@@ -334,6 +336,79 @@ export class ScoreView {
         html.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.55)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
       }
     }
+  }
+
+  /**
+   * A faint copy of the notehead and the word, rising and fading from the note, like a spark off it.
+   * Drawn in the sheet's own SVG, so on the moving line layout it travels with the music.
+   */
+  private floatUp(head: Element, colour: string, label?: string): void {
+    const svg = this.svg();
+    if (!svg || typeof (head as SVGGraphicsElement).getBBox !== 'function') return;
+    let box: DOMRect;
+    try {
+      box = (head as SVGGraphicsElement).getBBox();
+    } catch {
+      return;
+    }
+    if (!box.width) return;
+    const doc = svg.ownerDocument;
+    const g = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
+    g.setAttribute('class', 'pianomg-spark');
+    g.setAttribute('pointer-events', 'none');
+    svg.appendChild(g);
+    const ghost = head.cloneNode(true) as SVGElement;
+    ghost.setAttribute('fill', colour);
+    ghost.setAttribute('stroke', colour);
+    ghost.removeAttribute('style');
+    g.appendChild(ghost);
+    const rise = box.height * 2.2;
+    const parts: Array<{ el: SVGElement; to: number; ms: number; from: number; hold?: boolean }> = [{ el: ghost, to: rise, ms: 650, from: 0.55 }];
+    if (label) {
+      const size = Math.max(13, box.height * 1.6);
+      const x = box.x + box.width / 2;
+      const y = box.y - box.height * 0.9;
+      const text = doc.createElementNS(SVG_NS, 'text');
+      text.setAttribute('x', String(x));
+      text.setAttribute('y', String(y));
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('font-size', String(size));
+      text.setAttribute('font-family', 'system-ui, sans-serif');
+      text.setAttribute('font-weight', '700');
+      text.setAttribute('fill', colour);
+      // A pale outline, so the word reads over the stave lines.
+      text.setAttribute('stroke', 'rgba(255,255,255,0.9)');
+      text.setAttribute('stroke-width', String(size * 0.22));
+      text.setAttribute('paint-order', 'stroke');
+      text.setAttribute('stroke-linejoin', 'round');
+      text.setAttribute('transform', `rotate(-14 ${x} ${y})`);
+      text.textContent = label;
+      const holder = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
+      holder.appendChild(text);
+      g.appendChild(holder);
+      parts.push({ el: holder, to: box.height * 1.4, ms: 1300, from: 1, hold: true });
+    }
+    let longest = 0;
+    for (const p of parts) {
+      longest = Math.max(longest, p.ms);
+      const html = p.el as unknown as HTMLElement;
+      if (typeof html.animate !== 'function') continue;
+      // The word stays clear for most of its time, then fades as it finishes rising.
+      html.animate(
+        p.hold
+          ? [
+              { transform: 'translate(0, 0)', opacity: p.from },
+              { transform: `translate(0, ${-p.to * 0.6}px)`, opacity: p.from, offset: 0.65 },
+              { transform: `translate(0, ${-p.to}px)`, opacity: 0 },
+            ]
+          : [
+              { transform: 'translate(0, 0)', opacity: p.from },
+              { transform: `translate(0, ${-p.to}px)`, opacity: 0 },
+            ],
+        { duration: p.ms, easing: 'ease-out', fill: 'forwards' },
+      );
+    }
+    setTimeout(() => g.remove(), longest + 50);
   }
 
   /** Put every note marked by `markNote` back as it was (such as when a loop goes round). */

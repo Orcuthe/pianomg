@@ -1355,7 +1355,9 @@ export class PracticeScreen {
   private markOnSheet(r: NoteResult) {
     if (!this.sheet || r.grade === 'wrong') return;
     const mark = r.grade === 'perfect' || r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';
-    this.sheet.markNote(r.beat, r.midi, mark);
+    // The word goes on the note itself, as it's played; missed notes just go grey.
+    const label = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: undefined }[r.grade];
+    this.sheet.markNote(r.beat, r.midi, mark, label);
   }
 
   /**
