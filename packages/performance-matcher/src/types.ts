@@ -49,4 +49,9 @@ export interface NoteResult {
   offset?: number;
   /** Where it was expected, or for wrong notes where it was played, in beats. */
   beat: number;
+  /**
+   * For a wrong note: it was the right key, just too early or too late to count. It costs nothing
+   * itself; the note it was meant for counts as missed if it isn't played in time.
+   */
+  rightKey?: 'early' | 'late';
 }

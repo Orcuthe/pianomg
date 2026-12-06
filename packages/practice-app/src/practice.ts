@@ -355,6 +355,8 @@ export class PracticeScreen {
       const words = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: 'Missed one', wrong: 'Wrong note' } as const;
       this.unhook.push(
         scorer.onResult((r) => {
+          // The right key, just too early or late to count: say so, not "Wrong note".
+          if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
           this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh');
           if (r.grade === 'wrong') this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), score.measures[r.measureIndex]?.keyFifths), 'along');
         }),
