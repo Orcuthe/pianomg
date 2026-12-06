@@ -27,6 +27,7 @@ import { SharedScreen } from './shared.js';
 import { IdbStore } from './store.js';
 import { $, esc, noteName, timeAgo } from './ui.js';
 import { currentDevice, deviceKey, savedDevices, shouldOfferCheck, timingFor, type TimingDevice } from './device-timing.js';
+import { middleCPresses } from './middle-c.js';
 import { setTimingCheck, startTimingCheck, timingCheckOn, timingCheckText } from './diagnostics.js';
 
 defineControls();
@@ -393,6 +394,9 @@ async function start() {
       });
     }
   }
+
+  // Middle C presses Start, Next or Carry on, so hands can stay on the keys.
+  middleCPresses(listening, () => practice.busy);
 
   // The last notes heard, on the settings screen, to test the piano or microphone.
   const lastHeard: string[] = [];
