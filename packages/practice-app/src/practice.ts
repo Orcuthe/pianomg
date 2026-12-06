@@ -9,7 +9,7 @@ import { audio } from './audio.js';
 import { barProgress, learnableSections, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
-import { LISTENING_OFF_LINE, MODES, MODE_ORDER, modeLine } from './modes.js';
+import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
@@ -196,6 +196,8 @@ export class PracticeScreen {
         changeFrame = 0;
         if (!this.player) return;
         this.rememberPlayer();
+        // A loop on or off changes what success is.
+        this.showGoal();
         this.showHands();
         this.showSpeedLoop();
         this.showLoopOnly();
@@ -443,7 +445,7 @@ export class PracticeScreen {
             wrapping = true;
             player.holdAt(null);
           }
-          this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} Round again!`, report.overall >= 80 ? 'good' : 'meh');
+          this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} ${roundAgainLine('wait', target)}`, report.overall >= 80 ? 'good' : 'meh');
         }),
         wait.on('finished', (e) => {
           this.say('You reached the end!', 'good');
@@ -531,7 +533,7 @@ export class PracticeScreen {
               this.showRound(rounds, report, true);
             } else {
               this.finishRun(report, 'along', false);
-              this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} Round again!`, report.overall >= 80 ? 'good' : 'meh');
+              this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} ${roundAgainLine('along', target)}`, report.overall >= 80 ? 'good' : 'meh');
               this.showRound(rounds, report, false);
             }
           } else {
@@ -856,6 +858,20 @@ export class PracticeScreen {
     $('copySkip').hidden = coach.finished;
   }
 
+  /** What success is in this mode, for this go: said on the start card and kept on screen. */
+  private goal(): string {
+    const mode = this.mode;
+    if (mode === 'copy') return this.coach?.finished ? '' : goalLine('copy', { copyNeeded: this.coach?.tries.needed ?? 2 });
+    if (mode === 'wait' || mode === 'along') return goalLine(mode, { target: this.player?.loop ? this.stepTarget(mode) : null });
+    return '';
+  }
+
+  private showGoal() {
+    const goal = this.listening.judging ? this.goal() : '';
+    $('goalLine').textContent = goal;
+    $('goalLine').hidden = !goal;
+  }
+
   /** What the app says when this mode starts: who does what. */
   private modeLine(): string {
     return modeLine(this.mode, this.pupilName, !!this.settings?.joinIn);
@@ -912,6 +928,9 @@ export class PracticeScreen {
     $('introIcon').textContent = MODES[this.mode].icon;
     $('introName').textContent = MODES[this.mode].name;
     $('introLine').textContent = this.modeLine();
+    const goal = this.goal();
+    $('introGoal').textContent = goal;
+    $('introGoal').hidden = !goal;
     $('introNoName').hidden = !!this.pupilName;
     $('modePick').hidden = true;
     $('modeIntro').hidden = false;
@@ -1436,6 +1455,7 @@ export class PracticeScreen {
 
   /** What each folded group in Options is set to, so it can be read without opening it. */
   private summarise() {
+    this.showGoal();
     const s = this.settings;
     const p = this.player;
     const judging = this.listening.mode !== 'off';

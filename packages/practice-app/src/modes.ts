@@ -37,3 +37,49 @@ export function modeLine(mode: PracticeMode, name: string | null, joinIn = false
 
 /** Why only Listen is offered when the app can't hear the pupil. */
 export const LISTENING_OFF_LINE = 'Listening is off, so I can’t hear you. I’ll play and you can join in.';
+
+/** What this go must reach, for the goal line. */
+export interface GoalContext {
+  /** Copy me: good tries in a row needed to move on. */
+  copyNeeded?: number;
+  /** Learn the notes or Play in time on a loop: the score a round must reach (90 on a Carry on step, else 100). Null without a loop. */
+  target?: number | null;
+}
+
+/** "once", "twice", "three times": how many times, in words a child reads at a glance. */
+export function times(n: number): string {
+  return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+}
+
+/** What's left to do, said when a good go is one of several needed in a row: "Once more!", "Twice more!". */
+export function moreToGo(left: number): string {
+  return left === 1 ? 'Once more!' : left === 2 ? 'Twice more!' : `${left} more times!`;
+}
+
+/**
+ * What success is in this mode, said before the pupil starts and kept on screen while they play. Pupils
+ * see words, not percentages, so a pass mark is named by the word its rounds earn ("Great!" is 90 or more).
+ */
+export function goalLine(mode: PracticeMode, ctx: GoalContext = {}): string {
+  if (mode === 'listen') return '';
+  if (mode === 'copy') {
+    const n = ctx.copyNeeded ?? 2;
+    return `To move on: copy it right ${times(n)} in a row (a “Great!” each time).`;
+  }
+  const target = ctx.target ?? null;
+  if (target === null) {
+    return mode === 'wait'
+      ? 'Play to the end. Notes right first time earn stars, up to 2.'
+      : 'Play to the end. Right notes, in time, earn stars; 3 stars needs full speed.';
+  }
+  const what = mode === 'wait' ? 'right first time' : 'right and in time';
+  return target >= 100
+    ? `To finish: one round with every note ${what}.`
+    : `To master it: one “Great!” round, with nearly every note ${what}.`;
+}
+
+/** After a round that hasn't reached the goal: what will. */
+export function roundAgainLine(mode: 'wait' | 'along', target: number): string {
+  if (target >= 100) return mode === 'wait' ? 'Every note right first time finishes it. Round again!' : 'Every note right and in time finishes it. Round again!';
+  return 'A “Great!” round masters it. Round again!';
+}
