@@ -1,6 +1,7 @@
 import type { Hand, Score } from '@pianomg/score-model';
 import type { PracticePlayer } from '@pianomg/practice-player';
 import { scoreWord } from './score-words.js';
+import { moreToGo, times } from './modes.js';
 import { FlowScorer, flowReport, playerTimeline, type HeardNote, type NoteResult, type Timeline } from '@pianomg/performance-matcher';
 import type { Chunk, CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
 
@@ -374,6 +375,8 @@ export class CopyMeSession {
     this.silentTurns = 0;
     const mine = scorer.results.filter((r) => r.measureIndex >= chunk.from && r.measureIndex <= chunk.to);
     const report = flowReport(score, mine);
+    /** Good tries in a row before this one, to tell "so close" from a first try. */
+    const before = coach.tries.good;
     const outcome = coach.record({ score: mine.length ? report.overall : 0 });
     this.scorer = null;
     this.host.save();
@@ -381,9 +384,9 @@ export class CopyMeSession {
     // Done with what the pupil came for (such as Carry on's section): stop here; the app says what's next.
     const done = (outcome.kind === 'passed' || outcome.kind === 'finished') && !!this.host.passed?.(chunk, outcome);
     if (done) this.host.say(`Mastered! You can copy ${barsName(score, chunk.from, chunk.to)}.`, 'good');
-    else this.tell(outcome);
+    else this.tell(outcome, before);
     if (done) this.host.badge?.('Mastered!', '', 'good');
-    else this.host.badge?.(...this.badgeFor(outcome, report));
+    else this.host.badge?.(...this.badgeFor(outcome, report, before));
     if (done) {
       this.phase = 'idle';
       player.pause();
@@ -421,16 +424,17 @@ export class CopyMeSession {
   }
 
   /** The big word over the music after a try, and a line under it. */
-  private badgeFor(o: CopyOutcome, report: { overall: number; perfect: number; notes: number }): [string, string, 'good' | 'meh' | 'bad'] {
+  private badgeFor(o: CopyOutcome, report: { overall: number; perfect: number; notes: number }, before = 0): [string, string, 'good' | 'meh' | 'bad'] {
     const { needed } = this.host.coach.tries;
     const extra = this.host.percent?.(o.tryScore).trim() ?? '';
     const line = (text: string) => [text, extra].filter(Boolean).join(' · ');
     const allPerfect = report.notes > 0 && report.perfect === report.notes;
     switch (o.kind) {
       case 'again':
-        return o.good > 0
-          ? [scoreWord(o.tryScore, allPerfect), line(`${needed - o.good} more like that!`), 'good']
-          : [scoreWord(o.tryScore), line('Listen, then have another go'), o.tryScore >= 70 ? 'meh' : 'bad'];
+        if (o.good > 0) return [scoreWord(o.tryScore, allPerfect), line(moreToGo(needed - o.good)), 'good'];
+        // A good one before, but not this: the count starts again.
+        if (before > 0) return [scoreWord(o.tryScore), line(`It has to be ${times(needed)} in a row: go again`), 'meh'];
+        return [scoreWord(o.tryScore), line('Listen, then have another go'), o.tryScore >= 70 ? 'meh' : 'bad'];
       case 'slower':
         return [scoreWord(o.tryScore), line('A little slower'), 'meh'];
       case 'passed':
@@ -440,14 +444,19 @@ export class CopyMeSession {
     }
   }
 
-  private tell(o: CopyOutcome) {
+  private tell(o: CopyOutcome, before = 0) {
     const { score, coach } = this.host;
     const pct = (s: number) => `${Math.round(s * 100)}%`;
     const { needed } = coach.tries;
     const mark = 'tryScore' in o ? (this.host.percent?.(o.tryScore) ?? '') : '';
     switch (o.kind) {
       case 'again':
-        return this.host.say(o.good > 0 ? `Great!${mark} ${needed - o.good} more like that.` : `${scoreWord(o.tryScore)}${mark} Listen again, then have another go.`, o.good > 0 ? 'good' : 'meh');
+        if (o.good > 0) {
+          const left = needed - o.good;
+          return this.host.say(`Great!${mark} ${moreToGo(left)}${left === 1 ? ' Copy it right again and you’ve got it.' : ''}`, 'good');
+        }
+        if (before > 0) return this.host.say(`${scoreWord(o.tryScore)}${mark} So close! It has to be right ${times(needed)} in a row, so the count starts again.`, 'meh');
+        return this.host.say(`${scoreWord(o.tryScore)}${mark} Listen again, then have another go.`, 'meh');
       case 'slower':
         return this.host.say(`${scoreWord(o.tryScore)}${mark} Let’s slow down to ${pct(o.speed)}.`, 'meh');
       case 'passed':
