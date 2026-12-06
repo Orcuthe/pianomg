@@ -50,7 +50,7 @@ scorer.finish();
 const report = flowReport(score, scorer.results);
 ```
 
-Timing windows default to `BEGINNER_WINDOWS` (perfect ±0.08 s, good ±0.16 s, anything up to ±0.3 s counts as early or late). Change them with `windows`. They are in seconds, so they feel the same at any practice speed.
+Timing windows default to `BEGINNER_WINDOWS` (perfect ±0.08 s, good ±0.16 s, anything up to ±0.3 s counts as early or late). Change them with `windows`. They are in seconds, except that at slow speeds the early/late limit grows to a third of a beat (`okBeats`). In the report an early or late note earns three quarters of a point. A wrong note that was the right key just outside the limit carries `rightKey: 'early' | 'late'` and costs nothing extra, since its note already counts as missed.
 
 ## Reports
 

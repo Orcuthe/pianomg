@@ -127,6 +127,42 @@ describe('Flow mode', () => {
     expect(f.update(1).filter((r) => r.midi === C5)).toEqual([]);
   });
 
+  it('says when a wrong note was the right key at the wrong time, and counts its note missed only once', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    // D5 is due at beat 1: half a second late is past the limit, but it was the right key.
+    expect(f.heard({ midi: D5, time: at(1) + 0.5 })).toMatchObject({ grade: 'wrong', rightKey: 'late' });
+    expect(f.heard({ midi: 61, time: at(1) })?.rightKey).toBeUndefined();
+    f.update(3);
+    const bar = flowReport(score, f.results.filter((r) => r.measureIndex === 0)).bars[0]!;
+    // C5 and D5 missed, the stray key costs a quarter, the late D5 costs nothing more.
+    expect(bar.wrong).toBe(1);
+  });
+
+  it('still calls a second press of a played note wrong', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    f.heard({ midi: C5, time: at(0) });
+    expect(f.heard({ midi: C5, time: at(0) + 0.45 })?.rightKey).toBeUndefined();
+  });
+
+  it('allows a third of a beat early or late at slow speeds', () => {
+    // 1.5 s a beat: the limit is 0.5 s, not 0.3 s.
+    const slow: Timeline = { beatAt: (t) => (t - 10) / 1.5, secondsPerBeat: () => 1.5 };
+    const f = new FlowScorer(score, slow, { hands: ['right'] });
+    expect(f.heard({ midi: C5, time: 10 + 0.45 })?.grade).toBe('late');
+  });
+
+  it('waits out the microphone allowance before calling a note missed', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    f.update((0.3 + 0.05) / 0.5); // 0.35 s after C5: inside the microphone's 0.38 s
+    expect(f.heard({ midi: C5, time: at(0) + 0.35, source: 'mic' })?.grade).toBe('late');
+  });
+
+  it('gives an early or late note three quarters of a point', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    f.heard({ midi: C5, time: at(0) + 0.25 });
+    expect(flowReport(score, f.results).bars[0]!.score).toBe(75);
+  });
+
   it('gives a microphone more time', () => {
     const strict = new FlowScorer(score, timeline, { hands: ['right'] });
     const mic = new FlowScorer(score, timeline, { hands: ['right'] });
@@ -191,13 +227,13 @@ describe('reports', () => {
     expect(r.bars.map((b) => [b.measureNumber, b.score])).toEqual([
       ['1', 100],
       ['2', 0],
-      ['3', 68],
+      ['3', 80],
     ]);
     expect(r.weakest.map((b) => b.measureNumber)).toEqual(['2', '3']);
     expect(r.suggestedLoop).toEqual({ from: 1, to: 2 });
     expect(r.suggestedSpeed).toBe(0.6);
-    expect(r.overall).toBe(77); // weighted by notes: (4 × 100 + 1 × 0 + 2 × 68) / 7
-    expect(r.summary).toBe('Good work. 77% overall. Next, try looping bars 2 and 3 at 60% speed.');
+    expect(r.overall).toBe(80); // weighted by notes: (4 × 100 + 1 × 0 + 2 × 80) / 7
+    expect(r.summary).toBe('Great playing! 80% overall. Next, try looping bars 2 and 3 at 60% speed.');
   });
 
   it('praises a clean run', () => {

@@ -58,7 +58,8 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
         break;
       case 'early':
       case 'late':
-        b.points += 0.5;
+        // Still the right note, just not on the beat: counts, but not as perfect.
+        b.points += 0.75;
         b.expected++;
         b.right++;
         b.offBeat++;
@@ -68,7 +69,8 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
         b.missed++;
         break;
       case 'wrong':
-        b.wrong++;
+        // The right key at the wrong time costs nothing more: its note already counts as missed.
+        if (!r.rightKey) b.wrong++;
         break;
     }
   }

@@ -7,10 +7,15 @@ export interface TimingWindows {
   good: number;
   /** The widest a note can be and still count, as early or late. */
   ok: number;
+  /**
+   * At slow speeds, the early/late limit grows to at least this fraction of a beat, so a slow beat
+   * isn't held to a fast beat's limit. 0 keeps it at `ok` seconds.
+   */
+  okBeats: number;
 }
 
-/** Forgiving defaults for beginners. */
-export const BEGINNER_WINDOWS: TimingWindows = { perfect: 0.08, good: 0.16, ok: 0.3 };
+/** Forgiving defaults for beginners: up to 0.3 s or a third of a beat early or late, whichever is more. */
+export const BEGINNER_WINDOWS: TimingWindows = { perfect: 0.08, good: 0.16, ok: 0.3, okBeats: 1 / 3 };
 
 export interface FlowOptions {
   hands?: readonly Hand[];
@@ -68,6 +73,8 @@ export class FlowScorer {
   private readonly minConfidence: number;
   private readonly slack: Record<string, number>;
   private matched = new Set<string>();
+  /** Notes played (not just settled as missed), so playing one twice is still a wrong note. */
+  private played = new Set<string>();
   private _results: NoteResult[] = [];
   private listeners = new Set<(result: NoteResult) => void>();
 
@@ -108,7 +115,8 @@ export class FlowScorer {
     const spb = this.timeline.secondsPerBeat();
     const beat = this.timeline.beatAt(note.time);
     const extra = this.slack[note.source ?? ''] ?? 0;
-    const okBeats = (this.windows.ok + extra) / spb;
+    const ok = this.okSeconds(spb);
+    const okBeats = (ok + extra) / spb;
     let best: NoteEvent | undefined;
     let bestDistance = Infinity;
     for (const n of this.expected) {
@@ -121,9 +129,14 @@ export class FlowScorer {
       }
     }
     if (!best) {
-      return this.record({ grade: 'wrong', midi: note.midi, measureIndex: measureAt(this.score, beat), beat });
+      const wrong: NoteResult = { grade: 'wrong', midi: note.midi, measureIndex: measureAt(this.score, beat), beat };
+      // The right key, a little too early or late (up to a beat beyond the limit): say so, and don't count it against them twice.
+      const near = this.expected.find((n) => n.pitch.midi === note.midi && !this.played.has(n.id) && Math.abs(n.start - beat) <= okBeats + 1);
+      if (near) wrong.rightKey = beat < near.start ? 'early' : 'late';
+      return this.record(wrong);
     }
     this.matched.add(best.id);
+    this.played.add(best.id);
     const offset = (beat - best.start) * spb;
     return this.record({
       grade: grade(offset, this.windows, extra),
@@ -137,7 +150,9 @@ export class FlowScorer {
 
   /** Mark notes whose window has passed as missed. `beat` defaults to now on the timeline. */
   update(beat = this.timeline.beatAt(performance.now() / 1000)): NoteResult[] {
-    const okBeats = this.windows.ok / this.timeline.secondsPerBeat();
+    // Wait out the widest allowance (a microphone's), so a late note heard by one isn't called missed first.
+    const spb = this.timeline.secondsPerBeat();
+    const okBeats = (this.okSeconds(spb) + this.maxSlack) / spb;
     const missed: NoteResult[] = [];
     for (const n of this.expected) {
       if (n.start + okBeats >= beat) break;
@@ -154,8 +169,9 @@ export class FlowScorer {
    */
   newPass(start: number, end: number): void {
     // Settle every note before the loop end (those notes can't be played any more this pass).
-    this.update(end + this.windows.ok / this.timeline.secondsPerBeat() - 1e-6);
-    for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) this.matched.delete(n.id);
+    const spb = this.timeline.secondsPerBeat();
+    this.update(end + (this.okSeconds(spb) + this.maxSlack) / spb - 1e-6);
+    for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) { this.matched.delete(n.id); this.played.delete(n.id); }
   }
 
   /**
@@ -166,13 +182,22 @@ export class FlowScorer {
    */
   rewind(beat: number): void {
     const from = beat - 1e-6;
-    for (const n of this.expected) if (n.start >= from) this.matched.delete(n.id);
+    for (const n of this.expected) if (n.start >= from) { this.matched.delete(n.id); this.played.delete(n.id); }
     this._results = this._results.filter((r) => r.beat < from);
   }
 
   /** Settle everything still open, at the end of a run. */
   finish(): NoteResult[] {
     return this.update(Infinity);
+  }
+
+  /** The early/late limit in seconds at the current speed. */
+  private okSeconds(spb: number): number {
+    return Math.max(this.windows.ok, this.windows.okBeats * spb);
+  }
+
+  private get maxSlack(): number {
+    return Math.max(0, ...Object.values(this.slack));
   }
 
   private record(result: NoteResult): NoteResult {
