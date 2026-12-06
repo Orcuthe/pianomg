@@ -1,0 +1,171 @@
+import { loadScore, type Score, type Section } from '@pianomg/score-model';
+import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
+import { sectionProgress, type HandChoice, type Library, type PieceRecord, type PiecePlan, type PracticeMode } from './library.js';
+import { MODES, MODE_ORDER, modeLine } from './modes.js';
+import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
+import { $, esc } from './ui.js';
+
+/** What the piece page needs from the rest of the app. */
+export interface PiecePageHost {
+  library: Library;
+  /** Open the practice screen on this step. */
+  start(piece: PieceRecord, step: Step): void;
+  /** The pupil's name, or null. */
+  pupilName(): string | null;
+  /** True when the app can hear the pupil (a piano, microphone or screen keys). */
+  judging(): boolean;
+}
+
+const HANDS_TEXT: Record<HandChoice, string> = { right: 'right hand', left: 'left hand', both: 'both hands' };
+const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const sectionName = (s: Section) => (/^\d+$/.test(s.label) ? `Section ${s.label}` : s.label);
+
+/** "bars 3–4", by the numbers printed in the music. */
+export function barsWords(score: Score, bars: [number, number] | null): string {
+  if (!bars) return 'the whole piece';
+  const n = (i: number) => score.measures[i]?.number ?? String(i + 1);
+  return bars[0] === bars[1] ? `bar ${n(bars[0])}` : `bars ${n(bars[0])}–${n(bars[1])}`;
+}
+
+/** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
+export function stepWords(step: Step, score: Score, hands: HandChoice): string {
+  const name = step.activity === 'through' ? 'Play it through' : MODES[step.activity].name;
+  const parts = [step.activity === 'listen' ? `Listen to ${barsWords(score, step.bars)}` : `${name}, ${barsWords(score, step.bars)}`];
+  if (step.activity !== 'listen') parts.push(HANDS_TEXT[hands]);
+  if (step.activity !== 'wait' && step.speed < 0.995) parts.push(`at ${Math.round(step.speed * 100)}%`);
+  return parts.join(', ');
+}
+
+/**
+ * The page a piece opens on: one big button that says exactly what happens next (Carry on), Play it
+ * through, and the four activities to dip into, whatever the learning style.
+ */
+export class PiecePage {
+  private piece: PieceRecord | null = null;
+  private score: Score | null = null;
+  private sections: Section[] = [];
+  private plan: PiecePlan = { listened: [] };
+  private hands: HandChoice = 'right';
+  private next: Step | null = null;
+  private loadId = 0;
+
+  constructor(private readonly host: PiecePageHost) {
+    $('ppCarry').addEventListener('click', () => this.go(this.next));
+    $('ppThrough').addEventListener('click', () => this.go(playThrough()));
+    $('ppCards').addEventListener('click', (e) => {
+      const card = (e.target as Element).closest<HTMLButtonElement>('button[data-mode]');
+      if (card) this.go(this.activityStep(card.dataset.mode as PracticeMode));
+    });
+    $('ppStyleAsk').addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('button[data-style]');
+      if (button) void this.chooseStyle(button.dataset.style as LearningStyle);
+    });
+    $('ppOptionsButton').addEventListener('click', () => this.openOptions());
+    $('ppOptions').addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('button[data-style], button[data-hands]');
+      if (button?.dataset.style) void this.chooseStyle(button.dataset.style as LearningStyle);
+      if (button?.dataset.hands) void this.chooseHands(button.dataset.hands as HandChoice);
+      if ((e.target as Element).closest('[data-close]')) $<HTMLDialogElement>('ppOptions').close();
+    });
+  }
+
+  async open(piece: PieceRecord): Promise<void> {
+    const id = ++this.loadId;
+    this.piece = piece;
+    $('ppTitle').textContent = piece.title;
+    $('ppCarryNext').textContent = '';
+    try {
+      this.score = loadScore(piece.data);
+    } catch {
+      this.score = null;
+    }
+    this.sections = this.library.sections(piece);
+    const [settings, plan] = await Promise.all([this.library.settings(piece.id), this.library.plan(piece.id)]);
+    if (id !== this.loadId) return;
+    this.hands = settings.youPlay;
+    this.plan = plan;
+    await this.render();
+  }
+
+  private get library() {
+    return this.host.library;
+  }
+
+  private get style(): LearningStyle {
+    return this.plan.style ?? 'traditional';
+  }
+
+  private async render() {
+    const piece = this.piece;
+    const score = this.score;
+    if (!piece || !score) return;
+    const id = this.loadId;
+    const [sessions, copyState] = await Promise.all([this.library.sessions(piece.id), this.library.copyState<CopyMeState>(piece.id, this.hands)]);
+    if (id !== this.loadId) return;
+    const sections = this.sections.length ? this.sections : [{ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' }];
+    const coachSections = sections.map((s) => ({ from: s.from, to: s.to }));
+    const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
+    const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
+    this.next = nextStep({ style: this.style, sections, sessions, hands: this.hands, listened: this.plan.listened, copy });
+
+    $('ppSub').textContent = [piece.composer, `Learning: ${STYLE_NAMES[this.style].name}`, HANDS_TEXT[this.hands]].filter(Boolean).join(' · ');
+    $('ppStyleAsk').hidden = !!this.plan.style;
+    $('ppCarry').hidden = !this.plan.style;
+    $('ppCarryNext').textContent = `Next: ${stepWords(this.next, score, this.hands)}`;
+    $('ppWhy').textContent = this.next.why;
+    const marked = this.next.activity !== 'listen';
+    $('ppNotMarked').hidden = !marked || this.host.judging();
+
+    // Progress: best stars in each section, and bars learnt in Copy me.
+    const progress = sectionProgress(sessions, sections, this.hands);
+    const learnt = coach ? coach.progress : null;
+    $('ppProgress').innerHTML =
+      `<ul>${progress.map((p) => `<li><b>${esc(sectionName(p.section))}</b>${stars(p.best)}</li>`).join('')}</ul>` +
+      (learnt ? `<span class="muted">${learnt.learnt} of ${learnt.total} bars copied</span>` : '');
+
+    const name = this.host.pupilName();
+    $('ppCards').innerHTML = MODE_ORDER.map((mode) => {
+      const info = MODES[mode];
+      return `<li><button type="button" class="ppCard" data-mode="${mode}"><span class="modeIcon" aria-hidden="true">${info.icon}</span><span><b>${esc(info.name)}</b><span class="muted">${esc(modeLine(mode, name))}</span></span></button></li>`;
+    }).join('');
+  }
+
+  /** One of the four activities, on the bars Carry on is working on (or from the start). */
+  private activityStep(mode: PracticeMode): Step {
+    const section = this.next?.section !== undefined ? this.sections[this.next.section] : this.sections[0];
+    const bars: [number, number] | null = section ? [section.from, section.to] : null;
+    const speed = mode === 'along' && this.next?.activity === 'along' ? this.next.speed : mode === 'copy' ? 0.6 : 1;
+    return { activity: mode, bars, speed, section: section?.index, why: '' };
+  }
+
+  private go(step: Step | null) {
+    if (!step || !this.piece) return;
+    this.host.start(this.piece, step);
+  }
+
+  private async chooseStyle(style: LearningStyle) {
+    if (!this.piece) return;
+    this.plan = await this.library.savePlan(this.piece.id, { style });
+    this.showOptions();
+    await this.render();
+  }
+
+  private async chooseHands(hands: HandChoice) {
+    if (!this.piece) return;
+    this.hands = hands;
+    await this.library.saveSettings(this.piece.id, { youPlay: hands });
+    this.showOptions();
+    await this.render();
+  }
+
+  private openOptions() {
+    this.showOptions();
+    const dialog = $<HTMLDialogElement>('ppOptions');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  private showOptions() {
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#ppOptions button[data-style]')) b.setAttribute('aria-pressed', String(b.dataset.style === this.style));
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#ppOptions button[data-hands]')) b.setAttribute('aria-pressed', String(b.dataset.hands === this.hands));
+  }
+}
