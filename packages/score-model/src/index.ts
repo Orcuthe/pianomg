@@ -11,6 +11,7 @@ export { pitchFromMidi, pitchFromSpelling } from './pitch.js';
 export { secondsAt, beatAt, bpmAt, DEFAULT_BPM } from './tempo.js';
 export { ScoreParseError } from './xml.js';
 export { findSections, sectionOf, type Section, type SectionOptions } from './sections.js';
+export { playOrder, type BarNav } from './repeats.js';
 
 export type ScoreFormat = 'musicxml' | 'mxl' | 'midi';
 

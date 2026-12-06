@@ -173,7 +173,9 @@ export class PracticePlayer {
     const c = this.counting;
     if (this._state !== 'counting-in' || !c) return null;
     const i = Math.min(c.total - 1, Math.max(0, Math.floor((this.clock.currentTime - c.at) / c.seconds + 1e-6)));
-    return { left: c.total - i, beat: (i % c.perBar) + 1, perBar: c.perBar, bar: Math.floor(i / c.perBar) + 1, bars: c.total / c.perBar };
+    const beatsLeft =
+      this.wrapFrom === null ? Math.max(0, ((this.anchorTime - this.clock.currentTime) * this._speed * bpmAt(this.score, this.anchorBeat)) / 60) : 0;
+    return { left: c.total - i, beat: (i % c.perBar) + 1, perBar: c.perBar, bar: Math.floor(i / c.perBar) + 1, bars: c.total / c.perBar, beatsLeft };
   }
 
   /** All the practice settings at once. */

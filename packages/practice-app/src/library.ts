@@ -143,9 +143,11 @@ export interface Prefs {
   /** Devices (by `deviceKey`) whose offer of a timing check was turned down with "Not now". */
   timingDeclined: string[];
   /** `suggestFingers` fills in finger numbers the score leaves out (shown slanted), when `fingering` is on. */
-  look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean };
+  look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean; pinClefs: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
+  /** How the sheet music is laid out: as the piece's learning style suggests (Casual: scrolling line), a page, or a scrolling line. */
+  sheetLayout: SheetLayout;
   /** What the microphone check found, or null before it has been run. */
   micCheck: MicCheck | null;
   /** Whether tapping the drawn keyboard (or the letter keys) makes a sound. */
@@ -177,14 +179,26 @@ export const DEFAULT_PREFS: Prefs = {
   latency: { piano: 0, mic: 0 },
   deviceTimings: {},
   timingDeclined: [],
-  look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false },
+  look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false, pinClefs: false },
   wrongNotes: 'wait',
+  sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',
   countIn: 2,
   pupils: [],
   pupil: null,
 };
+
+/** `style` follows the piece's learning style: a scrolling line for Casual, a page for Traditional. */
+export type SheetLayout = 'style' | 'page' | 'line';
+
+/** How one pupil is learning one piece. */
+export interface PiecePlan {
+  /** Traditional or Casual; unset until the pupil chooses. */
+  style?: 'traditional' | 'casual';
+  /** Sections (by index) listened to all the way through, for Carry on. */
+  listened: number[];
+}
 
 /** A piece with what the library knows about practising it. */
 export interface PieceSummary {
@@ -412,6 +426,30 @@ export class Library {
     await this.store.put('prefs', this.copyKey(pieceId, hands), state);
   }
 
+  private planKey(pieceId: string) {
+    return `plan:${this.pupil ?? 'anyone'}:${pieceId}`;
+  }
+
+  /** How the pupil practising now is learning a piece: their learning style and the sections they have listened to. */
+  async plan(pieceId: string): Promise<PiecePlan> {
+    const saved = await this.store.get<PiecePlan>('prefs', this.planKey(pieceId));
+    return { listened: [], ...saved };
+  }
+
+  async savePlan(pieceId: string, change: Partial<PiecePlan>): Promise<PiecePlan> {
+    const next = { ...(await this.plan(pieceId)), ...change };
+    await this.store.put('prefs', this.planKey(pieceId), next);
+    return next;
+  }
+
+  /** Note sections as listened to all the way through. */
+  async markListened(pieceId: string, sections: readonly number[]): Promise<void> {
+    if (!sections.length) return;
+    const plan = await this.plan(pieceId);
+    const listened = [...new Set([...plan.listened, ...sections])].sort((a, b) => a - b);
+    if (listened.length !== plan.listened.length) await this.savePlan(pieceId, { listened });
+  }
+
   /** A piece's runs by the pupil practising now, oldest first. */
   async sessions(pieceId: string): Promise<Session[]> {
     return (await this.store.all<Session>('sessions')).filter((s) => s.pieceId === pieceId && this.mine(s)).sort((a, b) => a.at - b.at);
@@ -428,7 +466,15 @@ export function starLimit(run: Pick<Session, 'mode' | 'speed'>): Stars {
 
 /** How a run went in each section, with the star limit for its mode and speed. */
 export function runSections(run: Pick<Session, 'mode' | 'speed' | 'loopBars' | 'bars'>, sections: readonly Section[]) {
-  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) });
+  // A repeat of an earlier section (the same printed bars again) counts for that section: it is learnt once.
+  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) }).map((r) =>
+    r.section.repeatOf !== undefined && sections[r.section.repeatOf] ? { ...r, section: sections[r.section.repeatOf]! } : r,
+  );
+}
+
+/** The sections to learn: a repeat of an earlier one (the same printed bars) is left out, as it is learnt with it. */
+export function learnableSections(sections: readonly Section[]): Section[] {
+  return sections.filter((s) => s.repeatOf === undefined);
 }
 
 /** How each section is going, for one hands choice: best stars so far, and the latest score. */
@@ -444,11 +490,13 @@ export interface SectionProgress {
 
 /** Each section's best stars and latest score over a piece's runs (oldest first) with these hands. */
 export function sectionProgress(sessions: readonly Session[], sections: readonly Section[], hands: HandChoice): SectionProgress[] {
-  const progress = sections.map<SectionProgress>((section) => ({ section, best: 0, runs: 0 }));
+  const progress = learnableSections(sections).map<SectionProgress>((section) => ({ section, best: 0, runs: 0 }));
+  const bySection = new Map(progress.map((p) => [p.section.index, p]));
   for (const run of sessions) {
     if (run.hands !== hands) continue;
     for (const r of runSections(run, sections)) {
-      const p = progress[r.section.index]!;
+      const p = bySection.get(r.section.index);
+      if (!p) continue;
       p.best = Math.max(p.best, r.stars) as Stars;
       p.last = r.score;
       p.runs++;

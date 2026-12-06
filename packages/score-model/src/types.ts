@@ -81,8 +81,14 @@ export interface Measure {
   implicit: boolean;
   /** A rehearsal mark printed at this bar, such as "A" or "Verse", if any. */
   mark?: string;
-  /** True when a double bar line or repeat sign closes this bar: a natural end of a section. */
+  /** True when a double bar line or repeat sign closes this bar, or the music jumps after it: a natural end of a section. */
   sectionEnd?: boolean;
+  /**
+   * When repeats or jumps (D.C., D.S.) make the played order differ from the printed one: the printed bar this is
+   * (0-based index into `Score.writtenMeasures`) and which time it is played (1 the first time, 2 the second...).
+   */
+  written?: number;
+  pass?: number;
 }
 
 export interface TempoMark {
@@ -104,6 +110,7 @@ export type IssueCode =
   | 'measure-too-short'
   | 'measure-too-long'
   | 'no-notes'
+  /** No longer reported: repeats are now played. Kept so older code that checks for it still compiles. */
   | 'unsupported-repeat';
 
 export interface ValidationIssue {
@@ -132,7 +139,13 @@ export interface Score {
   composer?: string;
   source: 'musicxml' | 'midi';
   parts: Part[];
+  /**
+   * Bars in the order they are played: a repeated section appears again, and each copy has its own notes.
+   * See `writtenMeasures` for the bars as printed.
+   */
   measures: Measure[];
+  /** The bars as printed, when repeats or jumps make the played order differ (otherwise the same as `measures`). */
+  writtenMeasures?: Measure[];
   /** All notes, sorted by start time and then by pitch, low to high. */
   notes: NoteEvent[];
   /** Tempo changes, sorted by start. Always has at least one entry. */

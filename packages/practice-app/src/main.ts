@@ -21,6 +21,8 @@ import { audio } from './audio.js';
 import { Library, readPieceFile, type Listening, type PieceRecord, type Prefs } from './library.js';
 import { ListeningSwitch, type HeardNote } from './listening.js';
 import { PracticeScreen } from './practice.js';
+import { PiecePage } from './piece-page.js';
+import type { Step } from './next-step.js';
 import { SharedScreen } from './shared.js';
 import { IdbStore } from './store.js';
 import { $, esc, noteName, timeAgo } from './ui.js';
@@ -36,13 +38,13 @@ const BUILT_INS = [
 ];
 
 /** The on/off choices for how the music looks, in Options and in Settings. */
-const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames'] as const;
+const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames', 'pinClefs'] as const;
 
 // Sound is only allowed after a tap, so make the audio context on the first one.
 document.addEventListener('pointerdown', () => audio.ensure(), { capture: true });
 document.addEventListener('keydown', () => audio.ensure(), { capture: true });
 
-type Screen = 'library' | 'check' | 'practice' | 'settings' | 'shared' | 'who';
+type Screen = 'library' | 'piece' | 'check' | 'practice' | 'settings' | 'shared' | 'who';
 
 async function start() {
   const store = await IdbStore.open();
@@ -58,6 +60,17 @@ async function start() {
   const practice = new PracticeScreen(library, listening, prefs);
   practice.pupilName = prefs.pupils.find((p) => p.id === prefs.pupil)?.name ?? null;
   const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
+  /** The step the piece page asked for, taken up when the practice screen opens. */
+  let launch: { pieceId: string; step: Step } | null = null;
+  const piecePage = new PiecePage({
+    library,
+    start: (piece, step) => {
+      launch = { pieceId: piece.id, step };
+      go('practice', piece.id);
+    },
+    pupilName: () => prefs.pupils.find((p) => p.id === prefs.pupil)?.name ?? null,
+    judging: () => listening.judging,
+  });
   listening.attach(window, $('roll'), (x, y) => practice.keyAt(x, y));
   // The microphone, and a piano in a browser, need a tap to start, so the saved choice waits for
   // one. Keys and None start now, and so does a piano in the Android app, so a Bluetooth piano
@@ -218,12 +231,16 @@ async function start() {
       }
       return;
     }
+    if (screen === 'piece') return piecePage.open(piece);
     const bar = extra?.match(/^(listen|show)-(\d+)$/);
-    await practice.open(piece, bar ? { action: bar[1] as BarRequest['action'], measureIndex: Number(bar[2]) } : undefined);
+    const step = launch?.pieceId === piece.id ? launch.step : undefined;
+    launch = null;
+    $<HTMLAnchorElement>('pieceBack').href = `#/piece/${piece.id}`;
+    await practice.open(piece, bar ? { action: bar[1] as BarRequest['action'], measureIndex: Number(bar[2]) } : undefined, step);
   }
 
   function go(screen: Screen, id?: string, extra?: string) {
-    const path = screen === 'practice' ? 'piece' : screen;
+    const path = screen === 'practice' ? 'play' : screen;
     const hash = screen === 'library' ? '#/' : `#/${path}${id ? `/${id}` : ''}${extra ? `/${extra}` : ''}`;
     if (location.hash === hash) void show(screen, id, extra);
     else location.hash = hash;
@@ -231,7 +248,7 @@ async function start() {
 
   function route() {
     const [, screen = '', id, extra] = location.hash.split('/');
-    const known: Record<string, Screen> = { '': 'library', piece: 'practice', check: 'check', settings: 'settings', shared: 'shared', who: 'who' };
+    const known: Record<string, Screen> = { '': 'library', piece: 'piece', play: 'practice', check: 'check', settings: 'settings', shared: 'shared', who: 'who' };
     void show(known[screen] ?? 'library', id, extra);
   }
   window.addEventListener('hashchange', route);
@@ -299,7 +316,7 @@ async function start() {
 
   const doctor = $('doctor');
   const checkedId = () => location.hash.split('/')[2];
-  doctor.addEventListener('practise', () => go('practice', checkedId()));
+  doctor.addEventListener('practise', () => go('piece', checkedId()));
   doctor.addEventListener('choose-file', () => $('addFile2').click());
   doctor.addEventListener('bar', (e) => {
     const { measureIndex, action } = (e as CustomEvent<BarRequest>).detail;
@@ -314,6 +331,7 @@ async function start() {
     void pianoConnect.refresh();
     $<HTMLSelectElement>('theme').value = prefs.theme;
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
+    $<HTMLSelectElement>('set-sheetLayout').value = prefs.sheetLayout;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     showSuggestChoice();
     const device = nowDevice();
@@ -340,6 +358,14 @@ async function start() {
     applyTheme(prefs.theme);
     practice.setPrefs(prefs);
   });
+  for (const id of ['sheetLayout', 'set-sheetLayout']) {
+    $<HTMLSelectElement>(id).value = prefs.sheetLayout;
+    $<HTMLSelectElement>(id).addEventListener('change', async (e) => {
+      prefs = await library.savePrefs({ sheetLayout: (e.target as HTMLSelectElement).value as Prefs['sheetLayout'] });
+      for (const other of ['sheetLayout', 'set-sheetLayout']) $<HTMLSelectElement>(other).value = prefs.sheetLayout;
+      practice.setPrefs(prefs);
+    });
+  }
   $<HTMLSelectElement>('wrongNotes').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'] });
     practice.setPrefs(prefs);

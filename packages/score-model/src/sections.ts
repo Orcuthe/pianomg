@@ -12,6 +12,11 @@ export interface Section {
   /** The first and last bar numbers as printed, for "bars 5–8". */
   firstNumber: string;
   lastNumber: string;
+  /**
+   * When this section is a repeat of the same printed bars as an earlier one (a repeat sign, a D.C.), that section's
+   * index: it is the same music, so it is learnt once.
+   */
+  repeatOf?: number;
 }
 
 export interface SectionOptions {
@@ -66,14 +71,28 @@ export function findSections(score: Score, options: SectionOptions = {}): Sectio
     cuts.forEach((from, i) => pieces.push({ from, to: (cuts[i + 1] ?? b.to + 1) - 1, ...(b.mark ? { mark: b.mark } : {}), part: i, parts: cuts.length }));
   }
 
-  return pieces.map((p, index) => ({
-    index,
-    label: p.mark ? (p.parts > 1 ? `${p.mark}${p.part + 1}` : p.mark) : String(index + 1),
-    from: p.from,
-    to: p.to,
-    firstNumber: ms[p.from]!.number,
-    lastNumber: ms[p.to]!.number,
-  }));
+  // The printed bars each section plays, to spot a repeat of an earlier one.
+  const printed = (p: { from: number; to: number }) => ms.slice(p.from, p.to + 1).map((m) => m.written ?? m.index).join(',');
+  const firstWith = new Map<string, number>();
+  let count = 0;
+  return pieces.map((p, index) => {
+    const key = printed(p);
+    const earlier = firstWith.get(key);
+    if (earlier === undefined) {
+      firstWith.set(key, index);
+      count++;
+    }
+    return {
+      index,
+      // A repeat keeps the name of the section it repeats.
+      label: p.mark ? (p.parts > 1 ? `${p.mark}${p.part + 1}` : p.mark) : String(earlier === undefined ? count : earlier + 1),
+      from: p.from,
+      to: p.to,
+      firstNumber: ms[p.from]!.number,
+      lastNumber: ms[p.to]!.number,
+      ...(earlier !== undefined ? { repeatOf: earlier } : {}),
+    };
+  });
 }
 
 /** The section a bar belongs to. */

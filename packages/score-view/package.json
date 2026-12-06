@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@xmldom/xmldom": "^0.9.12",
     "fflate": "0.8.3",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

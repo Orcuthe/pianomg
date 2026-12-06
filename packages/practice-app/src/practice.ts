@@ -6,12 +6,14 @@ import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { suggestFingering, type FingeringResult } from '@pianomg/fingering';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import { audio } from './audio.js';
-import { barProgress, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
+import { barProgress, learnableSections, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { LISTENING_OFF_LINE, MODES, MODE_ORDER, modeLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
+import type { Step } from './next-step.js';
+import { stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
 
 interface ViewModeElement extends HTMLElement {
@@ -50,6 +52,8 @@ export class PracticeScreen {
   player: PracticePlayer | null = null;
   backing: Accompaniment | null = null;
   private sheet: ScoreView | null = null;
+  /** The open piece's learning style, which the sheet music's layout can follow. */
+  private style: 'traditional' | 'casual' = 'traditional';
   private roll: PianoRoll | null = null;
   private settings: PieceSettings | null = null;
   private stopFollowing: Array<() => void> = [];
@@ -76,6 +80,8 @@ export class PracticeScreen {
   /** Copy me's turns, and the coach deciding what comes next. */
   private copy: CopyMeSession | null = null;
   private coach: CopyMeCoach | null = null;
+  /** Copy me was started for this section (from the piece page): begin there if it isn't there already. */
+  private copySectionWanted: number | undefined;
   /** The name of who is practising, to talk to them; null when nobody has been added. */
   pupilName: string | null = null;
 
@@ -131,7 +137,7 @@ export class PracticeScreen {
   }
 
   /** Open a piece, as it was left. */
-  async open(piece: PieceRecord, startBar?: { measureIndex: number; action: 'listen' | 'show' }): Promise<void> {
+  async open(piece: PieceRecord, startBar?: { measureIndex: number; action: 'listen' | 'show' }, step?: Step): Promise<void> {
     const id = ++this.loadId;
     this.close();
     this.piece = piece;
@@ -176,7 +182,13 @@ export class PracticeScreen {
         this.summarise();
       });
     });
-    this.player.on('statechange', () => {
+    let lastState = this.player.state;
+    this.player.on('statechange', (state) => {
+      // Starting afresh from a loop's start (not carrying on after a pause): a written-out loop starts at its first round.
+      const player = this.player;
+      const fresh = (lastState === 'stopped' || lastState === 'paused' || lastState === 'ended') && (state === 'playing' || state === 'counting-in');
+      if (fresh && player?.loop && player.position <= player.loop.start + 1e-3) this.sheet?.restartLoop();
+      lastState = state;
       this.showTransport();
       this.showCountdown();
     });
@@ -207,7 +219,9 @@ export class PracticeScreen {
     if (!isMidi) {
       $('sheet').replaceChildren();
       try {
-        const view = await ScoreView.create($('sheet'), piece.data, { ...look, suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
+        this.style = (await this.library.plan(piece.id)).style ?? 'traditional';
+        if (id !== this.loadId) return;
+        const view = await ScoreView.create($('sheet'), piece.data, { ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
         if (id !== this.loadId) return view.dispose();
         this.sheet = view;
         this.follow();
@@ -224,7 +238,35 @@ export class PracticeScreen {
         $('sheet').textContent = `The sheet music could not be drawn: ${(error as Error).message}`;
       }
     }
+    if (id !== this.loadId) return;
     if (startBar) this.goToBar(startBar.measureIndex, startBar.action === 'listen');
+    else if (step) this.startStep(step);
+  }
+
+  /**
+   * Set up a step the piece page chose (Carry on, Play it through, or an activity): its bars, speed and
+   * mode, then say who does what, with one tap to begin. Without listening, a marked step becomes Listen
+   * with Join in, so the pupil still plays along (unmarked).
+   */
+  private startStep(step: Step) {
+    const player = this.player;
+    const s = this.settings;
+    if (!player || !s) return;
+    let mode: PracticeMode = step.activity === 'through' ? 'along' : step.activity;
+    if (MODES[mode].marked && !this.listening.judging) {
+      mode = 'listen';
+      if (!s.joinIn) this.setJoinIn(true);
+    }
+    player.pause();
+    if (step.bars) player.setLoopBars(step.bars[0], step.bars[1]);
+    else player.clearLoop();
+    player.seekToBar(step.bars?.[0] ?? 0);
+    if (mode !== 'copy') player.setSpeed(step.speed);
+    this.copySectionWanted = mode === 'copy' ? step.section : undefined;
+    this.setPractice(mode);
+    this.showIntro(this.score ? stepWords(step, this.score, s.youPlay) : '');
+    const dialog = $<HTMLDialogElement>('modes');
+    if (!dialog.open) dialog.showModal();
   }
 
   /** Leave the piece: stop playing and let go of everything. */
@@ -347,6 +389,8 @@ export class PracticeScreen {
         }),
         () => player.holdAt(null),
       );
+    } else if (next === 'listen') {
+      this.noteListening(player, score);
     } else if (next === 'copy') {
       this.startCopy(player, score, learner);
     } else if (next === 'along') {
@@ -543,7 +587,9 @@ export class PracticeScreen {
     const s = this.settings;
     if (!piece || !s) return;
     const hands = s.youPlay;
-    const sections = this.sections.length ? this.sections.map((sec) => ({ from: sec.from, to: sec.to })) : [{ from: 0, to: score.measures.length - 1 }];
+    // Repeats of a section (the same printed bars again) are learnt with it, so Copy me leaves them out.
+    const learnable = learnableSections(this.sections);
+    const sections = learnable.length ? learnable.map((sec) => ({ from: sec.from, to: sec.to })) : [{ from: 0, to: score.measures.length - 1 }];
     // Starts slowly (60%) whatever the piece's own speed, and works up as bars are learnt.
     const coach = new CopyMeCoach({ sections });
     this.coach = coach;
@@ -582,21 +628,67 @@ export class PracticeScreen {
       else player.clearLoop();
     });
     this.showCopy();
+    const wanted = this.copySectionWanted;
+    this.copySectionWanted = undefined;
     void this.library.copyState<CopyMeState>(piece.id, hands).then((saved) => {
-      if (!saved || this.coach !== coach || session.active) return;
-      this.coach = new CopyMeCoach({ sections }, saved);
+      if (this.coach !== coach || session.active) return;
+      if (saved) this.coach = new CopyMeCoach({ sections }, saved);
+      // Started on a section from the piece page: go there, unless Copy me is already in it.
+      const place = wanted !== undefined ? this.coachIndex(wanted) : -1;
+      const sec = place >= 0 ? sections[place] : undefined;
+      const at = this.coach!.chunk;
+      if (sec && (this.coach!.finished || at.from < sec.from || at.from > sec.to)) {
+        this.coach!.goToSection(place);
+        void this.library.saveCopyState(piece.id, hands, this.coach!.state);
+      }
       this.showCopy();
     });
   }
 
+  /**
+   * In Listen, note the sections heard all the way through (a loop going round, or the music reaching
+   * the end), so Carry on moves on from listening.
+   */
+  private noteListening(player: PracticePlayer, score: Score) {
+    const piece = this.piece;
+    if (!piece) return;
+    const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
+    let from: number | null = null;
+    const heard = (a: number, b: number) => {
+      const whole = this.sections.filter((sec) => sec.from >= a && sec.to <= b).map((sec) => sec.index);
+      void this.library.markListened(piece.id, whole);
+    };
+    this.unhook.push(
+      player.on('statechange', (state) => {
+        if ((state === 'playing' || state === 'counting-in') && from === null) from = barAt(player.position);
+        if (state === 'ended' && from !== null) heard(from, score.measures.length - 1);
+        if (state !== 'playing' && state !== 'counting-in') from = null;
+      }),
+      player.on('loop', (l) => {
+        const [a, b] = this.loopBars(l);
+        if (from !== null && from <= a) heard(a, b);
+      }),
+    );
+  }
+
   /** Copy me from the start of a section, as when a section or a bar in it is tapped. */
+  /** Where a section (by index) sits among Copy me's sections, which leave out repeats; -1 if nowhere. */
+  private coachIndex(index: number): number {
+    const section = this.sections[index];
+    const own = section?.repeatOf ?? index;
+    const learnable = learnableSections(this.sections);
+    return learnable.length ? learnable.findIndex((s) => s.index === own) : index === 0 ? 0 : -1;
+  }
+
   private copySection(index: number) {
     if (!this.copy || !this.coach || index < 0) return;
+    const place = this.coachIndex(index);
+    if (place < 0) return;
     this.copy.stop();
-    const chunk = this.coach.goToSection(index);
+    const chunk = this.coach.goToSection(place);
     void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
     this.showCopy();
-    const section = this.sections[chunk.section];
+    const section = learnableSections(this.sections)[chunk.section];
     this.say(section ? `${sectionName(section)}, from the start. Press Play.` : 'Press Play.', '');
   }
 
@@ -661,6 +753,13 @@ export class PracticeScreen {
   /** A mode was picked: switch to it, then say who does what, with one tap to begin. */
   private pickMode(mode: PracticeMode) {
     this.setPractice(mode);
+    this.showIntro('');
+  }
+
+  /** The "who does what" card, with what this go is (bars, hands, speed) when the piece page chose it. */
+  private showIntro(detail: string) {
+    $('introDetail').textContent = detail;
+    $('introDetail').hidden = !detail;
     $('introIcon').textContent = MODES[this.mode].icon;
     $('introName').textContent = MODES[this.mode].name;
     $('introLine').textContent = this.modeLine();
@@ -873,7 +972,14 @@ export class PracticeScreen {
   restyle(): void {
     const look = this.prefs.look;
     this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, suggestedFingering: this.suggested('all'), showNoteNames: look.noteNames });
-    this.sheet?.setOptions({ ...look, suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
+    void this.sheet?.setOptions({ ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
+  }
+
+  /** Page or scrolling line: as chosen, or as the piece's learning style suggests. */
+  private sheetLayout(): 'page' | 'line' {
+    const chosen = this.prefs.sheetLayout;
+    if (chosen === 'page' || chosen === 'line') return chosen;
+    return this.style === 'casual' ? 'line' : 'page';
   }
 
   /**
@@ -956,18 +1062,21 @@ export class PracticeScreen {
     loop.setAttribute('aria-pressed', String(looping));
     const bars = player?.loop && this.score ? this.loopBars(player.loop) : null;
     const nums = bars ? bars.map((b) => this.score!.measures[b]?.number ?? String(b + 1)) : null;
-    loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}` : `Loop bars ${nums[0]}–${nums[1]}`) : 'Loop';
+    const time = bars && this.score ? timeWords(this.score, bars) : '';
+    loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}${time}` : `Loop bars ${nums[0]}–${nums[1]}${time}`) : 'Loop';
   }
 
   /**
-   * While looping, the sheet music shows only the looped bars and the falling notes show the loop coming round
-   * again and again (with a gap for the lead-in), so nothing beyond the loop suggests the music carries on.
-   * While choosing the bars, and with no loop, the whole piece shows.
+   * While looping, the sheet music writes the loop out round after round, with an empty bar for each lead-in, so it
+   * reads as the music the pupil plays, and the falling notes show the loop coming round again and again (with a
+   * gap for the lead-in). While choosing the bars, and with no loop, the whole piece shows.
    */
   private showLoopOnly() {
     const loop = this.loopPick === null ? this.player?.loop : null;
     const bars = loop ? this.loopBars(loop) : null;
-    this.sheet?.showOnlyBars(bars);
+    // Copy me: a bar of clicks before PianOMG's round, and the pupil's round straight after it.
+    const leadIn = this.copy ? [1, 0] : (this.player?.loopCountInBars ?? 0);
+    void this.sheet?.showLoop(bars, { leadIn });
     const first = bars ? this.score?.measures[bars[0]] : undefined;
     const gap = first ? (first.timeSignature.beats * 4) / first.timeSignature.beatType : 0;
     this.roll?.setOptions({ repeatLoop: !!bars, loopGap: (this.player?.loopCountInBars ?? 0) * gap });
@@ -1150,6 +1259,11 @@ export class PracticeScreen {
       if (!this.player?.isPlaying) this.togglePlay();
     });
     $('introBack').addEventListener('click', () => this.openModes());
+    // After a run: back to the piece page, where Carry on says what's next.
+    $('reportNext').addEventListener('click', () => {
+      $<HTMLDialogElement>('reportSheet').close();
+      if (this.piece) location.hash = `#/piece/${this.piece.id}`;
+    });
     $('copySkip').addEventListener('click', () => this.copy?.skip());
     $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));

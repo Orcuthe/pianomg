@@ -316,11 +316,15 @@ describe('metronome and count-in', () => {
   it('says how far the count-in has got, for a countdown', () => {
     player.setCountIn(2);
     player.play();
-    expect(player.countIn).toEqual({ left: 8, beat: 1, perBar: 4, bar: 1, bars: 2 });
+    expect(player.countIn).toMatchObject({ left: 8, beat: 1, perBar: 4, bar: 1, bars: 2 });
+    const first = player.countIn!.beatsLeft;
+    expect(first).toBeGreaterThan(7.9);
     advanceTo(0.6);
-    expect(player.countIn).toEqual({ left: 7, beat: 2, perBar: 4, bar: 1, bars: 2 });
+    expect(player.countIn).toMatchObject({ left: 7, beat: 2, perBar: 4, bar: 1, bars: 2 });
     advanceTo(2.1);
-    expect(player.countIn).toEqual({ left: 4, beat: 1, perBar: 4, bar: 2, bars: 2 });
+    expect(player.countIn).toMatchObject({ left: 4, beat: 1, perBar: 4, bar: 2, bars: 2 });
+    // Beats until the music starts count down smoothly: 2.1 s at 120 a minute is 4.2 beats.
+    expect(player.countIn!.beatsLeft).toBeCloseTo(first - 4.2, 5);
     advanceTo(4.1);
     expect(player.countIn).toBeNull();
   });

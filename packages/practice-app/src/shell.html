@@ -40,7 +40,7 @@ nav a:hover{background:var(--panel)}
 body[data-screen=library] nav a[href="#/"],body[data-screen=shared] nav a[href="#/shared"],body[data-screen=settings] nav a[href="#/settings"]{background:var(--panel)}
 /* Screens */
 main > section{display:none}
-body[data-screen=who] #whoScreen,body[data-screen=library] #libraryScreen,body[data-screen=check] #checkScreen,body[data-screen=practice] #practiceScreen,body[data-screen=settings] #settingsScreen,body[data-screen=shared] #sharedScreen{display:block}
+body[data-screen=piece] #pieceScreen,body[data-screen=who] #whoScreen,body[data-screen=library] #libraryScreen,body[data-screen=check] #checkScreen,body[data-screen=practice] #practiceScreen,body[data-screen=settings] #settingsScreen,body[data-screen=shared] #sharedScreen{display:block}
 h1{font-weight:800;font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.02em;margin:12px 0 4px}
 h2{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
 h3{font-size:18px;margin:0 0 8px}
@@ -74,7 +74,7 @@ body[data-screen=practice] .band{height:100vh;height:100dvh;box-sizing:border-bo
 body[data-screen=practice] .bar{width:100%;max-width:1240px;margin:0 auto}
 body[data-screen=practice] .brand{font-size:22px}
 body[data-screen=practice] nav a{min-height:40px;padding:6px 12px}
-body[data-screen=practice] nav a[href="#/"]::before{content:"← ";white-space:pre}
+body:not([data-screen=practice]) .pieceBack{display:none}
 body[data-screen=practice] main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%}
 body[data-screen=practice] #practiceScreen{display:flex;flex-direction:column;flex:1;min-height:0}
 body[data-screen=practice] .stage{flex:1;min-height:0}
@@ -161,6 +161,37 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .addPupil{max-width:480px}
 .addPupil label{font-weight:600;display:block;margin-bottom:6px}
 .addPupil .row{display:flex;gap:8px}
+/* A piece's own page */
+#pieceScreen{max-width:720px;margin:0 auto}
+.ppHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ppHead p{margin:2px 0 0}
+.ppCog{flex:none;margin-top:12px}
+.ppProgress{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;margin:14px 0;padding:10px 14px;border-radius:12px;background:var(--panel);font-size:15px}
+.ppProgress:empty{display:none}
+.ppProgress ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+.ppProgress li{display:flex;align-items:center;gap:6px}
+.ppCarry{width:100%;flex-direction:column;gap:6px;min-height:96px;padding:14px 16px;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg));border-radius:16px;text-align:center}
+.ppCarry[hidden]{display:none}
+.ppCarryName{font-size:24px;font-weight:800}
+#ppCarryNext{font-size:18px;font-weight:600}
+#ppWhy{color:var(--muted);font-weight:500}
+.ppNote{margin:8px 0 0;font-size:15px;color:var(--warn)}
+.ppThrough{width:100%;flex-direction:column;gap:2px;min-height:68px;margin-top:14px;padding:10px 16px;border-radius:16px}
+.ppThrough b{font-size:18px}
+.ppTry{margin:24px 0 10px;font-size:18px}
+.ppCards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.ppCard{width:100%;min-height:72px;justify-content:flex-start;gap:12px;padding:10px 14px;text-align:left;font-weight:400}
+.ppCard .modeIcon{font-size:28px}
+.ppCard b{display:block;font-size:17px}
+.ppCard .muted{display:block;font-size:14px}
+.ppStyleAsk{margin:14px 0;padding:16px;border:2px solid var(--rh);border-radius:16px}
+.ppStyleAsk h2{font-size:20px;margin:0 0 12px}
+.ppStyles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.ppStyles button{flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;min-height:84px;text-align:left;font-weight:400}
+.ppStyles button b{font-size:18px}
+.ppStyles.small button{min-height:64px}
+.ppStyles button[aria-pressed=true],.ppHands button[aria-pressed=true]{border-color:var(--rh);box-shadow:inset 0 0 0 1px var(--rh)}
+.ppHands{display:flex;flex-wrap:wrap;gap:8px}
 .linkButton{background:none;border:0;padding:0;min-height:44px;color:var(--muted);text-decoration:underline}
 .linkButton[hidden]{display:none}
 .addPupil input{flex:1;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:9px 12px;min-height:44px}
@@ -377,7 +408,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
 <div class="band">
   <div class="wrap bar">
     <a class="brand" href="#/">Pian<b>OMG</b></a>
-    <nav aria-label="Main"><a id="pupilChip" class="pupilChip" href="#/who" hidden></a><a href="#/">Pieces</a><a href="#/shared">Shared</a><a href="#/settings">Settings</a></nav>
+    <nav aria-label="Main"><a id="pupilChip" class="pupilChip" href="#/who" hidden></a><a id="pieceBack" class="pieceBack" href="#/">← Back</a><a href="#/">Pieces</a><a href="#/shared">Shared</a><a href="#/settings">Settings</a></nav>
   </div>
 
   <main class="wrap">
@@ -416,6 +447,41 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
         <div class="row"><input id="pupilName" type="text" maxlength="24" autocomplete="off" placeholder="First name or nickname"><button type="submit" class="primary">Add</button></div>
       </form>
       <p><button type="button" id="whoLater" class="linkButton" hidden>Not now</button></p>
+    </section>
+
+    <!-- A piece's own page: what to do next -->
+    <section id="pieceScreen" aria-labelledby="ppTitle">
+      <a class="back" href="#/">← Your pieces</a>
+      <div class="ppHead">
+        <div><h1 id="ppTitle"></h1><p id="ppSub" class="muted"></p></div>
+        <button id="ppOptionsButton" type="button" class="ppCog" aria-haspopup="dialog" aria-controls="ppOptions"><span aria-hidden="true">⚙</span> Options</button>
+      </div>
+      <div id="ppProgress" class="ppProgress"></div>
+      <div id="ppStyleAsk" class="ppStyleAsk" hidden>
+        <h2>How would you like to learn this piece?</h2>
+        <div class="ppStyles">
+          <button type="button" data-style="traditional"><b>Traditional</b><span>Step by step, like your lessons: listen, copy, learn the notes, then play in time.</span></button>
+          <button type="button" data-style="casual"><b>Casual</b><span>Play along a section at a time, getting faster as it goes well.</span></button>
+        </div>
+        <p class="muted">You can change this any time in Options, and try any activity whichever you choose.</p>
+      </div>
+      <button id="ppCarry" type="button" class="ppCarry" hidden><span class="ppCarryName">▶ Carry on</span><span id="ppCarryNext"></span><small id="ppWhy"></small></button>
+      <p id="ppNotMarked" class="ppNote" hidden>I can’t hear you yet, so I won’t mark this. <a href="#/settings">Connect a piano or microphone ›</a></p>
+      <button id="ppThrough" type="button" class="ppThrough"><b>Play it through</b><span class="muted">The whole piece, stars for every section, then what to practise</span></button>
+      <h2 class="ppTry">Try something else</h2>
+      <ul id="ppCards" class="ppCards"></ul>
+      <dialog id="ppOptions" class="sheet" aria-labelledby="ppOptionsTitle">
+        <h2 id="ppOptionsTitle">This piece</h2>
+        <h3>How you learn it</h3>
+        <div class="ppStyles small">
+          <button type="button" data-style="traditional" aria-pressed="false"><b>Traditional</b><span>Step by step, like your lessons</span></button>
+          <button type="button" data-style="casual" aria-pressed="false"><b>Casual</b><span>Play along, getting faster</span></button>
+        </div>
+        <h3>Your part</h3>
+        <div class="ppHands"><button type="button" data-hands="right" aria-pressed="false">Right hand</button><button type="button" data-hands="left" aria-pressed="false">Left hand</button><button type="button" data-hands="both" aria-pressed="false">Both hands</button></div>
+        <p class="muted">Stars and progress are kept for each style and each choice of hands.</p>
+        <div class="reportButtons"><button type="button" data-close class="primary">Done</button></div>
+      </dialog>
     </section>
 
     <!-- Import check -->
@@ -495,6 +561,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <span id="introIcon" class="introIcon" aria-hidden="true"></span>
           <h2 id="introName"></h2>
           <p id="introLine" class="introLine"></p>
+          <p id="introDetail" class="muted introDetail" hidden></p>
           <p id="introNoName" class="muted"><a href="#/who">Tell me your name ›</a></p>
           <div class="reportButtons"><button id="introBack" type="button">Another mode</button><button id="introStart" type="button" class="primary">Start</button></div>
         </div>
@@ -515,7 +582,7 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
           <ul id="sectionStars" class="sectionStars"></ul>
           <p id="starHint" class="muted"></p>
           <ul id="bars" class="chips"></ul>
-          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button type="button" data-close class="primary">Done</button></div>
+          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button type="button" data-close>Stay here</button><button id="reportNext" type="button" class="primary">Next step ›</button></div>
         </section>
       </dialog>
 
@@ -567,6 +634,9 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
               <label class="check"><input type="checkbox" id="suggestFingers">Suggest missing fingers</label>
               <label class="check"><input type="checkbox" id="noteNames">Note names</label>
             </div>
+            <label class="check"><input type="checkbox" id="pinClefs">Keep clefs and signatures in view on the scrolling line</label>
+            <div class="row"><label for="sheetLayout">Sheet music</label><select id="sheetLayout"><option value="style">Follow the learning style</option><option value="page">Page</option><option value="line">Scrolling line</option></select></div>
+            <p class="muted">Page: lines of music down the screen, like your book. Scrolling line: one line that slides past a play line, one bar after another. Following the learning style, Casual pieces scroll and Traditional ones show the page.</p>
           </div>
         </details>
         <details class="group">
@@ -632,6 +702,8 @@ body[data-shared-busy] #shared{opacity:.6;pointer-events:none}
             <label class="check"><input type="checkbox" id="set-suggestFingers">Suggest missing fingers</label>
             <label class="check"><input type="checkbox" id="set-noteNames">Note names</label>
           </div>
+          <div class="row"><label class="check"><input type="checkbox" id="set-pinClefs">Keep clefs and signatures in view on the scrolling line</label></div>
+          <div class="row"><label for="set-sheetLayout">Sheet music</label><select id="set-sheetLayout"><option value="style">Follow the learning style</option><option value="page">Page</option><option value="line">Scrolling line</option></select></div>
           <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="wait">In Learn the notes</option><option value="both">In Learn the notes and Play in time</option><option value="off">Off</option></select></div>
           <p class="muted">A wrong note turns its key pink, with its name, and in Learn the notes it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
         </div>

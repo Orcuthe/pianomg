@@ -48,7 +48,7 @@ document.body.append(doctor);
 | Notes shorter than a 32nd | check | An extra beam or flag |
 | The same note twice at once in one hand | check | A note read twice, which may hide a misread one |
 | A leap of more than two octaves within a beat | check | A note in the wrong octave |
-| Only one hand, a MIDI file, no finger numbers, repeat signs | note | Good to know; nothing to fix |
+| Only one hand, a MIDI file, no finger numbers | note | Good to know; nothing to fix |
 
 Severities: **problem** means practice will be wrong there until it is fixed. **check** means it is probably a scan mistake, so compare it with the printed music. **note** is information only.
 
