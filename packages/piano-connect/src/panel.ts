@@ -11,7 +11,7 @@ import {
   type PianoCheck,
 } from '@pianomg/native-midi';
 import { checkLines, checkReport, diagnose, wantsKeyTest } from './check.js';
-import { forgottenText } from './words.js';
+import { forgottenText, letGoText } from './words.js';
 import {
   BLUETOOTH_CHECKLIST,
   BLUETOOTH_TEXT_WEB,
@@ -67,6 +67,9 @@ export class PianoConnectElement extends HTMLElement {
   private searchResult: { pianos: number; heard?: number; others: number } | null = null;
   /** What happened when the piano was last forgotten. */
   private forgotten: { name: string; released: boolean } | null = null;
+  /** What happened when the piano was last let go for another tablet. */
+  private letGoResult: { name: string; released: boolean } | null = null;
+  private lettingGo = false;
   private localProblem: BluetoothProblem | null = null;
   private waitingSince = 0;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -264,6 +267,30 @@ export class PianoConnectElement extends HTMLElement {
     this.render();
   }
 
+  /** Let go of the piano for another tablet (still remembered), then say whether it's really free. */
+  async letGo(): Promise<void> {
+    const plugin = this.plugin;
+    const name = this.bluetooth?.piano?.name ?? 'The piano';
+    if (!plugin || this.lettingGo) return;
+    this.lettingGo = true;
+    this.checking = 'idle';
+    this.letGoResult = null;
+    this.render();
+    try {
+      const result = await plugin.releasePiano();
+      this.letGoResult = { name, released: result?.released ?? true };
+    } finally {
+      this.lettingGo = false;
+    }
+    await this.refresh();
+  }
+
+  /** Connect again after letting go (or reconnect). */
+  async connectAgain(): Promise<void> {
+    this.letGoResult = null;
+    await this.fix('reconnect');
+  }
+
   /** Forget the piano, then say whether it was really let go. */
   async forget(): Promise<void> {
     const plugin = this.plugin;
@@ -380,8 +407,12 @@ export class PianoConnectElement extends HTMLElement {
       const line = el('p');
       line.append(el('strong', s.piano.name), document.createTextNode(`: ${stateText(s)}`));
       bt.append(line);
+      if (this.lettingGo) bt.append(el('p', 'Letting go…', 'pc-about'));
+      else if (this.letGoResult && s.released) bt.append(el('p', letGoText(this.letGoResult.name, this.letGoResult.released), this.letGoResult.released ? 'pc-about' : 'pc-advice'));
       const buttons = el('div', undefined, 'pc-buttons');
-      if (s.state !== 'connected') buttons.append(button('Reconnect', () => this.fix('reconnect')));
+      if (s.released) buttons.append(button(`Connect ${s.piano.name}`, () => this.connectAgain(), 'go'));
+      else if (s.state === 'connected') buttons.append(button('Let go of the piano', () => this.letGo(), 'go'));
+      else buttons.append(button('Reconnect', () => this.fix('reconnect')));
       buttons.append(
         button('Bluetooth check', () => this.runCheck()),
         button('Find a different piano', () => this.find()),
@@ -450,6 +481,7 @@ export function foundLabel(p: FoundPiano): string {
 }
 
 function stateText(s: BluetoothStatus): string {
+  if (s.released && s.state !== 'connected' && s.state !== 'connecting') return 'let go, for another tablet. Tap Connect to use it here.';
   switch (s.state) {
     case 'connected':
       return 'connected ✓';

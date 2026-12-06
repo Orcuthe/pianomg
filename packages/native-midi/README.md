@@ -32,6 +32,8 @@ Several tablets in one house, one piano: the piano talks to one tablet at a time
 
 A search first lists the pianos Android says are linked to this tablet right now (a connected piano doesn't announce itself), saying whether this app or another holds each, then listens for pianos announcing themselves; a listed piano that is heard announcing itself is offered again as free. The app only ever holds its chosen piano, never any other Bluetooth piano it notices, so `forgetBluetoothPiano()` can let go of every hold; after a moment it reports whether the link really closed (it can't if another app on the tablet still holds the piano).
 
+Handing the piano from one tablet to another: `releasePiano()` lets go of it (every hold closed, still remembered) and stops this tablet reconnecting by itself, even if it hears the piano free again or the app is reopened, until `reconnect()` (Connect) or choosing a piano. Without that, an app left open would take the piano straight back the moment the other tablet let it go. It then reports, as forgetting does, whether the link really closed.
+
 `checkPiano()` is the Bluetooth check: the tablet's own name, what the app believes, what Android says about the link, what has arrived from the piano since connecting, and, when this tablet isn't linked, whether the piano is advertising itself as free (it listens for up to five seconds). [`@pianomg/piano-connect`](../piano-connect) turns this into a verdict and adds a key-press test.
 
 Permissions are declared by the plug-in: "Nearby devices" on Android 12 and later, location on older versions and Fire OS (which Android requires for Bluetooth searches there).

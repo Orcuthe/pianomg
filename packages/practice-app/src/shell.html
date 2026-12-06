@@ -432,6 +432,8 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
 .inputLine{margin:4px 0 12px}
 .chip{display:inline-block;padding:6px 14px;border:1px solid var(--edge);border-radius:999px;background:var(--panel);color:var(--ink);font-weight:600;font-size:15px;text-decoration:none}
 .chip.warn{border-color:#c2410c;color:#c2410c}
+.handover{margin-left:6px;padding:6px 14px;border-radius:999px;font-weight:600;font-size:15px}
+.handover.go{background:var(--rh);border-color:var(--rh);color:#fff}
 #reportText{width:100%;min-height:200px;margin-top:10px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--edge);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)}
 @media(max-width:560px){.runs .muted{margin-left:0}}
 </style>
@@ -452,7 +454,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <div><h1 id="libTitle">Your pieces</h1><p class="muted">Add your own music as MusicXML (.musicxml or .mxl) or MIDI (.mid). Everything stays on this device.</p></div>
         <label class="button primary fileButton">Add a piece<input id="addFile" type="file"></label>
       </div>
-      <p class="inputLine"><a id="inputChip" class="chip" href="#/settings"></a></p>
+      <p class="inputLine"><a id="inputChip" class="chip" href="#/settings"></a> <button type="button" id="handover" class="handover" hidden></button></p>
       <p id="addError" class="err" hidden></p>
       <ul id="pieces"></ul>
       <p class="hint muted">Got printed music? Scan it with an app such as PlayScore 2 or MuseScore, save it as MusicXML, then add it here. PianOMG checks every new piece for bars a scan may have got wrong.</p>

@@ -139,6 +139,7 @@ import {
   INPUT_LABELS,
   compatibilityReport,
   definePianoConnect,
+  handoverButton,
   inputIndicator,
   type InputKind,
   type PianoConnectElement,
@@ -310,7 +311,31 @@ function showIndicator() {
   const chip = $('inputChip');
   chip.textContent = text;
   chip.classList.toggle('warn', !ok);
+  const h = handoverButton(kindOf(store.device.input), pianoConnect.bluetooth);
+  const handover = $<HTMLButtonElement>('handover');
+  handover.hidden = !h;
+  if (h && !handover.disabled) {
+    handover.textContent = h.label;
+    handover.classList.toggle('go', h.action === 'connect');
+  }
 }
+// Beside the chip: "Let go of the piano" when this tablet has the Bluetooth piano, so the next
+// tablet can take it, and "Connect" once it has been let go.
+const handover = $<HTMLButtonElement>('handover');
+handover.addEventListener('click', async () => {
+  const h = handoverButton(kindOf(store.device.input), pianoConnect.bluetooth);
+  if (!h) return;
+  handover.disabled = true;
+  handover.textContent = h.action === 'letGo' ? 'Letting go…' : 'Connecting…';
+  try {
+    if (h.action === 'letGo') await pianoConnect.letGo();
+    else await pianoConnect.connectAgain();
+  } finally {
+    handover.disabled = false;
+    showIndicator();
+  }
+});
+
 
 function renderSettings() {
   const current = store.device.input;

@@ -249,7 +249,7 @@ public class NativeMidiPlugin extends Plugin {
             String address = bluetoothAddress(info);
             if (address != null && address.equals(connectingAddress)) return;
             // Our piano, connected by another app (PianOMG or KeyQuest): share it.
-            if (address != null && address.equals(rememberedAddress()) && bleDevice == null) adoptShared(address);
+            if (address != null && address.equals(rememberedAddress()) && bleDevice == null && !released()) adoptShared(address);
             // Any other Bluetooth piano is left alone. Listening to it would hold its link open, so
             // it could never be forgotten, or freed for another tablet. Choose it in a search to use it.
             return;
@@ -518,7 +518,7 @@ public class NativeMidiPlugin extends Plugin {
             handler.removeCallbacks(searchTimeout);
             stopScan();
             if (bleDevice != null && !address.equals(bluetoothAddress(bleDevice.getInfo()))) disconnectPiano();
-            prefs().edit().putString("address", address).putString("name", name).apply();
+            prefs().edit().putString("address", address).putString("name", name).remove("released").apply();
             note("Remembering " + name + ".");
             failedConnects = 0;
             if (bleDevice != null) setState("connected", null);
@@ -539,21 +539,7 @@ public class NativeMidiPlugin extends Plugin {
             String name = rememberedName();
             handler.removeCallbacks(searchTimeout);
             stopScan();
-            disconnectPiano();
-            if (address != null) {
-                for (Opened entry : new ArrayList<>(opened.values())) {
-                    if (!address.equals(bluetoothAddress(entry.info))) continue;
-                    opened.remove(entry.info.getId());
-                    for (MidiOutputPort port : entry.ports) {
-                        try {
-                            port.close();
-                        } catch (IOException ignored) {
-                        }
-                    }
-                    closeQuietly(entry.device);
-                }
-                sendDevices();
-            }
+            releaseHolds(address);
             prefs().edit().clear().apply();
             note("Forgot " + (name != null ? name : "the Bluetooth piano") + ".");
             setState("off", null);
@@ -561,16 +547,75 @@ public class NativeMidiPlugin extends Plugin {
                 call.resolve(forgetResult(true, false, "unknown"));
                 return;
             }
-            handler.postDelayed(() -> {
-                String link = linkState(address);
-                boolean listed = ensureManager() && sharedPiano(address) != null;
-                boolean released = !"connected".equals(link) && !listed;
-                note(released
-                    ? "The piano's link has closed: it's free for any tablet."
-                    : "After forgetting, Android still has the piano connected (link " + link + (listed ? ", listed for MIDI" : "") + "): another app on this tablet must be holding it.");
-                call.resolve(forgetResult(released, listed, link));
-            }, FORGET_SETTLE_MS);
+            resolveAfterSettling(call, address);
         });
+    }
+
+    /**
+     * Let go of the piano for another tablet: close every hold on it, and don't reconnect by itself
+     * (even if it's heard again, or the app is reopened) until "Connect" is tapped. The piano is
+     * still remembered. Then, as for forgetting, say whether its link really closed.
+     */
+    @PluginMethod
+    public void releasePiano(PluginCall call) {
+        handler.post(() -> {
+            String address = rememberedAddress();
+            handler.removeCallbacks(searchTimeout);
+            handler.removeCallbacks(releaseInBackground);
+            stopScan();
+            prefs().edit().putBoolean("released", true).apply();
+            releaseHolds(address);
+            note("Let go of " + (rememberedName() != null ? rememberedName() : "the piano") + " for another tablet; it won't reconnect until Connect is tapped.");
+            setState("off", null);
+            if (address == null) {
+                call.resolve(forgetResult(true, false, "unknown"));
+                return;
+            }
+            resolveAfterSettling(call, address);
+        });
+    }
+
+    private boolean released() {
+        return prefs().getBoolean("released", false);
+    }
+
+    /** Ready to connect again: "Connect", "Reconnect" or choosing a piano clears a let-go. */
+    private void unrelease() {
+        if (released()) {
+            prefs().edit().remove("released").apply();
+            note("Connecting again after letting go.");
+        }
+    }
+
+    /** Close this app's every hold on the piano with this address. */
+    private void releaseHolds(String address) {
+        disconnectPiano();
+        if (address == null) return;
+        for (Opened entry : new ArrayList<>(opened.values())) {
+            if (!address.equals(bluetoothAddress(entry.info))) continue;
+            opened.remove(entry.info.getId());
+            for (MidiOutputPort port : entry.ports) {
+                try {
+                    port.close();
+                } catch (IOException ignored) {
+                }
+            }
+            closeQuietly(entry.device);
+        }
+        sendDevices();
+    }
+
+    /** After a moment for Android to close the link, ask whether it closed, and answer the call. */
+    private void resolveAfterSettling(PluginCall call, String address) {
+        handler.postDelayed(() -> {
+            String link = linkState(address);
+            boolean listed = ensureManager() && sharedPiano(address) != null;
+            boolean released = !"connected".equals(link) && !listed;
+            note(released
+                ? "The piano's link has closed: it's free for any tablet."
+                : "Android still has the piano connected (link " + link + (listed ? ", listed for MIDI" : "") + "): another app on this tablet must be holding it.");
+            call.resolve(forgetResult(released, listed, link));
+        }, FORGET_SETTLE_MS);
     }
 
     private static JSObject forgetResult(boolean released, boolean listed, String link) {
@@ -591,6 +636,7 @@ public class NativeMidiPlugin extends Plugin {
                 return;
             }
             note("Reconnect asked for.");
+            unrelease();
             stopScan();
             disconnectPiano();
             failedConnects = 0;
@@ -610,6 +656,11 @@ public class NativeMidiPlugin extends Plugin {
     private void waitForPiano() {
         String address = rememberedAddress();
         if (address == null || paused) return;
+        // Let go for another tablet: wait for "Connect" rather than taking it back the moment it's free.
+        if (released() && bleDevice == null) {
+            setState("off", null);
+            return;
+        }
         if (bleDevice != null) {
             setState("connected", null);
             return;
@@ -869,6 +920,7 @@ public class NativeMidiPlugin extends Plugin {
             r.put("state", state);
             r.put("problem", problem);
             r.put("inBackground", paused);
+            r.put("released", released());
             String address = rememberedAddress();
             if (address != null) {
                 JSObject piano = new JSObject();
@@ -1196,6 +1248,7 @@ public class NativeMidiPlugin extends Plugin {
             r.put("piano", piano);
         }
         r.put("pairedInSettings", "connectFailed".equals(problem) && wasPairedInSettings());
+        r.put("released", released());
         return r;
     }
 

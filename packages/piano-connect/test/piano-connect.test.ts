@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { BluetoothStatus, MidiCapabilities, NativeMidiPlugin, PianoCheck } from '@pianomg/native-midi';
-import { bluetoothAdvice, compatibilityReport, definePianoConnect, inputIndicator, nothingFoundAdvice, PianoConnectElement } from '../src/index.js';
+import { bluetoothAdvice, compatibilityReport, definePianoConnect, handoverButton, inputIndicator, nothingFoundAdvice, PianoConnectElement } from '../src/index.js';
 
 const CAPS: MidiCapabilities = {
   midi: true,
@@ -50,6 +50,11 @@ function fakeTablet(caps: Partial<MidiCapabilities> = {}, opts: { findFails?: st
       plugin.setStatus({ state: 'connected', problem: null, piano: p });
     },
     forgetReleases: true,
+    async releasePiano() {
+      calls.push('letGo');
+      plugin.setStatus({ ...status, state: 'off', problem: null, released: true });
+      return { released: plugin.forgetReleases, listed: !plugin.forgetReleases, link: plugin.forgetReleases ? 'disconnected' : 'connected' };
+    },
     async forgetBluetoothPiano() {
       calls.push('forget');
       status = { state: 'off', problem: null };
@@ -57,6 +62,7 @@ function fakeTablet(caps: Partial<MidiCapabilities> = {}, opts: { findFails?: st
     },
     async reconnect() {
       calls.push('reconnect');
+      if (status.released) plugin.setStatus({ ...status, state: 'connected', problem: null, released: false });
     },
     async enableBluetooth() {
       calls.push('enable');
@@ -157,7 +163,7 @@ describe('the piano panel', () => {
     await click(panel, 'Use FP-10');
     expect(tablet.calls).toEqual(['find', 'use FP-10']);
     expect(panel.textContent).toMatch(/FP-10: connected ✓/);
-    expect(buttons(panel)).toEqual(['Bluetooth check', 'Find a different piano', 'Forget this piano']);
+    expect(buttons(panel)).toEqual(['Let go of the piano', 'Bluetooth check', 'Find a different piano', 'Forget this piano']);
     expect(changes.length).toBeGreaterThan(0);
   });
 
@@ -189,6 +195,25 @@ describe('the piano panel', () => {
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(panel.textContent).toMatch(/Working: this tablet is connected to FP-10 and heard your key/);
+  });
+
+  it('lets go of the piano for another tablet, then connects again with one tap', async () => {
+    const tablet = fakeTablet();
+    const panel = await panelWith(tablet);
+    await click(panel, 'Find my piano');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: -50 });
+    await click(panel, 'Use FP-10');
+    await click(panel, 'Let go of the piano');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(tablet.calls).toContain('letGo');
+    expect(panel.textContent).toMatch(/FP-10 is free for another tablet/);
+    expect(panel.textContent).toMatch(/let go, for another tablet/);
+    expect(inputIndicator('midi', [], panel.bluetooth).text).toBe('Input: FP-10 let go · tap Connect');
+    expect(handoverButton('midi', panel.bluetooth)).toEqual({ label: 'Connect FP-10', action: 'connect' });
+    await click(panel, 'Connect FP-10');
+    expect(tablet.calls).toContain('reconnect');
+    expect(panel.textContent).toMatch(/FP-10: connected ✓/);
+    expect(handoverButton('midi', panel.bluetooth)).toEqual({ label: 'Let go of the piano', action: 'letGo' });
   });
 
   it('offers a piano another app already has connected, to share it', async () => {

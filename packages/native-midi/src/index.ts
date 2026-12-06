@@ -51,6 +51,8 @@ export interface BluetoothStatus {
   piano?: { address: string; name: string };
   /** The piano is also paired in Android's Bluetooth settings, which often stops it connecting. */
   pairedInSettings?: boolean;
+  /** Let go for another tablet: it won't reconnect by itself until `reconnect()` (Connect). */
+  released?: boolean;
 }
 
 export interface FoundPiano {
@@ -98,6 +100,8 @@ export interface PianoCheck {
   problem: BluetoothProblem | null;
   /** The app is in the background (it lets the piano go after a minute there). */
   inBackground: boolean;
+  /** Let go for another tablet on purpose (it won't reconnect until Connect). */
+  released?: boolean;
   piano?: { address: string; name: string };
   /** This app holds a connection to the piano. */
   holding: boolean;
@@ -136,6 +140,11 @@ export interface NativeMidiPlugin {
   useBluetoothPiano(options: { address: string; name: string }): Promise<void>;
   /** Let go of the piano, forget it, and say (after about 2.5 s) whether its link really closed. */
   forgetBluetoothPiano(): Promise<ForgetResult>;
+  /**
+   * Let go of the piano for another tablet, still remembering it: no reconnecting by itself until
+   * `reconnect()`. Says (after about 2.5 s) whether its link really closed.
+   */
+  releasePiano(): Promise<ForgetResult>;
   reconnect(): Promise<void>;
   bluetoothStatus(): Promise<BluetoothStatus>;
   /** Ask Android to switch Bluetooth on. */

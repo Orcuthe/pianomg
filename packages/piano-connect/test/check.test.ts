@@ -60,6 +60,12 @@ describe('the Bluetooth check', () => {
     expect(diagnose(check({ piano: undefined }), null).verdict).toBe('none');
   });
 
+  it('after letting go, says so and offers Connect', () => {
+    const d = diagnose(check({ state: 'off', holding: false, listed: false, link: 'disconnected', released: true, advertising: true }), null);
+    expect(d.headline).toMatch(/let go of FP-10/);
+    expect(d.fixes[0]).toEqual({ action: 'reconnect', label: 'Connect' });
+  });
+
   it('writes a report naming the tablet', () => {
     const text = checkReport(check({ link: 'disconnected', advertising: false }), null, new Date(2026, 11, 6, 10, 0));
     expect(text).toContain('Woody’s tablet');
