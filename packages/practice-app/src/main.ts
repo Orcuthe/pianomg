@@ -27,7 +27,7 @@ import { SharedScreen } from './shared.js';
 import { IdbStore } from './store.js';
 import { $, esc, noteName, timeAgo } from './ui.js';
 import { currentDevice, deviceKey, savedDevices, shouldOfferCheck, timingFor, type TimingDevice } from './device-timing.js';
-import { setTimingCheck, startTimingCheck, timingCheckOn } from './diagnostics.js';
+import { setTimingCheck, startTimingCheck, timingCheckOn, timingCheckText } from './diagnostics.js';
 
 defineControls();
 defineScoreDoctor();
@@ -174,6 +174,7 @@ async function start() {
     go('settings');
     // Once Settings is showing, start the right check: the microphone check measures the timing too.
     requestAnimationFrame(() => {
+      $<HTMLDetailsElement>('advanced').open = true;
       const card = device?.kind === 'mic' ? 'micCheck' : 'timingCard';
       $(card).scrollIntoView({ behavior: 'smooth', block: 'center' });
       $(device?.kind === 'mic' ? 'micCheckStart' : 'checkTiming').click();
@@ -591,12 +592,26 @@ void start().catch((error) => {
 
 export type { PieceRecord };
 
-// Settings > Help: the playback timing check, kept on across visits until turned off.
+// Settings > Advanced: the playback check, kept on across visits until turned off.
 {
   const box = document.getElementById('timingCheck') as HTMLInputElement | null;
   if (box) {
     box.checked = timingCheckOn();
     box.addEventListener('change', () => setTimingCheck(box.checked));
   }
+  document.getElementById('copyTimingCheck')?.addEventListener('click', async () => {
+    const status = $('timingCheckStatus');
+    const text = timingCheckText();
+    if (!text) {
+      status.textContent = 'Turn it on and play a piece first.';
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = 'Copied.';
+    } catch {
+      status.textContent = 'Couldn’t copy: take a screenshot instead.';
+    }
+  });
   if (timingCheckOn()) startTimingCheck();
 }

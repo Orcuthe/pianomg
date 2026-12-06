@@ -187,7 +187,7 @@ function show(t: number) {
   const ctx = audio.ctx;
   const chrome = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? '?';
   box.textContent = [
-    `Timing check · WebView ${chrome}`,
+    `Playback check · WebView ${chrome}`,
     `Frames ${stats.frames}, slow ${stats.slowFrames}, worst ${ms(stats.worstFrame)}`,
     `Timer held up ${stats.timerGaps}×, worst ${ms(stats.worstTimer)}`,
     `Notes ${stats.notes}, late ${stats.lateNotes}, worst ${ms(stats.worstLate * 1000)}`,
@@ -196,4 +196,11 @@ function show(t: number) {
     `Long frames ${stats.longFrames}: scripts ${ms(stats.scriptMs)}, layout ${ms(stats.layoutMs)}, drawing ${ms(stats.renderMs)}`,
     ...[...stats.culprits].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([where, t]) => `  ${ms(t)} ${where}`),
   ].join('\n');
+}
+
+/** What the playback check box shows, to copy and send; empty when it's off. */
+export function timingCheckText(): string {
+  if (!box) return '';
+  show(performance.now());
+  return box.textContent ?? '';
 }
