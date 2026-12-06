@@ -49,9 +49,11 @@ function fakeTablet(caps: Partial<MidiCapabilities> = {}, opts: { findFails?: st
       calls.push(`use ${p.name}`);
       plugin.setStatus({ state: 'connected', problem: null, piano: p });
     },
+    forgetReleases: true,
     async forgetBluetoothPiano() {
       calls.push('forget');
       status = { state: 'off', problem: null };
+      return { released: plugin.forgetReleases, listed: !plugin.forgetReleases, link: plugin.forgetReleases ? 'disconnected' : 'connected' };
     },
     async reconnect() {
       calls.push('reconnect');
@@ -193,9 +195,40 @@ describe('the piano panel', () => {
     const tablet = fakeTablet();
     const panel = await panelWith(tablet);
     await click(panel, 'Find my piano');
-    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: 0, connected: true });
-    await click(panel, 'Use FP-10 (already connected)');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: 0, connected: true, heldBy: 'anotherApp' });
+    await click(panel, 'Use FP-10 (connected to this tablet by another app)');
     expect(tablet.calls).toEqual(['find', 'use FP-10']);
+  });
+
+  it('offers a listed piano plainly once it is heard announcing itself (free after all)', async () => {
+    const tablet = fakeTablet();
+    const panel = await panelWith(tablet);
+    await click(panel, 'Find my piano');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: 0, connected: true, heldBy: 'thisApp' });
+    expect(buttons(panel)).toContain('Use FP-10 (already connected to this tablet)');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: -60, connected: false });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(buttons(panel)).toContain('Use FP-10');
+    expect(buttons(panel)).not.toContain('Use FP-10 (already connected to this tablet)');
+  });
+
+  it('says whether forgetting really let the piano go', async () => {
+    const tablet = fakeTablet();
+    const panel = await panelWith(tablet);
+    await click(panel, 'Find my piano');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: -50 });
+    await click(panel, 'Use FP-10');
+    await click(panel, 'Forget this piano');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(panel.textContent).toMatch(/Forgotten\. FP-10 is free/);
+
+    await click(panel, 'Find my piano');
+    tablet.fire('found', { address: 'AA:BB', name: 'FP-10', signal: -50 });
+    await click(panel, 'Use FP-10');
+    tablet.forgetReleases = false;
+    await click(panel, 'Forget this piano');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(panel.textContent).toMatch(/still connected to this tablet, so another app on it/);
   });
 
   it('explains an empty search', async () => {
