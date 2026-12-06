@@ -219,3 +219,29 @@ describe('drawing', () => {
     expect(roll.keyAt(50, 390)).toBeNull();
   });
 });
+
+describe('a hidden canvas', () => {
+  it('is left alone, so it never grows on a high-density screen', () => {
+    const calls: string[] = [];
+    const context = new Proxy({} as Record<string, unknown>, {
+      get: (_t, key) => (typeof key === 'string' && key !== 'then' ? (...args: unknown[]) => calls.push(`${key}(${args.length})`) : undefined),
+      set: () => true,
+    });
+    const canvas = { getContext: () => context, clientWidth: 0, clientHeight: 0, width: 300, height: 150 };
+    const before = globalThis.devicePixelRatio;
+    (globalThis as { devicePixelRatio?: number }).devicePixelRatio = 2.6;
+    try {
+      const roll = new PianoRoll(canvas as unknown as HTMLCanvasElement, parseMusicXml(xml));
+      for (let i = 0; i < 5; i++) roll.render(i);
+      expect([canvas.width, canvas.height]).toEqual([300, 150]);
+      expect(calls).toEqual([]);
+      // Shown again: sized to the page, at the screen's density.
+      canvas.clientWidth = 200;
+      canvas.clientHeight = 100;
+      roll.render(0);
+      expect([canvas.width, canvas.height]).toEqual([520, 260]);
+    } finally {
+      (globalThis as { devicePixelRatio?: number }).devicePixelRatio = before;
+    }
+  });
+});
