@@ -2,14 +2,14 @@ import type { Section } from '@pianomg/score-model';
 import { runSections, type HandChoice, type PracticeMode, type Session } from './library.js';
 
 /**
- * How a pupil learns a piece. Traditional follows the teacher's method a section at a time:
- * listen, copy, learn the notes, then play in time up to full speed. Casual is lighter: play
+ * How a pupil learns a piece. Traditional follows the teacher's method: hear the whole piece once,
+ * then a section at a time copy, learn the notes, then play in time up to full speed. Casual is lighter: play
  * along a section at a time, getting faster as it goes well.
  */
 export type LearningStyle = 'traditional' | 'casual';
 
 export const STYLE_NAMES: Record<LearningStyle, { name: string; about: string }> = {
-  traditional: { name: 'Traditional', about: 'Step by step, like your lessons: listen, copy, learn the notes, then play in time.' },
+  traditional: { name: 'Traditional', about: 'Step by step, like your lessons: hear it once, then copy, learn the notes, and play in time.' },
   casual: { name: 'Casual', about: 'Play along a section at a time, getting faster as it goes well.' },
 };
 
@@ -83,13 +83,16 @@ function nextSpeed(last: { score: number; speed: number } | undefined, start: nu
 export function nextStep(input: NextStepInput): Step {
   const { style, sections, sessions, hands, listened, copy } = input;
   const all: Section[] = sections.length ? [...sections] : [];
+  // Traditional starts by hearing the whole piece once, all the way through; then straight on to Copy me.
+  if (style === 'traditional' && !listened.length && !copy && !sessions.some((run) => run.hands === hands)) {
+    return { activity: 'listen', bars: null, speed: 1, why: 'Hear the whole piece first, once through' };
+  }
   // A repeat of an earlier section is the same music: it is learnt with that one.
   for (const sec of all.filter((s) => s.repeatOf === undefined)) {
     const bars: [number, number] = [sec.from, sec.to];
     const along = sectionRuns(sessions, all, sec.index, hands, 'along');
     const last = along.at(-1);
     if (style === 'traditional') {
-      if (!listened.includes(sec.index) && !along.length) return { activity: 'listen', bars, speed: 1, section: sec.index, why: 'Hear how it goes first' };
       const copied = copy && (copy.finished || copy.from > sec.to);
       if (!copied && !along.length) {
         const on = copy && copy.from >= sec.from && copy.from <= sec.to;

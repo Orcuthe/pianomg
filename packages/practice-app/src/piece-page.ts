@@ -127,7 +127,10 @@ export class PiecePage {
     $('ppSub').textContent = [piece.composer, `Learning: ${STYLE_NAMES[this.style].name}`, HANDS_TEXT[this.hands]].filter(Boolean).join(' · ');
     $('ppStyleAsk').hidden = !!this.plan.style;
     $('ppCarry').hidden = !this.plan.style;
-    $('ppCarryNext').textContent = `Next: ${stepWords(this.next, score, this.hands)}`;
+    // Nothing done on the piece yet: the big button starts learning it.
+    const fresh = !sessions.some((run) => run.hands === this.hands) && !copyState && !this.plan.listened.length;
+    $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
+    $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
     $('ppWhy').textContent = this.next.why;
     const marked = this.next.activity !== 'listen';
     $('ppNotMarked').hidden = !marked || this.host.judging();

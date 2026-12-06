@@ -73,6 +73,10 @@ export class PracticeScreen {
   private shown: Shown = { sheet: true, falling: false, keys: false };
   /** While choosing a loop by tapping bars: which bar the next tap sets. */
   private loopPick: 'first' | 'last' | null = null;
+  /** A sheet redraw put off while the music played. */
+  private layoutWaiting = false;
+  /** Counts presses of Play, so only the latest starts the music once the sheet is ready. */
+  private starting = 0;
   private loopFrom = 0;
   private isMidi = false;
   /** The mode's "who does what" line is showing, until Play or the first note replaces it with a prompt. */
@@ -189,6 +193,8 @@ export class PracticeScreen {
       const fresh = (lastState === 'stopped' || lastState === 'paused' || lastState === 'ended') && (state === 'playing' || state === 'counting-in');
       if (fresh && player?.loop && player.position <= player.loop.start + 1e-3) this.sheet?.restartLoop();
       lastState = state;
+      // A redraw put off while the music played.
+      if (this.layoutWaiting && !player?.isPlaying) this.showLoopOnly();
       this.showTransport();
       this.showCountdown();
     });
@@ -296,7 +302,10 @@ export class PracticeScreen {
       this.player.setLoopBars(measureIndex, measureIndex);
       this.player.seekToBar(measureIndex);
       audio.ensure();
-      this.player.play();
+      const player = this.player;
+      void this.layoutReady().then(() => {
+        if (this.player === player && !player.isPlaying) player.play();
+      });
       this.say(`Looping bar ${this.score?.measures[measureIndex]?.number ?? measureIndex + 1}. Clear the loop to play on.`, '');
     } else {
       this.player.seekToBar(measureIndex);
@@ -325,6 +334,8 @@ export class PracticeScreen {
     player.pause();
     const learner = handsFor(this.settings.youPlay);
     this.applyHands();
+    // The sheet shows a loop written out, or not (Listen), once this mode is set up.
+    requestAnimationFrame(() => this.showLoopOnly());
 
     if (next === 'wait') {
       const loop = player.loop;
@@ -561,16 +572,22 @@ export class PracticeScreen {
       else this.copy.startTurn();
       return;
     }
-    if (this.wait && !player.isPlaying) {
-      if (this.wait.finished) {
-        this.wait.restart();
-        this.updateExpected();
-        this.prompt();
+    if (player.isPlaying) return player.pause();
+    // Start once the sheet music is drawn for what's about to play, so a redraw can't hold up the first notes.
+    const start = ++this.starting;
+    void this.layoutReady().then(() => {
+      if (start !== this.starting || this.player !== player || player.isPlaying) return;
+      if (this.wait) {
+        if (this.wait.finished) {
+          this.wait.restart();
+          this.updateExpected();
+          this.prompt();
+        }
+        player.seek(this.wait.position);
+        this.syncMusic();
       }
-      player.seek(this.wait.position);
-      this.syncMusic();
-    }
-    player.toggle();
+      player.play();
+    });
   }
 
   private prompt() {
@@ -607,6 +624,7 @@ export class PracticeScreen {
         if (this.coach) void this.library.saveCopyState(piece.id, hands, this.coach.state);
       },
       show: () => this.showCopy(),
+      ready: () => this.layoutReady(),
       latency: () => {
         const ctx = audio.ctx;
         return ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
@@ -656,6 +674,9 @@ export class PracticeScreen {
     let from: number | null = null;
     const heard = (a: number, b: number) => {
       const whole = this.sections.filter((sec) => sec.from >= a && sec.to <= b).map((sec) => sec.index);
+      // A piece without sections counts as one, heard once it has been played from the start to the end.
+      if (!this.sections.length && a === 0) whole.push(0);
+      if (!whole.length) return;
       void this.library.markListened(piece.id, whole);
     };
     this.unhook.push(
@@ -1073,13 +1094,30 @@ export class PracticeScreen {
    */
   private showLoopOnly() {
     const loop = this.loopPick === null ? this.player?.loop : null;
-    const bars = loop ? this.loopBars(loop) : null;
+    // Listen just goes back to the loop's start: the music isn't written out again.
+    const bars = loop && this.mode !== 'listen' ? this.loopBars(loop) : null;
+    // Redrawing the sheet takes a moment, and while it does nothing else runs, so notes would play late: never while
+    // the music plays. It catches up when the music stops (and Play waits for it: see layoutReady).
+    if (this.player?.isPlaying) {
+      this.layoutWaiting = true;
+      return;
+    }
+    this.layoutWaiting = false;
     // Copy me: a bar of clicks before PianOMG's round, and the pupil's round straight after it.
     const leadIn = this.copy ? [1, 0] : (this.player?.loopCountInBars ?? 0);
     void this.sheet?.showLoop(bars, { leadIn });
     const first = bars ? this.score?.measures[bars[0]] : undefined;
     const gap = first ? (first.timeSignature.beats * 4) / first.timeSignature.beatType : 0;
     this.roll?.setOptions({ repeatLoop: !!bars, loopGap: (this.player?.loopCountInBars ?? 0) * gap });
+  }
+
+  /**
+   * Resolves once the sheet music is drawn for the loop and mode about to play. Starting the music waits for this,
+   * so a redraw never holds up the first notes (on a tablet a redraw can take a second).
+   */
+  private layoutReady(): Promise<void> {
+    this.showLoopOnly();
+    return this.sheet?.ready ?? Promise.resolve();
   }
 
   /** The Loop button: on, it waits for taps on the first and last bar; off, it clears the loop. */
