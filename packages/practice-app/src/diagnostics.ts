@@ -22,9 +22,16 @@ interface Stats {
   worstStall: number;
   errors: number;
   lastError: string;
+  /** From long animation frames (over 50ms): time in scripts, in style and layout, and in drawing. */
+  longFrames: number;
+  scriptMs: number;
+  layoutMs: number;
+  renderMs: number;
+  /** Time in scripts by where they started, biggest first. */
+  culprits: Map<string, number>;
 }
 
-const fresh = (): Stats => ({ frames: 0, slowFrames: 0, worstFrame: 0, timerGaps: 0, worstTimer: 0, notes: 0, lateNotes: 0, worstLate: 0, clockStalls: 0, worstStall: 0, errors: 0, lastError: '' });
+const fresh = (): Stats => ({ frames: 0, slowFrames: 0, worstFrame: 0, timerGaps: 0, worstTimer: 0, notes: 0, lateNotes: 0, worstLate: 0, clockStalls: 0, worstStall: 0, errors: 0, lastError: '', longFrames: 0, scriptMs: 0, layoutMs: 0, renderMs: 0, culprits: new Map() });
 
 export function timingCheckOn(): boolean {
   try {
@@ -49,15 +56,22 @@ let stats = fresh();
 let raf = 0;
 let timer = 0;
 let shown = 0;
+let observer: PerformanceObserver | null = null;
+
+interface LongFrame {
+  startTime: number;
+  duration: number;
+  renderStart: number;
+  styleAndLayoutStart: number;
+  scripts?: Array<{ startTime: number; duration: number; invoker: string; invokerType: string; sourceFunctionName: string; sourceCharPosition: number; forcedStyleAndLayoutDuration: number }>;
+}
 
 export function startTimingCheck(): void {
   if (box) return;
   box = document.createElement('div');
   box.id = 'timingCheckBox';
   box.style.cssText =
-    'position:fixed;z-index:9999;left:6px;bottom:6px;max-width:min(96vw,420px);padding:6px 8px;border-radius:8px;font:12px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.78);color:#fff;white-space:pre-wrap;pointer-events:auto';
-  box.title = 'Tap to reset';
-  box.addEventListener('click', () => (stats = fresh()));
+    'position:fixed;z-index:9999;left:6px;bottom:6px;max-width:min(96vw,420px);padding:6px 8px;border-radius:8px;font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.78);color:#fff;white-space:pre-wrap;pointer-events:none';
   document.body.append(box);
   stats = fresh();
 
@@ -82,6 +96,30 @@ export function startTimingCheck(): void {
 
   window.addEventListener('error', onError);
   window.addEventListener('unhandledrejection', onRejection);
+
+  // Where long frames go (Chrome 123+): scripts (and which), style and layout, or drawing.
+  try {
+    observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as unknown as LongFrame[]) {
+        const end = entry.startTime + entry.duration;
+        stats.longFrames++;
+        // Drawing: from the start of rendering to the end, less animation-frame scripts and style and layout.
+        const layout = entry.styleAndLayoutStart ? end - entry.styleAndLayoutStart : 0;
+        const frameScripts = (entry.scripts ?? []).filter((x) => entry.renderStart && x.startTime >= entry.renderStart).reduce((t, x) => t + x.duration, 0);
+        stats.renderMs += entry.renderStart ? Math.max(0, end - entry.renderStart - frameScripts - layout) : 0;
+        stats.layoutMs += layout;
+        for (const script of entry.scripts ?? []) {
+          stats.scriptMs += script.duration;
+          const where = `${script.invoker || script.invokerType || '?'} ${script.sourceFunctionName || ''}@${script.sourceCharPosition ?? '?'}`.slice(0, 70);
+          stats.culprits.set(where, (stats.culprits.get(where) ?? 0) + script.duration);
+          if (script.forcedStyleAndLayoutDuration) stats.layoutMs += script.forcedStyleAndLayoutDuration;
+        }
+      }
+    });
+    observer.observe({ type: 'long-animation-frame', buffered: false });
+  } catch {
+    observer = null;
+  }
 
   // The page's frames, and the audio clock against the page's clock.
   let lastFrame = performance.now();
@@ -124,6 +162,8 @@ export function startTimingCheck(): void {
 export function stopTimingCheck(): void {
   cancelAnimationFrame(raf);
   window.clearInterval(timer);
+  observer?.disconnect();
+  observer = null;
   window.removeEventListener('error', onError);
   window.removeEventListener('unhandledrejection', onRejection);
   box?.remove();
@@ -147,11 +187,13 @@ function show(t: number) {
   const ctx = audio.ctx;
   const chrome = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? '?';
   box.textContent = [
-    `Timing check (tap to reset) · WebView ${chrome}`,
+    `Timing check · WebView ${chrome}`,
     `Frames ${stats.frames}, slow ${stats.slowFrames}, worst ${ms(stats.worstFrame)}`,
     `Timer held up ${stats.timerGaps}×, worst ${ms(stats.worstTimer)}`,
     `Notes ${stats.notes}, late ${stats.lateNotes}, worst ${ms(stats.worstLate * 1000)}`,
     `Audio clock stalls ${stats.clockStalls}, worst ${ms(stats.worstStall)}${ctx ? ` · ${ctx.sampleRate}Hz, base ${ms((ctx.baseLatency ?? 0) * 1000)}, out ${ms((ctx.outputLatency ?? 0) * 1000)}` : ''}`,
     stats.errors ? `Errors ${stats.errors}: ${stats.lastError}` : 'No errors',
+    `Long frames ${stats.longFrames}: scripts ${ms(stats.scriptMs)}, layout ${ms(stats.layoutMs)}, drawing ${ms(stats.renderMs)}`,
+    ...[...stats.culprits].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([where, t]) => `  ${ms(t)} ${where}`),
   ].join('\n');
 }
