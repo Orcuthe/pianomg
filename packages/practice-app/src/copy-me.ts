@@ -2,7 +2,7 @@ import type { Hand, Score } from '@pianomg/score-model';
 import type { PracticePlayer } from '@pianomg/practice-player';
 import { scoreWord } from './score-words.js';
 import { FlowScorer, flowReport, playerTimeline, type HeardNote, type Timeline } from '@pianomg/performance-matcher';
-import type { CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
+import type { Chunk, CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
 
 /** What a Copy me session needs from the practice screen. */
 export interface CopyMeHost {
@@ -16,6 +16,11 @@ export interface CopyMeHost {
   say(text: string, tone: '' | 'good' | 'bad' | 'meh'): void;
   /** " (92%)" when percentages are shown (for grown-ups), else nothing. */
   percent?(score: number): string;
+  /**
+   * Bars passed that move Copy me on. Return true when that finishes what the pupil came to do (such as
+   * a section Carry on chose): Copy me then stops there, and the app offers what's next.
+   */
+  passed?(chunk: Chunk, outcome: CopyOutcome): boolean;
   /** Show a try's result big over the music for a moment. */
   badge?(big: string, small: string, tone: 'good' | 'meh' | 'bad'): void;
   /** Keep the coach's state, so it carries on next time. */
@@ -319,8 +324,18 @@ export class CopyMeSession {
     this.scorer = null;
     this.host.save();
     this.host.show();
-    this.tell(outcome);
-    this.host.badge?.(...this.badgeFor(outcome, report));
+    // Done with what the pupil came for (such as Carry on's section): stop here; the app says what's next.
+    const done = (outcome.kind === 'passed' || outcome.kind === 'finished') && !!this.host.passed?.(chunk, outcome);
+    if (done) this.host.say(`Mastered! You can copy ${barsName(score, chunk.from, chunk.to)}.`, 'good');
+    else this.tell(outcome);
+    if (done) this.host.badge?.('Mastered!', '', 'good');
+    else this.host.badge?.(...this.badgeFor(outcome, report));
+    if (done) {
+      this.phase = 'idle';
+      player.pause();
+      this.banner(null, 'app', '', true);
+      return;
+    }
     if (outcome.kind === 'again' && !player.isPlaying) {
       // It stopped at the end of the try (it looked like moving on), but a late note spoilt it: go again from the top.
       this.phase = 'between';

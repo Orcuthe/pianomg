@@ -42,6 +42,14 @@ describe('Carry on, Traditional', () => {
     expect(nextStep(base({ listened: [0], copy: { from: 2, to: 3, speed: 0.7, finished: false } }))).toMatchObject({ activity: 'copy', bars: [2, 3], speed: 0.7 });
   });
 
+  it('counts a section copied once Copy me is on the bars across the join into the next', () => {
+    const across = { from: 3, to: 4, speed: 0.8, finished: false };
+    expect(nextStep(base({ listened: [0], copy: across }))).toMatchObject({ activity: 'wait', bars: [0, 3] });
+    const notesDone = [run('wait', 1, 95), run('along', 1, 95)];
+    // The next section's Copy me starts on that join, not skipping it.
+    expect(nextStep(base({ listened: [0], copy: across, sessions: notesDone }))).toMatchObject({ activity: 'copy', bars: [3, 4], section: 1 });
+  });
+
   it('then learns the notes, then plays in time from 60%, faster each time it goes well', () => {
     const copied = { from: 4, to: 5, speed: 0.8, finished: false };
     expect(nextStep(base({ listened: [0], copy: copied }))).toMatchObject({ activity: 'wait', bars: [0, 3] });

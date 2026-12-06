@@ -51,6 +51,24 @@ export function stepWords(step: Step, score: Score, hands: HandChoice): string {
 }
 
 /**
+ * What Carry on does next for a piece, the hands and the pupil practising now: worked out from their
+ * runs, where Copy me has got to, and what they've listened to. The piece page shows it; the practice
+ * screen uses it to go straight on to the next step once one is done.
+ */
+export async function carryOn(library: Library, piece: PieceRecord, score: Score, hands: HandChoice) {
+  const [sessions, copyState, plan] = await Promise.all([library.sessions(piece.id), library.copyState<CopyMeState>(piece.id, hands), library.plan(piece.id)]);
+  const own = library.sections(piece);
+  const sections = own.length ? own : [{ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' }];
+  // Copy me learns each section once: a repeat of an earlier one is left out, as in the practice screen.
+  const learnable = sections.filter((s) => s.repeatOf === undefined);
+  const coachSections = (learnable.length ? learnable : sections).map((s) => ({ from: s.from, to: s.to }));
+  const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
+  const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
+  const step = nextStep({ style: plan.style ?? 'traditional', sections, sessions, hands, listened: plan.listened, copy });
+  return { step, sessions, sections, coach, plan, fresh: !sessions.some((run) => run.hands === hands) && !copyState && !plan.listened.length };
+}
+
+/**
  * The page a piece opens on: one big button that says exactly what happens next (Carry on), Play it
  * through, and the four activities to dip into, whatever the learning style.
  */
@@ -114,21 +132,14 @@ export class PiecePage {
     const score = this.score;
     if (!piece || !score) return;
     const id = this.loadId;
-    const [sessions, copyState] = await Promise.all([this.library.sessions(piece.id), this.library.copyState<CopyMeState>(piece.id, this.hands)]);
+    const { step, sessions, sections, coach, fresh } = await carryOn(this.library, piece, score, this.hands);
     if (id !== this.loadId) return;
-    const sections = this.sections.length ? this.sections : [{ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' }];
-    // Copy me learns each section once: a repeat of an earlier one is left out, as in the practice screen.
-    const learnable = sections.filter((s) => s.repeatOf === undefined);
-    const coachSections = (learnable.length ? learnable : sections).map((s) => ({ from: s.from, to: s.to }));
-    const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
-    const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
-    this.next = nextStep({ style: this.style, sections, sessions, hands: this.hands, listened: this.plan.listened, copy });
+    this.next = step;
 
     $('ppSub').textContent = [piece.composer, `Learning: ${STYLE_NAMES[this.style].name}`, HANDS_TEXT[this.hands]].filter(Boolean).join(' · ');
     $('ppStyleAsk').hidden = !!this.plan.style;
     $('ppCarry').hidden = !this.plan.style;
     // Nothing done on the piece yet: the big button starts learning it.
-    const fresh = !sessions.some((run) => run.hands === this.hands) && !copyState && !this.plan.listened.length;
     $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
     $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
     $('ppWhy').textContent = this.next.why;

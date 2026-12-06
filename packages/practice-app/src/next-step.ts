@@ -93,9 +93,10 @@ export function nextStep(input: NextStepInput): Step {
     const along = sectionRuns(sessions, all, sec.index, hands, 'along');
     const last = along.at(-1);
     if (style === 'traditional') {
-      const copied = copy && (copy.finished || copy.from > sec.to);
+      // Copied once Copy me has gone past the section's last bar (a window across the join into the next section counts as past).
+      const copied = copy && (copy.finished || copy.to > sec.to);
       if (!copied && !along.length) {
-        const on = copy && copy.from >= sec.from && copy.from <= sec.to;
+        const on = copy && copy.to >= sec.from && copy.from <= sec.to;
         return { activity: 'copy', bars: on ? [copy.from, copy.to] : [sec.from, Math.min(sec.to, sec.from + 1)], speed: on ? copy.speed : (input.copyStart ?? SLOWEST), section: sec.index, why: 'Copy it, two bars at a time' };
       }
       const wait = sectionRuns(sessions, all, sec.index, hands, 'wait');

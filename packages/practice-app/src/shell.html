@@ -249,6 +249,10 @@ button.fold[hidden],button.show[hidden]{display:none}
 /* A loop round's score: big at the top of the music for a moment. */
 #roundScore{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 28px;border-radius:24px;text-align:center;background:color-mix(in srgb,var(--bg) 92%,transparent);border:3px solid var(--ok);box-shadow:0 6px 24px rgba(0,0,0,.18);pointer-events:none}
 #roundScore[hidden]{display:none}
+/* "tap here or press middle C" under the button middle C presses, while a piano or microphone is listening. */
+.midC{display:none;font-size:12px;font-weight:600;opacity:.8;margin-top:2px}
+body.keysOn .midC{display:block}
+[data-middle-c]:has(.midC){flex-direction:column}
 #roundScore b{font-size:2.2rem;line-height:1}
 #roundScore[data-tone=good] b{color:var(--ok)}
 #roundScore[data-tone=meh] b{color:var(--warn)}
@@ -486,7 +490,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         </div>
         <p class="muted">You can change this any time in Options, and try any activity whichever you choose.</p>
       </div>
-      <button id="ppCarry" type="button" class="ppCarry" hidden><span id="ppCarryName" class="ppCarryName">▶ Carry on</span><span id="ppCarryNext"></span><small id="ppWhy"></small></button>
+      <button id="ppCarry" type="button" class="ppCarry" hidden data-middle-c><span id="ppCarryName" class="ppCarryName">▶ Carry on</span><span id="ppCarryNext"></span><small id="ppWhy"></small><small class="midC">tap here or press middle C</small></button>
       <p id="ppNotMarked" class="ppNote" hidden>I can’t hear you yet, so I won’t mark this. <a href="#/settings">Connect a piano or microphone ›</a></p>
       <button id="ppThrough" type="button" class="ppThrough"><b>Play it through</b><span class="muted">The whole piece, stars for every section, then what to practise</span></button>
       <h2 class="ppTry">Try something else</h2>
@@ -586,7 +590,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <p id="introLine" class="introLine"></p>
           <p id="introDetail" class="muted introDetail" hidden></p>
           <p id="introNoName" class="muted"><a href="#/who">Tell me your name ›</a></p>
-          <div class="reportButtons"><button id="introBack" type="button">Another mode</button><button id="introStart" type="button" class="primary">Start</button></div>
+          <div class="reportButtons"><button id="introBack" type="button">Another mode</button><button id="introStart" type="button" class="primary" data-middle-c>Start<small class="midC">tap here or press middle C</small></button></div>
         </div>
       </dialog>
 
@@ -605,7 +609,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <ul id="sectionStars" class="sectionStars"></ul>
           <p id="starHint" class="muted"></p>
           <ul id="bars" class="chips"></ul>
-          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button type="button" data-close>Stay here</button><button id="reportNext" type="button" class="primary">Next step ›</button></div>
+          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button type="button" data-close>Stay here</button><button id="reportNext" type="button" class="primary" data-middle-c>Next step ›<small class="midC">tap here or press middle C</small></button></div>
         </section>
       </dialog>
 

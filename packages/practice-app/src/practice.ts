@@ -14,7 +14,7 @@ import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
-import { stepWords, timeWords } from './piece-page.js';
+import { carryOn, stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
 
 interface ViewModeElement extends HTMLElement {
@@ -71,6 +71,8 @@ export class PracticeScreen {
   private roundTimer = 0;
   /** The step Carry on (or the piece page) opened the piece on, if any. */
   private step: Step | undefined;
+  /** What Next does on the report: the step after this one, once it has been worked out. */
+  private nextOffer: Step | null = null;
   /** The wrong note on show, and until when (performance.now() ms). */
   private wrongNote: { note: WrongNote; until: number } | null = null;
   /** Which parts of the screen are open. */
@@ -260,7 +262,7 @@ export class PracticeScreen {
    * mode, then say who does what, with one tap to begin. Without listening, a marked step becomes Listen
    * with Join in, so the pupil still plays along (unmarked).
    */
-  private startStep(step: Step) {
+  private startStep(step: Step, now = false) {
     const player = this.player;
     const s = this.settings;
     if (!player || !s) return;
@@ -277,9 +279,43 @@ export class PracticeScreen {
     if (mode !== 'copy') player.setSpeed(step.speed);
     this.copySectionWanted = mode === 'copy' ? step.section : undefined;
     this.setPractice(mode);
-    this.showIntro(this.score ? stepWords(step, this.score, s.youPlay) : '');
+    const words = this.score ? stepWords(step, this.score, s.youPlay) : '';
+    if (now) {
+      // Straight on (Next, in the same activity): say what's happening and go, with the usual count-in.
+      this.say(`${words}. ${this.modeLine()}`, '');
+      this.togglePlay();
+      return;
+    }
+    this.showIntro(words);
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
+  }
+
+  /**
+   * A step is done (or a run on it ended): work out what Carry on does next, and offer it on the report's
+   * Next button, so the pupil goes straight on without going back to the piece page. With no report (Listen,
+   * Copy me), the sheet opens with just `big` and `line`.
+   */
+  private async offerNext(big?: string, line?: string) {
+    const piece = this.piece;
+    const score = this.score;
+    const s = this.settings;
+    if (!piece || !score || !s || !this.step) return;
+    const { step } = await carryOn(this.library, piece, score, s.youPlay);
+    if (piece !== this.piece) return;
+    this.nextOffer = step;
+    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›<small class="midC">tap here or press middle C</small>`;
+    if (big === undefined) return;
+    this.lastReport = null;
+    $('overall').textContent = big;
+    $('overall').dataset.tone = 'good';
+    $('summary').textContent = line ?? '';
+    $('sectionStars').innerHTML = '';
+    $('bars').innerHTML = '';
+    $('starHint').textContent = '';
+    $('tryLoop').hidden = true;
+    const sheet = $<HTMLDialogElement>('reportSheet');
+    if (!sheet.open) sheet.showModal();
   }
 
   /** Leave the piece: stop playing and let go of everything. */
@@ -514,8 +550,15 @@ export class PracticeScreen {
     this.setBacking(this.settings.backing, false);
   }
 
+  /** The music is playing or the pupil is being marked: middle C is a note then, not a button press. */
+  get busy(): boolean {
+    return !!this.player?.isPlaying || !!this.copy?.active;
+  }
+
   private heard(note: HeardNote) {
     if (note.type !== 'on') return;
+    // A sheet or card is open (Start, Next): a note there is for its button (middle C), not the music.
+    if (document.querySelector('dialog[open]')) return;
     this.endIntro();
     if (this.copy) this.copy.heard(note);
     else if (this.wait) this.wait.heard(note);
@@ -661,6 +704,16 @@ export class PracticeScreen {
       say: (text, tone) => this.say(text, tone),
       percent: (score) => this.pct(score),
       badge: (big, small, tone) => this.showBadge(big, small, tone, tone === 'good' && big === 'Mastered!' ? 3500 : 2500),
+      // On a section Carry on chose: once Copy me moves past it, that step is done.
+      passed: (_chunk, outcome) => {
+        const step = this.step;
+        if (step?.activity !== 'copy' || step.section === undefined) return false;
+        const place = this.coachIndex(step.section);
+        if (outcome.kind === 'passed' && outcome.next.section === place) return false;
+        const section = this.sections[step.section];
+        void this.offerNext('Mastered!', section ? `You can copy ${sectionName(section).replace(/&amp;/g, '&')} all the way through.` : 'You can copy it all the way through.');
+        return true;
+      },
       save: () => {
         if (this.coach) void this.library.saveCopyState(piece.id, hands, this.coach.state);
       },
@@ -696,7 +749,7 @@ export class PracticeScreen {
       const place = wanted !== undefined ? this.coachIndex(wanted) : -1;
       const sec = place >= 0 ? sections[place] : undefined;
       const at = this.coach!.chunk;
-      if (sec && (this.coach!.finished || at.from < sec.from || at.from > sec.to)) {
+      if (sec && (this.coach!.finished || at.to < sec.from || at.from > sec.to)) {
         this.coach!.goToSection(place);
         void this.library.saveCopyState(piece.id, hands, this.coach!.state);
       }
@@ -713,22 +766,24 @@ export class PracticeScreen {
     if (!piece) return;
     const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
     let from: number | null = null;
-    const heard = (a: number, b: number) => {
+    const heard = async (a: number, b: number) => {
       const whole = this.sections.filter((sec) => sec.from >= a && sec.to <= b).map((sec) => sec.index);
       // A piece without sections counts as one, heard once it has been played from the start to the end.
       if (!this.sections.length && a === 0) whole.push(0);
       if (!whole.length) return;
-      void this.library.markListened(piece.id, whole);
+      await this.library.markListened(piece.id, whole);
+      // Carry on's Listen, heard to the end: that step is done, so offer the next.
+      if (this.step?.activity === 'listen' && this.mode === 'listen' && b === score.measures.length - 1) void this.offerNext('Well listened!', 'Now you know where you’re heading.');
     };
     this.unhook.push(
       player.on('statechange', (state) => {
         if ((state === 'playing' || state === 'counting-in') && from === null) from = barAt(player.position);
-        if (state === 'ended' && from !== null) heard(from, score.measures.length - 1);
+        if (state === 'ended' && from !== null) void heard(from, score.measures.length - 1);
         if (state !== 'playing' && state !== 'counting-in') from = null;
       }),
       player.on('loop', (l) => {
         const [a, b] = this.loopBars(l);
-        if (from !== null && from <= a) heard(a, b);
+        if (from !== null && from <= a) void heard(a, b);
       }),
     );
   }
@@ -928,7 +983,12 @@ export class PracticeScreen {
       const before = sectionProgress(await this.library.sessions(piece.id), this.sections, run.hands);
       await this.library.record(piece.id, report, run);
       if (piece !== this.piece) return;
-      if (show) this.showReport(report, run, before);
+      if (show) {
+        this.nextOffer = null;
+        $('reportNext').innerHTML = 'Next step ›<small class="midC">tap here or press middle C</small>';
+        this.showReport(report, run, before);
+        void this.offerNext();
+      }
       void this.showHistory();
     })();
   }
@@ -1403,6 +1463,14 @@ export class PracticeScreen {
     // After a run: back to the piece page, where Carry on says what's next.
     $('reportNext').addEventListener('click', () => {
       $<HTMLDialogElement>('reportSheet').close();
+      const next = this.nextOffer;
+      this.nextOffer = null;
+      // Straight on to what Carry on would do next: at once in the same activity, or with who-does-what for a new one.
+      if (next && this.step) {
+        const same = (next.activity === 'through' ? 'along' : next.activity) === this.mode;
+        this.step = next;
+        return this.startStep(next, same);
+      }
       if (this.piece) location.hash = `#/piece/${this.piece.id}`;
     });
     $('copySkip').addEventListener('click', () => this.copy?.skip());
