@@ -17,7 +17,7 @@ function pressable(el: HTMLElement): boolean {
  * Middle C presses the button the pupil would tap next (any button marked `data-middle-c`: Start, Next,
  * Carry on), so their hands can stay on the keys. Not while the music plays or the pupil is being marked
  * (`busy`), and only once the button has been showing for a moment. While a piano or microphone is
- * listening, `body.keysOn` shows the "or play middle C" hints.
+ * listening, `body.keysOn` shows the "tap here or press middle C" hints.
  */
 export function middleCPresses(listening: { onNote(listener: (note: HeardNote) => void): unknown; readonly judging: boolean }, busy: () => boolean): void {
   let current: HTMLElement | null = null;

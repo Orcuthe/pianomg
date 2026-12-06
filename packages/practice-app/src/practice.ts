@@ -304,7 +304,7 @@ export class PracticeScreen {
     const { step } = await carryOn(this.library, piece, score, s.youPlay);
     if (piece !== this.piece) return;
     this.nextOffer = step;
-    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›<small class="midC">or play middle C</small>`;
+    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›<small class="midC">tap here or press middle C</small>`;
     if (big === undefined) return;
     this.lastReport = null;
     $('overall').textContent = big;
@@ -985,7 +985,7 @@ export class PracticeScreen {
       if (piece !== this.piece) return;
       if (show) {
         this.nextOffer = null;
-        $('reportNext').innerHTML = 'Next step ›<small class="midC">or play middle C</small>';
+        $('reportNext').innerHTML = 'Next step ›<small class="midC">tap here or press middle C</small>';
         this.showReport(report, run, before);
         void this.offerNext();
       }
