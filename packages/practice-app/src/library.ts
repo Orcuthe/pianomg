@@ -146,6 +146,8 @@ export interface Prefs {
   look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
+  /** How the sheet music is laid out: as the piece's learning style suggests (Casual: scrolling line), a page, or a scrolling line. */
+  sheetLayout: SheetLayout;
   /** What the microphone check found, or null before it has been run. */
   micCheck: MicCheck | null;
   /** Whether tapping the drawn keyboard (or the letter keys) makes a sound. */
@@ -179,12 +181,16 @@ export const DEFAULT_PREFS: Prefs = {
   timingDeclined: [],
   look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false },
   wrongNotes: 'wait',
+  sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',
   countIn: 2,
   pupils: [],
   pupil: null,
 };
+
+/** `style` follows the piece's learning style: a scrolling line for Casual, a page for Traditional. */
+export type SheetLayout = 'style' | 'page' | 'line';
 
 /** How one pupil is learning one piece. */
 export interface PiecePlan {

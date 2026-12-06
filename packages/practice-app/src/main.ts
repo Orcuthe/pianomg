@@ -331,6 +331,7 @@ async function start() {
     void pianoConnect.refresh();
     $<HTMLSelectElement>('theme').value = prefs.theme;
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
+    $<HTMLSelectElement>('set-sheetLayout').value = prefs.sheetLayout;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     showSuggestChoice();
     const device = nowDevice();
@@ -357,6 +358,14 @@ async function start() {
     applyTheme(prefs.theme);
     practice.setPrefs(prefs);
   });
+  for (const id of ['sheetLayout', 'set-sheetLayout']) {
+    $<HTMLSelectElement>(id).value = prefs.sheetLayout;
+    $<HTMLSelectElement>(id).addEventListener('change', async (e) => {
+      prefs = await library.savePrefs({ sheetLayout: (e.target as HTMLSelectElement).value as Prefs['sheetLayout'] });
+      for (const other of ['sheetLayout', 'set-sheetLayout']) $<HTMLSelectElement>(other).value = prefs.sheetLayout;
+      practice.setPrefs(prefs);
+    });
+  }
   $<HTMLSelectElement>('wrongNotes').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'] });
     practice.setPrefs(prefs);

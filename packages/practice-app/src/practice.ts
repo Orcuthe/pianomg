@@ -52,6 +52,8 @@ export class PracticeScreen {
   player: PracticePlayer | null = null;
   backing: Accompaniment | null = null;
   private sheet: ScoreView | null = null;
+  /** The open piece's learning style, which the sheet music's layout can follow. */
+  private style: 'traditional' | 'casual' = 'traditional';
   private roll: PianoRoll | null = null;
   private settings: PieceSettings | null = null;
   private stopFollowing: Array<() => void> = [];
@@ -180,7 +182,13 @@ export class PracticeScreen {
         this.summarise();
       });
     });
-    this.player.on('statechange', () => {
+    let lastState = this.player.state;
+    this.player.on('statechange', (state) => {
+      // Starting afresh from a loop's start (not carrying on after a pause): a written-out loop starts at its first round.
+      const player = this.player;
+      const fresh = (lastState === 'stopped' || lastState === 'paused' || lastState === 'ended') && (state === 'playing' || state === 'counting-in');
+      if (fresh && player?.loop && player.position <= player.loop.start + 1e-3) this.sheet?.restartLoop();
+      lastState = state;
       this.showTransport();
       this.showCountdown();
     });
@@ -211,7 +219,9 @@ export class PracticeScreen {
     if (!isMidi) {
       $('sheet').replaceChildren();
       try {
-        const view = await ScoreView.create($('sheet'), piece.data, { ...look, suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
+        this.style = (await this.library.plan(piece.id)).style ?? 'traditional';
+        if (id !== this.loadId) return;
+        const view = await ScoreView.create($('sheet'), piece.data, { ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
         if (id !== this.loadId) return view.dispose();
         this.sheet = view;
         this.follow();
@@ -949,7 +959,14 @@ export class PracticeScreen {
   restyle(): void {
     const look = this.prefs.look;
     this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, suggestedFingering: this.suggested('all'), showNoteNames: look.noteNames });
-    this.sheet?.setOptions({ ...look, suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
+    void this.sheet?.setOptions({ ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
+  }
+
+  /** Page or scrolling line: as chosen, or as the piece's learning style suggests. */
+  private sheetLayout(): 'page' | 'line' {
+    const chosen = this.prefs.sheetLayout;
+    if (chosen === 'page' || chosen === 'line') return chosen;
+    return this.style === 'casual' ? 'line' : 'page';
   }
 
   /**
@@ -1036,14 +1053,16 @@ export class PracticeScreen {
   }
 
   /**
-   * While looping, the sheet music shows only the looped bars and the falling notes show the loop coming round
-   * again and again (with a gap for the lead-in), so nothing beyond the loop suggests the music carries on.
-   * While choosing the bars, and with no loop, the whole piece shows.
+   * While looping, the sheet music writes the loop out round after round, with an empty bar for each lead-in, so it
+   * reads as the music the pupil plays, and the falling notes show the loop coming round again and again (with a
+   * gap for the lead-in). While choosing the bars, and with no loop, the whole piece shows.
    */
   private showLoopOnly() {
     const loop = this.loopPick === null ? this.player?.loop : null;
     const bars = loop ? this.loopBars(loop) : null;
-    this.sheet?.showOnlyBars(bars);
+    // Copy me: a bar of clicks before PianOMG's round, and the pupil's round straight after it.
+    const leadIn = this.copy ? [1, 0] : (this.player?.loopCountInBars ?? 0);
+    void this.sheet?.showLoop(bars, { leadIn });
     const first = bars ? this.score?.measures[bars[0]] : undefined;
     const gap = first ? (first.timeSignature.beats * 4) / first.timeSignature.beatType : 0;
     this.roll?.setOptions({ repeatLoop: !!bars, loopGap: (this.player?.loopCountInBars ?? 0) * gap });

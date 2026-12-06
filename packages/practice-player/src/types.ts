@@ -99,6 +99,11 @@ export interface CountInProgress {
   /** Bar of the count-in, from 1. */
   bar: number;
   bars: number;
+  /**
+   * Quarter-note beats until the music starts, counting smoothly down, for a view that moves the music in during
+   * the count-in. 0 during a loop's lead-in, where `position` itself already counts down to the loop's start.
+   */
+  beatsLeft: number;
 }
 
 export interface TempoInfo {

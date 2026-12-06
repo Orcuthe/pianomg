@@ -11,6 +11,8 @@ export {
   type ScoreViewColors,
   type PositionSource,
   type PlayedMark,
+  type LoopLayoutOptions,
 } from './view.js';
+export { layoutMusicXml, loopLayout, type LayoutBar, type XmlTools } from './layout-xml.js';
 export { placeOnStaff, type SpelledPitch, type ClefLike } from './played-mark.js';
 export { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';

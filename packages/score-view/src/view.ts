@@ -2,6 +2,7 @@ import { extractMxl, loadScore, type Hand, type Score } from '@pianomg/score-mod
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';
 import { placeOnStaff, type ClefLike, type SpelledPitch } from './played-mark.js';
+import { layoutMusicXml, loopLayout, type LayoutBar } from './layout-xml.js';
 
 export interface ScoreViewColors {
   rightHand: string;
@@ -18,6 +19,8 @@ export interface ScoreViewColors {
   wrong: string;
   /** Suggested finger numbers, written slanted so they read differently from the score's own. */
   suggested: string;
+  /** The fixed play line of the `line` layout. */
+  playLine: string;
 }
 
 export interface ScoreViewOptions {
@@ -37,6 +40,16 @@ export interface ScoreViewOptions {
   title?: boolean;
   /** Size of the music; 1 is normal. Default 1. */
   zoom?: number;
+  /**
+   * `page` (the default): lines of music down the screen, like a printed copy, with a cursor that moves note to note.
+   * `line`: the whole piece on one line that slides from right to left past a fixed play line, each note reaching
+   * the line as it is due. Bars are drawn the same width, so the music moves at a steady speed.
+   */
+  layout?: 'page' | 'line';
+  /** Where the play line of the `line` layout sits, as a fraction of the width from the left. Default 0.25. */
+  playLine?: number;
+  /** Empty bars before the music in the `line` layout, so it slides in during a count-in of that many bars. Default 1. */
+  lineLeadIn?: number;
   /** Keep the cursor in view by scrolling `scrollContainer` (default: the container itself). Default true. */
   followCursor?: boolean;
   /** The element that scrolls, if it isn't the container. */
@@ -53,7 +66,26 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   noteName: '#5d5d6b',
   wrong: '#c2187a',
   suggested: '#6b6b7b',
+  playLine: 'rgba(242, 84, 45, 0.85)',
 };
+
+/** Options for `showLoop`. */
+export interface LoopLayoutOptions {
+  /**
+   * Empty bars before each round, for the clicks that lead into it, or a list taken round by round (such as
+   * `[1, 0]` when only every other round has a bar of clicks before it). Default 0.
+   */
+  leadIn?: number | readonly number[];
+  /** Rounds written out in the `page` layout. Default 4. The `line` layout writes out enough to keep sliding. */
+  copies?: number;
+}
+
+/** A bar as drawn: the bar of the score it shows (null for an empty bar) and where it falls on the drawn timeline. */
+interface DrawnBar {
+  source: number | null;
+  start: number;
+  duration: number;
+}
 
 /** A played note to show beside the cursor. */
 export interface PlayedMark {
@@ -72,6 +104,8 @@ export class ScoreViewError extends Error {
 export interface PositionSource {
   readonly position: number;
   readonly settings?: { loop: { start: number; end: number } | null };
+  /** While counting in, beats until the music starts: the `line` layout slides the music in during the count-in. */
+  readonly countIn?: { beatsLeft?: number } | null;
 }
 
 type Listener = (measureIndex: number) => void;
@@ -109,9 +143,31 @@ export class ScoreView {
   private readonly onClick = (event: MouseEvent) => this.handleClick(event);
   private resizeObserver: ResizeObserver | undefined;
   private lastWidth = 0;
+  /** The MusicXML as read, and the version last given to OpenSheetMusicDisplay. */
+  private readonly xml: string;
+  private loaded = '';
+  private loadedLine = false;
+  /** The bars drawn, in order (bars of the score, or null for an empty bar); null when the score is drawn as written. */
+  private bars: LayoutBar[] | null = null;
+  /** Each drawn bar, on the drawn timeline (the same as the score's when it is drawn as written). */
+  private drawn: DrawnBar[] = [];
+  /** A loop written out, and which round of it the music has reached. */
+  private written: { from: number; to: number; copies: number; leadIn: number[]; key: string } | null = null;
+  /** Where each round of a written-out loop starts, as an index into `drawn`. */
+  private roundStarts: number[] = [];
+  private round = 0;
+  private lastBeat = Number.NaN;
+  /** The line layout: where each drawn bar starts and ends (units), and how far notes sit from a steady line. */
+  private barEnds: number[] = [];
+  private barLefts: number[] = [];
+  private offset = 0;
+  private shift = Number.NaN;
+  private playLineElement: HTMLDivElement | undefined;
+  private pending: Promise<void> = Promise.resolve();
 
-  private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions) {
+  private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions, xml: string) {
     this.container = container;
+    this.xml = xml;
     this.score = score;
     this.osmd = osmd;
     this.options = {
@@ -121,6 +177,9 @@ export class ScoreView {
       noteNames: options.noteNames ?? false,
       title: options.title ?? false,
       zoom: options.zoom ?? 1,
+      layout: options.layout ?? 'page',
+      playLine: options.playLine ?? 0.25,
+      lineLeadIn: options.lineLeadIn ?? 1,
       followCursor: options.followCursor ?? true,
       scrollContainer: options.scrollContainer,
       colors: { ...DEFAULT_SCORE_COLORS, ...options.colors },
@@ -153,13 +212,14 @@ export class ScoreView {
       drawMeasureNumbers: true,
       useXMLMeasureNumbers: true,
       followCursor: false,
+      // Empty bars in a row stay separate bars, so bar n drawn is bar n (and each has its place on the timeline).
+      autoGenerateMultipleRestMeasuresFromRestMeasures: false,
       coloringEnabled: true,
       colorStemsLikeNoteheads: true,
       pageBackgroundColor: 'transparent',
     });
-    await osmd.load(xml);
-    const view = new ScoreView(container, score, osmd, options);
-    view.draw();
+    const view = new ScoreView(container, score, osmd, options, xml);
+    await view.relayout();
     container.addEventListener('click', view.onClick);
     if (typeof ResizeObserver !== 'undefined') {
       view.lastWidth = container.clientWidth;
@@ -167,34 +227,47 @@ export class ScoreView {
         const width = container.clientWidth;
         if (Math.abs(width - view.lastWidth) < 8) return;
         view.lastWidth = width;
-        view.draw();
+        // The line layout is one line whatever the width; only where the play line sits changes.
+        if (view.options.layout === 'line') {
+          view.shift = Number.NaN;
+          view.placePlayLine();
+        } else view.draw();
       });
       view.resizeObserver.observe(container);
     }
     return view;
   }
 
-  /** Change how the music looks. Redraws the sheet. */
-  setOptions(options: ScoreViewOptions): void {
+  /** Change how the music looks. Redraws the sheet; changing the layout reloads it, so wait for the promise. */
+  setOptions(options: ScoreViewOptions): Promise<void> {
     const colors = { ...this.options.colors, ...options.colors };
+    const layout = this.options.layout;
+    const lead = this.options.lineLeadIn;
     for (const [key, value] of Object.entries(options)) {
       if (value !== undefined && key !== 'colors') (this.options as Record<string, unknown>)[key] = value;
     }
     this.options.colors = colors;
+    if (this.options.layout !== layout || (layout === 'line' && this.options.lineLeadIn !== lead)) return this.relayout();
     this.draw();
+    return this.pending;
   }
 
   get currentOptions(): Readonly<ScoreViewOptions> {
     return { ...this.options, colors: { ...this.options.colors } };
   }
 
-  /** Move the cursor to the note playing at `beat`. Cheap to call every frame: it only moves when the note changes. */
+  /**
+   * Move the cursor to the note playing at `beat`. Cheap to call every frame: the cursor only moves when the note
+   * changes, and the `line` layout slides the music smoothly.
+   */
   moveTo(beat: number): void {
     if (this.map.length === 0) return;
-    const index = stepIndexAt(this.map, beat);
+    const at = this.toDrawn(beat);
+    if (this.options.layout === 'line') this.slideTo(at);
+    const index = stepIndexAt(this.map, at);
     if (index === this.current) return;
-    const bar = this.map[index]?.measureIndex;
-    if (this.onlyBars && bar !== undefined && (bar < this.onlyBars[0] || bar > this.onlyBars[1])) return;
+    const bar = this.sourceOf(this.map[index]?.measureIndex ?? 0);
+    if (this.onlyBars && !this.bars && (bar < this.onlyBars[0] || bar > this.onlyBars[1])) return;
     this.current = index;
     if (this.played) this.markPlayed(null);
     const cursor = this.osmd.cursor;
@@ -202,7 +275,8 @@ export class ScoreView {
     if (!cursor || !iterator) return;
     (cursor as unknown as { iterator: unknown }).iterator = iterator.clone();
     cursor.update();
-    if (this.options.followCursor) this.scrollToCursor();
+    if (this.options.layout === 'line') this.hideCursorBox();
+    else if (this.options.followCursor) this.scrollToCursor();
   }
 
   /**
@@ -217,7 +291,7 @@ export class ScoreView {
 
   /** The bar the cursor is in, 0-based. */
   get measureIndex(): number {
-    return this.map[Math.max(0, this.current)]?.measureIndex ?? 0;
+    return this.sourceOf(this.map[Math.max(0, this.current)]?.measureIndex ?? 0);
   }
 
   /** Shade bars `from` to `to` (0-based, inclusive), as for an A–B loop. Pass null to clear. */
@@ -249,11 +323,35 @@ export class ScoreView {
     const same = next === this.onlyBars || (next && this.onlyBars && next[0] === this.onlyBars[0] && next[1] === this.onlyBars[1]);
     if (same) return;
     this.onlyBars = next;
-    this.draw();
+    if (this.written) {
+      this.written = null;
+      void this.relayout();
+    } else this.draw();
   }
 
-  /** The bars drawn: all of them, or those given to `showOnlyBars`. */
+  /**
+   * Write a loop out as the music the learner plays: bars `from` to `to` (0-based, inclusive) drawn round after
+   * round, each after `leadIn` empty bars for the clicks before it, so two bars looped four times read as eight bars
+   * of music. The cursor moves on to the next round each time the music goes back. Pass null to show the whole piece.
+   */
+  showLoop(range: [number, number] | null, options: LoopLayoutOptions = {}): Promise<void> {
+    const leads = (typeof options.leadIn === 'number' || options.leadIn === undefined ? [options.leadIn ?? 0] : [...options.leadIn]).map((n) =>
+      Math.max(0, Math.floor(n)),
+    );
+    const copies = Math.max(1, Math.floor(options.copies ?? 4));
+    const next = range
+      ? { from: Math.min(...range), to: Math.max(...range), copies, leadIn: leads.length ? leads : [0], key: '' }
+      : null;
+    if (next) next.key = `${next.from}-${next.to}x${next.copies}/${next.leadIn.join(',')}`;
+    if ((next?.key ?? null) === (this.written?.key ?? null)) return this.pending;
+    this.written = next;
+    this.onlyBars = null;
+    return this.relayout();
+  }
+
+  /** The bars drawn: all of them, or those given to `showOnlyBars` or `showLoop`. */
   get drawnBars(): [number, number] | null {
+    if (this.written) return [this.written.from, this.written.to];
     return this.onlyBars ? [...this.onlyBars] : null;
   }
 
@@ -269,7 +367,8 @@ export class ScoreView {
     let running = true;
     const frame = () => {
       if (!running) return;
-      this.moveTo(source.position);
+      const lead = this.options.layout === 'line' ? (source.countIn?.beatsLeft ?? 0) : 0;
+      this.moveTo(source.position - lead);
       if (source.settings) this.setLoop(source.settings.loop);
       handle = requestAnimationFrame(frame);
     };
@@ -280,11 +379,209 @@ export class ScoreView {
     };
   }
 
+  /**
+   * Start a written-out loop again from its first round, such as when playback starts afresh. Otherwise each time
+   * the music goes back counts as the next round.
+   */
+  restartLoop(): void {
+    this.round = 0;
+    this.lastBeat = Number.NaN;
+  }
+
+  /** Resolves once any reload of the sheet (a new layout or loop) has been drawn. */
+  get ready(): Promise<void> {
+    return this.pending;
+  }
+
   dispose(): void {
     this.container.removeEventListener('click', this.onClick);
+    this.playLineElement?.remove();
     this.resizeObserver?.disconnect();
     this.listeners.clear();
     this.osmd.clear();
+  }
+
+  // ---- layout ----------------------------------------------------------------
+
+  /** Work out which bars to draw, give OpenSheetMusicDisplay the music for them if it changed, and draw. */
+  private relayout(): Promise<void> {
+    const run = async () => {
+      const line = this.options.layout === 'line';
+      const written = this.written;
+      const measures = this.score.measures;
+      let bars: LayoutBar[] | null = null;
+      if (written) {
+        // The line keeps sliding, so it writes out more rounds than fit on screen and goes back a few, unseen.
+        bars = loopLayout(written.from, written.to, line ? LINE_COPIES : written.copies, written.leadIn);
+      } else if (line) {
+        // An empty bar first, so the first notes slide in during the count-in.
+        const lead = Math.max(0, Math.floor(this.options.lineLeadIn));
+        bars = [...Array<null>(lead).fill(null), ...measures.map((_, i) => i)];
+      }
+      const rules = this.osmd.EngravingRules as unknown as Record<string, unknown>;
+      rules.RenderSingleHorizontalStaffline = line;
+      rules.FixedMeasureWidth = line;
+      rules.FixedMeasureWidthFixedValue = 16;
+      const xml = bars ? layoutMusicXml(this.xml, bars) : this.xml;
+      if (xml !== this.loaded || line !== this.loadedLine) {
+        await this.osmd.load(xml);
+        this.loaded = xml;
+        this.loadedLine = line;
+      }
+      this.bars = bars;
+      this.drawn = drawnBars(this.score, bars);
+      this.roundStarts = [];
+      if (written) {
+        const length = written.to - written.from + 1;
+        let at = 0;
+        for (let r = 0; at < bars!.length; r++) {
+          this.roundStarts.push(at);
+          at += written.leadIn[r % written.leadIn.length]! + length;
+        }
+      }
+      this.draw();
+    };
+    this.pending = this.pending.then(run, run);
+    return this.pending;
+  }
+
+  /** The bar of the score a drawn bar shows; an empty bar counts as the next bar of music. */
+  private sourceOf(drawnIndex: number): number {
+    for (let i = Math.max(0, drawnIndex); i < this.drawn.length; i++) {
+      const source = this.drawn[i]!.source;
+      if (source !== null) return source;
+    }
+    return Math.max(0, this.score.measures.length - 1);
+  }
+
+  /** Where `beat` of the score falls on the drawn timeline, following a written-out loop round by round. */
+  private toDrawn(beat: number): number {
+    const bars = this.bars;
+    const drawn = this.drawn;
+    const measures = this.score.measures;
+    if (!bars || drawn.length === 0) return beat;
+    const written = this.written;
+    if (written) {
+      const loopStart = measures[written.from]?.start ?? 0;
+      const last = measures[written.to];
+      const loopEnd = last ? last.start + last.duration : loopStart;
+      const previous = this.lastBeat;
+      // The music went back: the next round has begun.
+      if (!Number.isNaN(previous) && beat < previous - 1e-3 && previous >= loopStart - 1e-6) {
+        this.round++;
+        const copies = this.options.layout === 'line' ? LINE_COPIES : written.copies;
+        // Going back keeps the same place in a list of lead-ins: LINE_BACK and the wrap are even, and so is the page's.
+        const period = written.leadIn.length;
+        if (this.options.layout === 'line') {
+          if (this.round >= copies - LINE_AHEAD) this.round = LINE_BACK + ((this.round - LINE_BACK) % period);
+        } else if (this.round >= copies) this.round = this.round % period;
+      }
+      this.lastBeat = beat;
+      const startIndex = this.roundStarts[this.round] ?? 0;
+      const roundStart = drawn[startIndex]?.start ?? 0;
+      const first = drawn[startIndex + written.leadIn[this.round % written.leadIn.length]!]?.start ?? roundStart;
+      return Math.max(roundStart, first + Math.min(beat, loopEnd) - loopStart);
+    }
+    // Straight through, after the empty bars at the start.
+    let index = 0;
+    while (index + 1 < measures.length && measures[index + 1]!.start <= beat + 1e-9) index++;
+    const at = drawn.findIndex((b) => b.source === index);
+    const bar = drawn[at];
+    if (!bar) return beat;
+    const measure = measures[index]!;
+    return Math.max(0, Math.min(bar.start + beat - measure.start, bar.start + bar.duration));
+  }
+
+  /** The line layout: slide the music so the point at drawn `beat` sits on the play line. */
+  private slideTo(beat: number): void {
+    const svg = this.svg();
+    if (!svg || this.barEnds.length === 0) return;
+    let i = 0;
+    while (i + 1 < this.drawn.length && this.drawn[i + 1]!.start <= beat + 1e-9) i++;
+    const bar = this.drawn[i]!;
+    const end = this.barEnds[i] ?? 0;
+    const left = this.barLefts[i] ?? end;
+    // Across each bar from its start to its end: bars of music are all one width, so the speed holds steady.
+    const x = left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left) + this.offset;
+    const scale = UNIT * this.osmd.Zoom;
+    const shift = Math.round((this.container.clientWidth * this.options.playLine - x * scale) * 10) / 10;
+    if (shift === this.shift) return;
+    this.shift = shift;
+    svg.style.transform = `translateX(${shift}px)`;
+  }
+
+  /** The line layout: measure the drawn bars and notes, for a steady slide that brings each note to the line on time. */
+  private measureLine(): void {
+    this.barEnds = [];
+    this.barLefts = [];
+    this.offset = 0;
+    this.shift = Number.NaN;
+    const boxes = this.measureBoxes();
+    for (const box of boxes) {
+      this.barLefts[box.measureIndex] = box.x;
+      this.barEnds[box.measureIndex] = box.x + box.width;
+    }
+    // How far notes usually sit from where a steady line would put them: the play line meets them there.
+    const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
+    const gaps: number[] = [];
+    list.forEach((staves, index) => {
+      const bar = this.drawn[index];
+      const end = this.barEnds[index];
+      const left = this.barLefts[index];
+      if (!bar || end === undefined || left === undefined) return;
+      for (const measure of staves) {
+        for (const entry of measure?.staffEntries ?? []) {
+          const within = (entry.relInMeasureTimestamp?.RealValue ?? 0) * 4;
+          for (const voice of entry.graphicalVoiceEntries ?? []) {
+            for (const note of voice.notes ?? []) {
+              const box = note.PositionAndShape;
+              if (!box || note.sourceNote.isRest()) continue;
+              const x = box.AbsolutePosition.x + (box.BorderLeft + box.BorderRight) / 2;
+              gaps.push(x - (left + (within / Math.max(1e-6, bar.duration)) * (end - left)));
+            }
+          }
+        }
+      }
+    });
+    gaps.sort((a, b) => a - b);
+    this.offset = gaps[Math.floor(gaps.length / 2)] ?? 0;
+  }
+
+  /** The line layout's play line, drawn over the music where it stays still. */
+  private placePlayLine(): void {
+    const line = this.options.layout === 'line';
+    if (!line) {
+      this.playLineElement?.remove();
+      this.playLineElement = undefined;
+      return;
+    }
+    let el = this.playLineElement;
+    if (!el || !el.isConnected) {
+      el = this.container.ownerDocument.createElement('div');
+      el.className = 'pianomg-play-line';
+      el.setAttribute('aria-hidden', 'true');
+      this.container.appendChild(el);
+      this.playLineElement = el;
+    }
+    if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
+    Object.assign(el.style, {
+      position: 'absolute',
+      top: '0',
+      bottom: '0',
+      left: `${this.options.playLine * 100}%`,
+      width: '3px',
+      marginLeft: '-1px',
+      borderRadius: '2px',
+      background: this.options.colors.playLine,
+      pointerEvents: 'none',
+      zIndex: '1',
+    });
+  }
+
+  /** The line layout keeps the cursor for knowing which notes are due, but the play line shows where you are. */
+  private hideCursorBox(): void {
+    const element = this.osmd.cursor?.cursorElement as HTMLElement | undefined;
+    if (element) element.style.visibility = 'hidden';
   }
 
   // ---- drawing -------------------------------------------------------------
@@ -295,13 +592,23 @@ export class ScoreView {
     rules.RenderFingerings = o.fingering;
     rules.RenderTitle = o.title;
     rules.RenderComposer = o.title;
-    rules.MinMeasureToDrawIndex = this.onlyBars ? this.onlyBars[0] : 0;
-    rules.MaxMeasureToDrawIndex = this.onlyBars ? this.onlyBars[1] : Number.MAX_VALUE;
+    const only = this.bars ? null : this.onlyBars;
+    rules.MinMeasureToDrawIndex = only ? only[0] : 0;
+    rules.MaxMeasureToDrawIndex = only ? only[1] : Number.MAX_VALUE;
     this.osmd.setOptions({ defaultColorMusic: o.colors.ink, defaultColorLabel: o.colors.ink, defaultColorTitle: o.colors.ink });
     this.colourNotes();
     this.addSuggestedFingers();
     this.osmd.Zoom = o.zoom;
     this.osmd.render();
+    const line = o.layout === 'line';
+    this.container.style.overflow = line ? 'hidden' : '';
+    const svg = this.svg();
+    if (svg) {
+      svg.style.transform = '';
+      svg.style.willChange = line ? 'transform' : '';
+    }
+    if (line) this.measureLine();
+    this.placePlayLine();
     this.buildCursor();
     this.overlay = undefined;
     this.loopLayer = undefined;
@@ -340,7 +647,8 @@ export class ScoreView {
     if (wanted.size === 0) return;
     const measures = this.score.measures;
     forEachSourceNote(this.osmd, (note, staffIndex, measureIndex, entry) => {
-      const measure = measures[measureIndex];
+      const source = this.drawn[measureIndex]?.source;
+      const measure = source === null || source === undefined ? undefined : measures[source];
       if (!measure || note.isRest() || !entry.Timestamp || entry.IsGrace || !entry.TechnicalInstructions) return;
       const beat = measure.start + entry.Timestamp.RealValue * 4;
       const finger = wanted.get(`${staffIndex}|${beat.toFixed(3)}|${(note.halfTone ?? 0) + 12}`);
@@ -381,14 +689,14 @@ export class ScoreView {
     cursor.reset();
     const steps: CursorStep[] = [];
     const iterators: unknown[] = [];
-    const measures = this.score.measures;
+    const drawn = this.drawn;
     let guard = 0;
     while (!cursor.Iterator.EndReached && guard++ < 100000) {
       const it = cursor.Iterator;
       const source = it.CurrentMeasure;
-      const measureIndex = Math.min(it.CurrentMeasureIndex, measures.length - 1);
+      const measureIndex = Math.min(it.CurrentMeasureIndex, drawn.length - 1);
       const within = (it.CurrentSourceTimestamp.RealValue - source.AbsoluteTimestamp.RealValue) * 4;
-      const start = measures[measureIndex]?.start ?? source.AbsoluteTimestamp.RealValue * 4;
+      const start = drawn[measureIndex]?.start ?? source.AbsoluteTimestamp.RealValue * 4;
       steps.push({ beat: start + within, measureIndex });
       iterators.push(it.clone());
       cursor.next();
@@ -399,7 +707,11 @@ export class ScoreView {
     this.current = -1;
     cursor.reset();
     cursor.show();
-    this.moveTo(this.onlyBars ? (this.score.measures[this.onlyBars[0]]?.start ?? 0) : 0);
+    this.round = 0;
+    this.lastBeat = Number.NaN;
+    const first = this.written ? this.written.from : this.onlyBars ? this.onlyBars[0] : 0;
+    this.moveTo(this.written || this.onlyBars ? (this.score.measures[first]?.start ?? 0) : 0);
+    this.lastBeat = Number.NaN;
   }
 
   /** The SVG of the (single, endless) page, and a layer of ours on top of it. */
@@ -423,11 +735,13 @@ export class ScoreView {
     const g = this.loopLayer;
     if (!g) return;
     g.replaceChildren();
-    if (!this.loopBars) return;
+    // A loop written out is all loop: no shading needed.
+    if (!this.loopBars || this.written) return;
     const [from, to] = this.loopBars;
     const scale = UNIT * this.osmd.Zoom;
     for (const box of this.measureBoxes()) {
-      if (box.measureIndex < from || box.measureIndex > to) continue;
+      const source = this.drawn[box.measureIndex]?.source;
+      if (source === null || source === undefined || source < from || source > to) continue;
       const rect = g.ownerDocument.createElementNS(SVG_NS, 'rect');
       rect.setAttribute('x', String(box.x * scale));
       rect.setAttribute('y', String(box.y * scale));
@@ -625,7 +939,8 @@ export class ScoreView {
     const x = (event.clientX - rect.left) / scale;
     const y = (event.clientY - rect.top) / scale;
     const hit = this.measureBoxes().find((b) => x >= b.x && x <= b.x + b.width && y >= b.y - 2 && y <= b.y + b.height + 2);
-    if (hit) for (const listener of this.listeners) listener(hit.measureIndex);
+    const source = hit ? this.drawn[hit.measureIndex]?.source : null;
+    if (source !== null && source !== undefined) for (const listener of this.listeners) listener(source);
   }
 
   private scrollToCursor(): void {
@@ -661,7 +976,33 @@ interface GraphicalMeasureLike {
   PositionAndShape: BoxLike;
   parentSourceMeasure?: { measureListIndex?: number };
   InitiallyActiveClef?: { ClefType: number; Line: number; OctaveOffset: number };
-  staffEntries?: Array<{ graphicalVoiceEntries?: Array<{ notes?: GraphicalNoteLike[] }> }>;
+  staffEntries?: Array<{ relInMeasureTimestamp?: { RealValue: number }; graphicalVoiceEntries?: Array<{ notes?: GraphicalNoteLike[] }> }>;
+}
+
+/** Rounds of a loop the line layout writes out, how many stay ahead of the music, and the round it goes back to. */
+const LINE_COPIES = 8;
+const LINE_AHEAD = 2;
+const LINE_BACK = 2;
+
+/** Each drawn bar and where it falls on the drawn timeline. An empty bar lasts a full bar of the music after it. */
+function drawnBars(score: Score, bars: readonly LayoutBar[] | null): DrawnBar[] {
+  const measures = score.measures;
+  if (!bars) return measures.map((m, i) => ({ source: i, start: m.start, duration: m.duration }));
+  const full = (i: number) => {
+    const m = measures[i] ?? measures[0];
+    return m ? (m.timeSignature.beats * 4) / m.timeSignature.beatType : 4;
+  };
+  let start = 0;
+  return bars.map((bar, at) => {
+    let duration: number;
+    if (bar === null) {
+      const next = bars.slice(at + 1).find((b): b is number => b !== null);
+      duration = full(next ?? 0);
+    } else duration = measures[bar]?.duration ?? full(bar);
+    const out = { source: bar, start, duration };
+    start += duration;
+    return out;
+  });
 }
 interface SourceNoteLike {
   isRest(): boolean;
