@@ -38,7 +38,7 @@ const BUILT_INS = [
 ];
 
 /** The on/off choices for how the music looks, in Options and in Settings. */
-const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames'] as const;
+const LOOK_KEYS = ['colorByHand', 'fingering', 'suggestFingers', 'noteNames', 'pinClefs'] as const;
 
 // Sound is only allowed after a tap, so make the audio context on the first one.
 document.addEventListener('pointerdown', () => audio.ensure(), { capture: true });

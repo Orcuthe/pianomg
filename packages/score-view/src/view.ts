@@ -48,6 +48,11 @@ export interface ScoreViewOptions {
   layout?: 'page' | 'line';
   /** Where the play line of the `line` layout sits, as a fraction of the width from the left. Default 0.25. */
   playLine?: number;
+  /**
+   * Keep the clefs, key signature and time signature in view at the left of the `line` layout, with the music sliding
+   * under them. Default false: once the music moves, they slide away with it, as they are drawn only at the start.
+   */
+  pinClefs?: boolean;
   /** Empty bars before the music in the `line` layout, so it slides in during a count-in of that many bars. Default 1. */
   lineLeadIn?: number;
   /** Keep the cursor in view by scrolling `scrollContainer` (default: the container itself). Default true. */
@@ -163,6 +168,7 @@ export class ScoreView {
   private offset = 0;
   private shift = Number.NaN;
   private playLineElement: HTMLDivElement | undefined;
+  private pinElement: HTMLDivElement | undefined;
   private pending: Promise<void> = Promise.resolve();
 
   private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions, xml: string) {
@@ -180,6 +186,7 @@ export class ScoreView {
       layout: options.layout ?? 'page',
       playLine: options.playLine ?? 0.25,
       lineLeadIn: options.lineLeadIn ?? 1,
+      pinClefs: options.pinClefs ?? false,
       followCursor: options.followCursor ?? true,
       scrollContainer: options.scrollContainer,
       colors: { ...DEFAULT_SCORE_COLORS, ...options.colors },
@@ -396,6 +403,7 @@ export class ScoreView {
   dispose(): void {
     this.container.removeEventListener('click', this.onClick);
     this.playLineElement?.remove();
+    this.pinElement?.remove();
     this.resizeObserver?.disconnect();
     this.listeners.clear();
     this.osmd.clear();
@@ -578,6 +586,46 @@ export class ScoreView {
     });
   }
 
+  /**
+   * The line layout with `pinClefs`: a still copy of the start of the line (clefs, key and time signature) at the
+   * left, on the page's own background, so the music slides under it.
+   */
+  private pinClefs(): void {
+    this.pinElement?.remove();
+    this.pinElement = undefined;
+    const svg = this.svg();
+    if (this.options.layout !== 'line' || !this.options.pinClefs || !svg) return;
+    const first = ((this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as Array<Array<GraphicalMeasureLike | undefined>>)[0]?.find(
+      (m) => !!m?.PositionAndShape,
+    );
+    if (!first) return;
+    const scale = UNIT * this.osmd.Zoom;
+    const width = (first.PositionAndShape.AbsolutePosition.x + (first.beginInstructionsWidth ?? 0) + 0.6) * scale;
+    const box = this.container.ownerDocument.createElement('div');
+    box.className = 'pianomg-pinned-clefs';
+    box.setAttribute('aria-hidden', 'true');
+    Object.assign(box.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: `${Math.ceil(width)}px`,
+      height: `${svg.getAttribute('height') ?? svg.getBoundingClientRect().height}px`,
+      overflow: 'hidden',
+      background: backgroundOf(this.container),
+      pointerEvents: 'none',
+      zIndex: '1',
+    });
+    const copy = svg.cloneNode(true) as SVGSVGElement;
+    copy.style.transform = '';
+    copy.style.willChange = '';
+    // Only the clefs and signatures: shading and marks of ours stay on the moving music.
+    for (const g of copy.querySelectorAll('.pianomg-loop, .pianomg-overlay')) g.remove();
+    box.appendChild(copy);
+    if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
+    this.container.appendChild(box);
+    this.pinElement = box;
+  }
+
   /** The line layout keeps the cursor for knowing which notes are due, but the play line shows where you are. */
   private hideCursorBox(): void {
     const element = this.osmd.cursor?.cursorElement as HTMLElement | undefined;
@@ -609,6 +657,7 @@ export class ScoreView {
     }
     if (line) this.measureLine();
     this.placePlayLine();
+    this.pinClefs();
     this.buildCursor();
     this.overlay = undefined;
     this.loopLayer = undefined;
@@ -974,9 +1023,19 @@ interface CursorNoteLike extends GraphicalNoteLike {
 }
 interface GraphicalMeasureLike {
   PositionAndShape: BoxLike;
+  beginInstructionsWidth?: number;
   parentSourceMeasure?: { measureListIndex?: number };
   InitiallyActiveClef?: { ClefType: number; Line: number; OctaveOffset: number };
   staffEntries?: Array<{ relInMeasureTimestamp?: { RealValue: number }; graphicalVoiceEntries?: Array<{ notes?: GraphicalNoteLike[] }> }>;
+}
+
+/** The first background colour behind `el` that isn't see-through, so a still copy can cover the music. */
+function backgroundOf(el: HTMLElement): string {
+  for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+    const colour = getComputedStyle(at).backgroundColor;
+    if (colour && colour !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(colour)) return colour;
+  }
+  return '#fff';
 }
 
 /** Rounds of a loop the line layout writes out, how many stay ahead of the music, and the round it goes back to. */

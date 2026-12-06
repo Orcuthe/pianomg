@@ -143,7 +143,7 @@ export interface Prefs {
   /** Devices (by `deviceKey`) whose offer of a timing check was turned down with "Not now". */
   timingDeclined: string[];
   /** `suggestFingers` fills in finger numbers the score leaves out (shown slanted), when `fingering` is on. */
-  look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean };
+  look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean; pinClefs: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
   /** How the sheet music is laid out: as the piece's learning style suggests (Casual: scrolling line), a page, or a scrolling line. */
@@ -179,7 +179,7 @@ export const DEFAULT_PREFS: Prefs = {
   latency: { piano: 0, mic: 0 },
   deviceTimings: {},
   timingDeclined: [],
-  look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false },
+  look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false, pinClefs: false },
   wrongNotes: 'wait',
   sheetLayout: 'style',
   micCheck: null,
