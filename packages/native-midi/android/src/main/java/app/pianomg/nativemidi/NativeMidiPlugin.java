@@ -103,6 +103,8 @@ public class NativeMidiPlugin extends Plugin {
     private ScanCallback activeScan = null;
     private boolean scanIsSearch = false;
     private final Set<String> seenOthers = new HashSet<>();
+    /** Pianos heard announcing themselves in this search (as opposed to listed as connected). */
+    private final Set<String> heard = new HashSet<>();
     private final Map<String, JSObject> found = new HashMap<>();
     private boolean paused = false;
     private final ArrayDeque<String> log = new ArrayDeque<>();
@@ -121,6 +123,8 @@ public class NativeMidiPlugin extends Plugin {
     private static final long RELEASE_AFTER_MS = 60000;
     /** How long the Bluetooth check listens for the piano advertising itself as free. */
     private static final long CHECK_LISTEN_MS = 5000;
+    /** How long to give Android to close the link after forgetting, before asking. */
+    private static final long FORGET_SETTLE_MS = 2500;
 
     private static final class Opened {
         final MidiDeviceInfo info;
@@ -244,11 +248,11 @@ public class NativeMidiPlugin extends Plugin {
             if (bleDevice != null && bleDevice.getInfo().getId() == info.getId()) return;
             String address = bluetoothAddress(info);
             if (address != null && address.equals(connectingAddress)) return;
-            if (address != null && address.equals(rememberedAddress())) {
-                // Our piano, connected by another app (PianOMG or KeyQuest): share it.
-                if (bleDevice == null) adoptShared(address);
-                return;
-            }
+            // Our piano, connected by another app (PianOMG or KeyQuest): share it.
+            if (address != null && address.equals(rememberedAddress()) && bleDevice == null) adoptShared(address);
+            // Any other Bluetooth piano is left alone. Listening to it would hold its link open, so
+            // it could never be forgotten, or freed for another tablet. Choose it in a search to use it.
+            return;
         }
         manager.openDevice(info, device -> {
             if (device == null) return;
@@ -434,17 +438,26 @@ public class NativeMidiPlugin extends Plugin {
         seenOthers.clear();
         // Pianos already connected (by another app, or by this one) don't advertise, so a search
         // can't see them: list them first.
+        // Only those Android says are really linked now: its MIDI list can lag behind.
+        heard.clear();
         for (MidiDeviceInfo info : manager.getDevices()) {
             String address = info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH ? bluetoothAddress(info) : null;
             if (address == null || found.containsKey(address)) continue;
+            String link = linkState(address);
+            if ("disconnected".equals(link)) {
+                note("Android still lists a piano (…" + tail(address) + ") whose link has closed; not offering it.");
+                continue;
+            }
             String name = info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
+            boolean ours = bleDevice != null && bleDevice.getInfo().getId() == info.getId();
             JSObject piano = new JSObject();
             piano.put("address", address);
             piano.put("name", name != null && !name.isEmpty() ? name : "Bluetooth piano");
             piano.put("signal", 0);
             piano.put("connected", true);
+            piano.put("heldBy", ours ? "thisApp" : "anotherApp");
             found.put(address, piano);
-            note("Already connected: " + piano.getString("name") + ".");
+            note("Already connected on this tablet (" + (ours ? "by this app" : "by another app") + "): " + piano.getString("name") + ". It won't announce itself while connected.");
             notifyListeners("found", piano);
         }
         if (!startScan(true, null)) {
@@ -460,13 +473,14 @@ public class NativeMidiPlugin extends Plugin {
     private final Runnable searchTimeout = () -> {
         if (activeScan == null || !scanIsSearch) return;
         stopScan();
-        note("Search finished: " + found.size() + " piano(s), " + seenOthers.size() + " other Bluetooth device(s).");
+        note("Search finished: " + found.size() + " piano(s) (" + heard.size() + " heard announcing themselves), " + seenOthers.size() + " other Bluetooth device(s).");
         finishSearch();
     };
 
     private void finishSearch() {
         JSObject r = new JSObject();
         r.put("pianos", found.size());
+        r.put("heard", heard.size());
         r.put("others", seenOthers.size());
         notifyListeners("searchDone", r);
         afterScanState();
@@ -513,17 +527,58 @@ public class NativeMidiPlugin extends Plugin {
         });
     }
 
+    /**
+     * Forget the piano: let go of every hold this app has on it, forget its address, then (after a
+     * moment for Android to catch up) say whether the link really closed. If another app on the
+     * tablet still holds the piano, Android keeps it connected, and only closing that app frees it.
+     */
     @PluginMethod
     public void forgetBluetoothPiano(PluginCall call) {
         handler.post(() -> {
+            String address = rememberedAddress();
+            String name = rememberedName();
             handler.removeCallbacks(searchTimeout);
             stopScan();
             disconnectPiano();
+            if (address != null) {
+                for (Opened entry : new ArrayList<>(opened.values())) {
+                    if (!address.equals(bluetoothAddress(entry.info))) continue;
+                    opened.remove(entry.info.getId());
+                    for (MidiOutputPort port : entry.ports) {
+                        try {
+                            port.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                    closeQuietly(entry.device);
+                }
+                sendDevices();
+            }
             prefs().edit().clear().apply();
-            note("Forgot the Bluetooth piano.");
+            note("Forgot " + (name != null ? name : "the Bluetooth piano") + ".");
             setState("off", null);
-            call.resolve();
+            if (address == null) {
+                call.resolve(forgetResult(true, false, "unknown"));
+                return;
+            }
+            handler.postDelayed(() -> {
+                String link = linkState(address);
+                boolean listed = ensureManager() && sharedPiano(address) != null;
+                boolean released = !"connected".equals(link) && !listed;
+                note(released
+                    ? "The piano's link has closed: it's free for any tablet."
+                    : "After forgetting, Android still has the piano connected (link " + link + (listed ? ", listed for MIDI" : "") + "): another app on this tablet must be holding it.");
+                call.resolve(forgetResult(released, listed, link));
+            }, FORGET_SETTLE_MS);
         });
+    }
+
+    private static JSObject forgetResult(boolean released, boolean listed, String link) {
+        JSObject r = new JSObject();
+        r.put("released", released);
+        r.put("listed", listed);
+        r.put("link", link);
+        return r;
     }
 
     /** Try again now, for the "Reconnect" button. */
@@ -984,7 +1039,18 @@ public class NativeMidiPlugin extends Plugin {
             seenOthers.add(address);
             return;
         }
-        if (found.containsKey(address)) return;
+        if (heard.contains(address)) return;
+        heard.add(address);
+        JSObject listed = found.get(address);
+        if (listed != null) {
+            // Listed as connected, yet announcing itself: it's free after all. Offer it as found.
+            listed.put("connected", false);
+            listed.remove("heldBy");
+            listed.put("signal", result.getRssi());
+            note("Heard " + listed.getString("name") + " announcing itself, so it's free.");
+            notifyListeners("found", listed);
+            return;
+        }
         String name = null;
         ScanRecord record = result.getScanRecord();
         if (record != null) name = record.getDeviceName();
@@ -1001,6 +1067,10 @@ public class NativeMidiPlugin extends Plugin {
         found.put(address, piano);
         note("Found " + piano.getString("name") + " (signal " + result.getRssi() + ").");
         notifyListeners("found", piano);
+    }
+
+    private static String tail(String address) {
+        return address.length() > 5 ? address.substring(address.length() - 5) : address;
     }
 
     private static boolean isMidi(ScanResult result) {
