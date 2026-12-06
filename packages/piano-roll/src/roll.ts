@@ -212,6 +212,7 @@ export class PianoRoll {
     const f: RollFrame = typeof frame === 'number' ? { ...this.lastFrame, beat: frame } : frame;
     this.lastFrame = f;
     const { width: W, height: H, ratio } = this.measure();
+    if (!W || !H) return;
     const g = this.context;
     const o = this.options;
     const c = o.colors;
@@ -431,8 +432,11 @@ export class PianoRoll {
     const canvas = this.canvas;
     if (!canvas) return this.size!;
     const ratio = globalThis.devicePixelRatio || 1;
-    const width = canvas.clientWidth || canvas.width;
-    const height = canvas.clientHeight || canvas.height;
+    // A hidden canvas has no size on the page: leave it alone (nothing to draw). Falling back to its pixel size here
+    // made it grow by the screen's pixel ratio every frame on phones and tablets, until drawing it froze the page.
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return { width: 0, height: 0, ratio };
     const pw = Math.round(width * ratio);
     const ph = Math.round(height * ratio);
     if (canvas.width !== pw || canvas.height !== ph) {
