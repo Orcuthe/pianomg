@@ -68,6 +68,13 @@ export function bluetoothAdvice(problem: BluetoothProblem, status?: Partial<Blue
           { action: 'find', label: 'Try again' },
         ],
       };
+    case 'heldElsewhere': {
+      const name = status?.piano?.name ?? 'the piano';
+      return {
+        text: `Another app on this tablet is holding on to a dead connection to ${name}, so this one can’t connect afresh. Usually it’s the separate KeyQuest app: swipe it away from the recent apps (or uninstall it, once its progress has been moved into PianOMG), then tap Reconnect. If that doesn’t do it, restart the tablet.`,
+        fixes: [{ action: 'reconnect', label: 'Reconnect' }],
+      };
+    }
     case 'connectFailed': {
       const name = status?.piano?.name ?? 'the piano';
       return {
