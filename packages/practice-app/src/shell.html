@@ -177,6 +177,8 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .ppMap{margin-top:.15em;font-size:14px}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
+.quietHeard{font-weight:600;font-size:16px}
+body:not([data-showme]):not([data-perform]) .quietHeard{display:none}
 .sectionStars .levelWords{flex-basis:100%;font-size:15px;color:var(--muted)}
 /* Pupils */
 .pupilChip{background:var(--panel)}
@@ -604,6 +606,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <span id="copyInfo" class="copyInfo" aria-live="polite"></span>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
+          <span id="quietHeard" class="quietHeard" aria-live="polite"></span>
           <button type="button" id="showMeStop" class="showMeStop">That’s as far as I’ve got</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>

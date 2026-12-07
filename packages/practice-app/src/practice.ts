@@ -521,6 +521,8 @@ export class PracticeScreen {
         const [lo, hi] = loop ? this.loopBars(loop) : [fromBar, Infinity];
         return r.measureIndex >= lo && r.measureIndex <= hi;
       };
+      let quietHeard = 0;
+      this.heardQuietly(0);
       const attempt = () => {
         const results = scorer.results.slice(passFrom).filter(practised);
         this.runResults = results;
@@ -533,7 +535,11 @@ export class PracticeScreen {
           if (!practised(r)) return;
           if (r.grade === 'missed') this.guard.missed();
           // Show me measures, it doesn't teach: no marks or words while playing.
-          if (this.showMe || this.performing) return;
+          if (this.showMe || this.performing) {
+            // Nothing marked or said, but the pupil can see it's listening: a count of the notes heard.
+            if (r.grade !== 'missed') this.heardQuietly(++quietHeard);
+            return;
+          }
           this.markOnSheet(r);
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
@@ -1127,6 +1133,14 @@ export class PracticeScreen {
     if (!dialog.open) dialog.showModal();
   }
 
+  private quietCount = 0;
+
+  /** In Show me and Perform: show that notes are being heard, without saying whether they were right. */
+  private heardQuietly(count: number) {
+    this.quietCount = count;
+    $('quietHeard').textContent = count ? `👂 Listening: ${count} note${count === 1 ? '' : 's'} heard` : '👂 Listening…';
+  }
+
   /** Perform is running: nothing marked or said while playing; the run is recorded as a Perform. */
   private performing = false;
 
@@ -1168,6 +1182,21 @@ export class PracticeScreen {
     const player = this.player;
     if (!piece || !score || !player) return;
     this.leaveShowMe();
+    // Nothing heard at all (the piano not connected, say): don't treat that as "can't play any of it".
+    if (this.quietCount === 0) {
+      this.lastReport = null;
+      $('overall').textContent = 'I didn’t hear anything';
+      $('overall').dataset.tone = 'meh';
+      $('summary').textContent = 'No notes reached me, so I haven’t changed anything. Check the piano is connected (Settings), then try Show me again.';
+      $('sectionStars').innerHTML = '';
+      $('bars').innerHTML = '';
+      $('starHint').textContent = '';
+      $('tryLoop').hidden = true;
+      const sheet = $<HTMLDialogElement>('reportSheet');
+      if (!sheet.open) sheet.showModal();
+      void this.offerNext();
+      return;
+    }
     const sections = this.sections.length ? this.sections : [wholePiece(score)];
     const result: ShowMeResult = { at: Date.now(), speed: player.speed, sections: showMeScores(bars, sections, reachedTo) };
     void (async () => {
