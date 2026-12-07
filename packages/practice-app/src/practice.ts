@@ -15,6 +15,7 @@ import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLi
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
+import { diagnoseSection } from '@pianomg/piece-diagnosis';
 import { LEVEL_WORDS, showMeScores, startLevel, type ShowMeResult } from './show-me.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { carryOn, stepWords, timeWords } from './piece-page.js';
@@ -508,7 +509,11 @@ export class PracticeScreen {
         const [lo, hi] = loop ? this.loopBars(loop) : [fromBar, Infinity];
         return r.measureIndex >= lo && r.measureIndex <= hi;
       };
-      const attempt = () => flowReport(score, scorer.results.slice(passFrom).filter(practised));
+      const attempt = () => {
+        const results = scorer.results.slice(passFrom).filter(practised);
+        this.runResults = results;
+        return flowReport(score, results);
+      };
       const words = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: 'Missed one', wrong: 'Wrong note' } as const;
       this.unhook.push(
         scorer.onResult((r) => {
@@ -1126,6 +1131,30 @@ export class PracticeScreen {
   // ---- results ---------------------------------------------------------------------
 
   /** A run ended (or a loop came round): keep it, and show the report with each section's stars. */
+  /** The latest Play in time run's note-by-note results, for saying why it went wrong. */
+  private runResults: readonly NoteResult[] | null = null;
+
+  /** Why the run went wrong, in a sentence, for the section that went worst; empty when nothing stands out. */
+  private whyWords(report: Report, run: { mode: 'wait' | 'along'; speed: number }): string {
+    const score = this.score;
+    const results = this.runResults;
+    if (!score || !results || run.mode !== 'along' || report.overall >= 90 || !report.bars.length) return '';
+    const played = report.bars.map((b) => b.measureIndex);
+    const sections = this.sections.length
+      ? this.sections.filter((s) => played.some((b) => b >= s.from && b <= s.to))
+      : [{ index: 0, label: '1', from: Math.min(...played), to: Math.max(...played), firstNumber: '', lastNumber: '' }];
+    const youPlay = this.settings?.youPlay ?? 'right';
+    const hands: Hand[] = youPlay === 'both' ? ['right', 'left'] : [youPlay];
+    const mode = this.listening.mode;
+    const source = mode === 'piano' ? 'midi' : mode === 'mic' ? 'mic' : 'keys';
+    const worst = sections
+      .map((section) => diagnoseSection(score, section, [{ results, speed: run.speed, hands, source }]))
+      .filter((d) => d.problems.length)
+      .sort((a, b) => a.score - b.score)[0];
+    const problem = worst?.problems[0];
+    return problem ? `${problem.found}: ${problem.todo}.` : '';
+  }
+
   private finishRun(report: Report, mode: 'wait' | 'along', show = true) {
     if (!report.bars.length || !this.piece || !this.settings || !this.player) return;
     const loop = this.player.loop;
@@ -1161,6 +1190,9 @@ export class PracticeScreen {
     // The heading already says how it went in a word, so the summary drops its own opening word ("Brilliant!").
     const summary = this.prefs.showScores ? report.summary : report.summary.replace(/^[^.!]*[.!]\s*/, '');
     $('summary').textContent = [summary, perfectLine(report)].filter(Boolean).join(' ');
+    const why = this.whyWords(report, run);
+    $('reportWhy').textContent = why;
+    $('reportWhy').hidden = !why;
     const scored = runSections({ ...run, bars: report.bars }, this.sections);
     $('sectionStars').innerHTML = scored
       .map((r) => {

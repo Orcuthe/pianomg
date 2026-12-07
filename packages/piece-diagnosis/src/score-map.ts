@@ -1,0 +1,253 @@
+import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
+
+/**
+ * Reading a piece before it is played: what a teacher sees at a glance. Key, time and tempo; the hands' ranges
+ * and where they move; how hard each bar looks and why; the probably-hardest bar; and a rough difficulty rating.
+ * Everything here is a guess from the notes on the page, and is shown as one.
+ */
+
+/** Why a bar looks hard. */
+export type BarReason = 'quickNotes' | 'leaps' | 'wideChords' | 'handMoves' | 'accidentals';
+
+export const BAR_REASON_WORDS: Record<BarReason, string> = {
+  quickNotes: 'lots of quick notes',
+  leaps: 'big leaps',
+  wideChords: 'wide chords',
+  handMoves: 'the hand moves to a new position',
+  accidentals: 'sharps or flats outside the key',
+};
+
+export interface BarDifficulty {
+  /** 0-based bar, in played order. */
+  index: number;
+  /** The bar number as printed. */
+  number: string;
+  /** Higher is harder; only meaningful against the piece's other bars. 0 for a bar with nothing to play. */
+  score: number;
+  /** The main reasons, most important first (at most two). */
+  reasons: BarReason[];
+  /** The counts behind the score. */
+  counts: { onsetsPerBeat: number; leaps: number; wideChords: number; handMoves: number; accidentals: number };
+}
+
+/** Where a hand sits for a while: a span it can cover without moving. */
+export interface HandPosition {
+  /** First and last bar (0-based, played order) in this position. */
+  from: number;
+  to: number;
+  low: number;
+  high: number;
+}
+
+export interface HandMap {
+  /** Lowest and highest notes (MIDI), or null if the hand has nothing to play. */
+  low: number | null;
+  high: number | null;
+  positions: HandPosition[];
+}
+
+export interface PieceMap {
+  key: { fifths: number; name: string };
+  time: { beats: number; beatType: number };
+  /** Quarter notes per minute at the start. */
+  bpm: number;
+  bars: BarDifficulty[];
+  /** The bar that probably needs most work, first time it is played; null if nothing is to be played. */
+  hardest: BarDifficulty | null;
+  hands: Record<Hand, HandMap>;
+  /** A rough difficulty, 1 (a first piece) to 8 (well beyond beginners), for sizing a quest. */
+  difficulty: number;
+}
+
+const MAJOR = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
+const MINOR = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'];
+const PITCH_CLASS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const pitchClass = (name: string) => (PITCH_CLASS[name[0]!]! + (name.includes('#') ? 1 : name.length > 1 && name.endsWith('b') ? -1 : 0) + 12) % 12;
+
+/** The key's name. Minor when the piece ends on the relative minor's keynote in the bass, else major. */
+export function keyName(score: Score): { fifths: number; name: string } {
+  const fifths = score.measures[0]?.keyFifths ?? 0;
+  const i = Math.max(-7, Math.min(7, fifths)) + 7;
+  const last = score.notes.filter((n) => !n.grace).at(-1);
+  const bass = last ? Math.min(...score.notes.filter((n) => n.start === last.start).map((n) => n.pitch.midi)) : null;
+  const minor = bass !== null && bass % 12 === pitchClass(MINOR[i]!);
+  return { fifths, name: minor ? `${MINOR[i]} minor` : `${MAJOR[i]} major` };
+}
+
+/** The alteration the key signature gives each letter. */
+function keyAlters(fifths: number): Record<string, number> {
+  const sharps = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+  const out: Record<string, number> = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 };
+  if (fifths > 0) for (const s of sharps.slice(0, fifths)) out[s] = 1;
+  if (fifths < 0) for (const s of [...sharps].reverse().slice(0, -fifths)) out[s] = -1;
+  return out;
+}
+
+/** One moment a hand plays: a single note or a chord. */
+interface Onset {
+  start: number;
+  bar: number;
+  midis: number[];
+}
+
+function onsets(notes: readonly NoteEvent[], hand: Hand): Onset[] {
+  const out: Onset[] = [];
+  for (const n of notes) {
+    if (n.hand !== hand || n.grace) continue;
+    const last = out.at(-1);
+    if (last && Math.abs(last.start - n.start) < 1e-6) last.midis.push(n.pitch.midi);
+    else out.push({ start: n.start, bar: n.measureIndex, midis: [n.pitch.midi] });
+  }
+  for (const o of out) o.midis.sort((a, b) => a - b);
+  return out;
+}
+
+/** The widest span a hand covers without moving: a sixth (9 semitones), as for a young pupil's hand. */
+export const HAND_SPAN = 9;
+/** A leap: more than a fifth between one moment and the next, measured on the outer voice. */
+const LEAP = 8;
+/** A wide chord: more than a fifth within one hand. */
+const WIDE = 8;
+
+function handPositions(list: readonly Onset[]): { positions: HandPosition[]; movesInBar: Map<number, number> } {
+  const positions: HandPosition[] = [];
+  const movesInBar = new Map<number, number>();
+  for (const o of list) {
+    const lo = o.midis[0]!;
+    const hi = o.midis.at(-1)!;
+    const here = positions.at(-1);
+    if (here && Math.max(here.high, hi) - Math.min(here.low, lo) <= HAND_SPAN) {
+      here.low = Math.min(here.low, lo);
+      here.high = Math.max(here.high, hi);
+      here.to = o.bar;
+      continue;
+    }
+    if (here) movesInBar.set(o.bar, (movesInBar.get(o.bar) ?? 0) + 1);
+    positions.push({ from: o.bar, to: o.bar, low: lo, high: hi });
+  }
+  return { positions, movesInBar };
+}
+
+export function mapPiece(score: Score): PieceMap {
+  const key = keyName(score);
+  const alters = keyAlters(key.fifths);
+  const first = score.measures[0];
+  const hands: Hand[] = ['right', 'left'];
+  const handOnsets = Object.fromEntries(hands.map((h) => [h, onsets(score.notes, h)])) as Record<Hand, Onset[]>;
+  const handInfo = Object.fromEntries(
+    hands.map((h) => {
+      const list = handOnsets[h];
+      const all = list.flatMap((o) => o.midis);
+      const { positions, movesInBar } = handPositions(list);
+      return [h, { map: { low: all.length ? Math.min(...all) : null, high: all.length ? Math.max(...all) : null, positions }, movesInBar }];
+    }),
+  ) as Record<Hand, { map: HandMap; movesInBar: Map<number, number> }>;
+
+  const bars: BarDifficulty[] = score.measures.map((m) => {
+    let onsetCount = 0;
+    let leaps = 0;
+    let wideChords = 0;
+    let handMoves = 0;
+    for (const h of hands) {
+      const list = handOnsets[h];
+      list.forEach((o, i) => {
+        if (o.bar !== m.index) return;
+        onsetCount++;
+        if (o.midis.at(-1)! - o.midis[0]! >= WIDE) wideChords++;
+        const prev = list[i - 1];
+        if (prev) {
+          // The melody's top note in the right hand, the bass's bottom note in the left.
+          const a = h === 'right' ? prev.midis.at(-1)! : prev.midis[0]!;
+          const b = h === 'right' ? o.midis.at(-1)! : o.midis[0]!;
+          const jump = Math.abs(b - a);
+          if (jump >= LEAP) leaps += jump >= 12 ? 2 : 1;
+        }
+      });
+      handMoves += handInfo[h].movesInBar.get(m.index) ?? 0;
+    }
+    const accidentals = score.notes.filter((n) => n.measureIndex === m.index && !n.grace && n.pitch.alter !== alters[n.pitch.step]).length;
+    const onsetsPerBeat = m.duration > 0 ? onsetCount / m.duration : 0;
+    const parts: Array<[BarReason, number]> = [
+      ['quickNotes', Math.max(0, onsetsPerBeat - 1) * 1.5],
+      ['leaps', leaps * 1.5],
+      ['wideChords', wideChords * 0.8],
+      ['handMoves', handMoves * 1.2],
+      ['accidentals', accidentals * 0.6],
+    ];
+    const score_ = onsetCount ? onsetsPerBeat + parts.reduce((s, [, v]) => s + v, 0) : 0;
+    const reasons = parts
+      .filter(([, v]) => v >= 1)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([r]) => r);
+    return { index: m.index, number: m.number, score: Math.round(score_ * 100) / 100, reasons, counts: { onsetsPerBeat: Math.round(onsetsPerBeat * 100) / 100, leaps, wideChords, handMoves, accidentals } };
+  });
+
+  // The hardest bar the first time it's played: a repeat of a printed bar is the same music.
+  const seen = new Set<number>();
+  let hardest: BarDifficulty | null = null;
+  for (const bar of bars) {
+    const written = score.measures[bar.index]?.written ?? bar.index;
+    if (seen.has(written)) continue;
+    seen.add(written);
+    if (bar.score > 0 && (!hardest || bar.score > hardest.score)) hardest = bar;
+  }
+
+  return {
+    key,
+    time: { beats: first?.timeSignature.beats ?? 4, beatType: first?.timeSignature.beatType ?? 4 },
+    bpm: score.tempos[0]?.bpm ?? 100,
+    bars,
+    hardest,
+    hands: { right: handInfo.right.map, left: handInfo.left.map },
+    difficulty: rateDifficulty(score, bars, handOnsets),
+  };
+}
+
+/**
+ * A rough difficulty, 1 to 8, from how busy the hardest quarter of the piece is (its bar scores, and notes per
+ * second at the marked tempo), how often the hands leap or move, the range, and the hands mostly playing together.
+ */
+function rateDifficulty(score: Score, bars: readonly BarDifficulty[], handOnsets: Record<Hand, Onset[]>): number {
+  const played = bars.filter((b) => b.score > 0);
+  if (!played.length) return 1;
+  const bpm = score.tempos[0]?.bpm ?? 100;
+  const top = [...played].sort((a, b) => b.score - a.score).slice(0, Math.max(1, Math.ceil(played.length / 4)));
+  const intensity = top.reduce((s, b) => s + b.score, 0) / top.length;
+  const notesPerSecond = (top.reduce((s, b) => s + b.counts.onsetsPerBeat, 0) / top.length) * (bpm / 60);
+  // How much the hands play at the same time: 0 (one hand at a time) to 1.
+  const lh = new Set(handOnsets.left.map((o) => o.start));
+  const together = handOnsets.right.length ? handOnsets.right.filter((o) => lh.has(o.start)).length / handOnsets.right.length : 0;
+  const midis = score.notes.map((n) => n.pitch.midi);
+  const range = Math.max(...midis) - Math.min(...midis);
+  const moves = played.reduce((n, b) => n + b.counts.handMoves + b.counts.leaps, 0) / played.length;
+  // Calibrated so that Twinkle, Lightly Row and Ode to Joy are 1, and Berry's Smoothie (quick notes, wide
+  // chords, a left hand that moves about and reaches G1) is 4.
+  const raw =
+    1 +
+    Math.max(0, intensity - 2) * 0.2 +
+    Math.max(0, notesPerSecond - 2.5) * 0.35 +
+    Math.max(0, range - 24) / 24 +
+    moves * 0.8 +
+    (together > 0.6 ? 0.5 : 0);
+  return Math.max(1, Math.min(8, Math.round(raw)));
+}
+
+/**
+ * Where a loop or join should start so it never begins halfway through a held (tied) note: the earliest start
+ * of any note still sounding as `bar` begins, else the bar itself.
+ */
+export function tieSafeStart(score: Score, bar: number): { bar: number; beat: number } {
+  const m = score.measures[bar];
+  if (!m) return { bar, beat: 0 };
+  let beat = m.start;
+  let startBar = bar;
+  for (const n of score.notes) {
+    if (n.start >= m.start - 1e-6) break;
+    if (n.start + n.duration > m.start + 1e-6 && n.start < beat) {
+      beat = n.start;
+      startBar = n.measureIndex;
+    }
+  }
+  return { bar: startBar, beat };
+}
