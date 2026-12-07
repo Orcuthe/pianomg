@@ -3,6 +3,7 @@ import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { sectionProgress, type HandChoice, type Library, type PieceRecord, type PiecePlan, type PracticeMode } from './library.js';
 import { MODES, MODE_ORDER, modeLine } from './modes.js';
 import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
+import type { Started } from './show-me.js';
 import { $, esc } from './ui.js';
 
 /** What the piece page needs from the rest of the app. */
@@ -43,6 +44,7 @@ export function timeWords(score: Score, bars: [number, number]): string {
 
 /** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {
+  if (step.activity === 'showme') return `Show me what you can do: ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
   const name = step.activity === 'through' ? 'Play it through' : MODES[step.activity].name;
   const parts = [step.activity === 'listen' ? `Listen to ${barsWords(score, step.bars)}` : `${name}, ${barsWords(score, step.bars)}`];
   if (step.activity !== 'listen') parts.push(HANDS_TEXT[hands]);
@@ -64,7 +66,7 @@ export async function carryOn(library: Library, piece: PieceRecord, score: Score
   const coachSections = (learnable.length ? learnable : sections).map((s) => ({ from: s.from, to: s.to }));
   const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
   const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
-  const step = nextStep({ style: plan.style ?? 'traditional', sections, sessions, hands, listened: plan.listened, copy });
+  const step = nextStep({ style: plan.style ?? 'traditional', sections, sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe });
   return { step, sessions, sections, coach, plan, fresh: !sessions.some((run) => run.hands === hands) && !copyState && !plan.listened.length };
 }
 
@@ -91,6 +93,10 @@ export class PiecePage {
     $('ppStyleAsk').addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLButtonElement>('button[data-style]');
       if (button) void this.chooseStyle(button.dataset.style as LearningStyle);
+    });
+    $('ppStartedAsk').addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('button[data-started]');
+      if (button) void this.answerStarted(button.dataset.started as Started);
     });
     $('ppOptionsButton').addEventListener('click', () => this.openOptions());
     $('ppOptions').addEventListener('click', (e) => {
@@ -138,7 +144,10 @@ export class PiecePage {
 
     $('ppSub').textContent = [piece.composer, `Learning: ${STYLE_NAMES[this.style].name}`, HANDS_TEXT[this.hands]].filter(Boolean).join(' · ');
     $('ppStyleAsk').hidden = !!this.plan.style;
-    $('ppCarry').hidden = !this.plan.style;
+    // Traditional, nothing done yet: ask whether they've started learning it before the trail begins.
+    const ask = this.style === 'traditional' && !!this.plan.style && !this.plan.started && fresh;
+    $('ppStartedAsk').hidden = !ask;
+    $('ppCarry').hidden = !this.plan.style || ask;
     // Nothing done on the piece yet: the big button starts learning it.
     $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
     $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
@@ -178,6 +187,17 @@ export class PiecePage {
     if (!this.piece) return;
     this.plan = await this.library.savePlan(this.piece.id, { style });
     this.showOptions();
+    await this.render();
+  }
+
+  /** "Have you started learning this?" Started already: Show me is played with both hands. */
+  private async answerStarted(started: Started) {
+    if (!this.piece) return;
+    this.plan = await this.library.savePlan(this.piece.id, { started });
+    if (started !== 'no' && this.hands !== 'both') {
+      this.hands = 'both';
+      await this.library.saveSettings(this.piece.id, { youPlay: 'both' });
+    }
     await this.render();
   }
 

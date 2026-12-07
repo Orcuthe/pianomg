@@ -1,5 +1,6 @@
 import type { Section } from '@pianomg/score-model';
 import { runSections, type HandChoice, type PracticeMode, type Session } from './library.js';
+import { SHOW_ME_SPEED, startLevels, type ShowMeResult, type Started } from './show-me.js';
 
 /**
  * How a pupil learns a piece. Traditional follows the teacher's method: hear the whole piece once,
@@ -15,8 +16,8 @@ export const STYLE_NAMES: Record<LearningStyle, { name: string; about: string }>
 
 /** What Carry on (or Play it through) does: an activity, on some bars, at a speed. */
 export interface Step {
-  /** `through` is Play it through: the whole piece in Play in time, marked. */
-  activity: PracticeMode | 'through';
+  /** `through` is Play it through: the whole piece in Play in time, marked. `showme` is Show me what you can do. */
+  activity: PracticeMode | 'through' | 'showme';
   /** The bars (0-based, inclusive) it works on; null for the whole piece. */
   bars: [number, number] | null;
   speed: number;
@@ -47,6 +48,10 @@ export interface NextStepInput {
   copy?: CopyProgress;
   /** The speed Copy me starts at. */
   copyStart?: number;
+  /** Traditional: whether the pupil had started learning it, when asked. */
+  started?: Started;
+  /** Traditional: what Show me found, once it has been played. */
+  showMe?: ShowMeResult;
 }
 
 /** A section counts as played well at this score or more. */
@@ -83,8 +88,14 @@ function nextSpeed(last: { score: number; speed: number } | undefined, start: nu
 export function nextStep(input: NextStepInput): Step {
   const { style, sections, sessions, hands, listened, copy } = input;
   const all: Section[] = sections.length ? [...sections] : [];
+  // Started already: Show me what you can do comes first, and sets where each section starts.
+  const levels = style === 'traditional' ? startLevels(input.showMe) : null;
+  if (style === 'traditional' && (input.started === 'bit' || input.started === 'most') && !levels) return showMe();
+  const level = (index: number) => levels?.get(index) ?? 'beginning';
   // Traditional starts by hearing the whole piece once, all the way through; then straight on to Copy me.
-  if (style === 'traditional' && !listened.length && !copy && !sessions.some((run) => run.hands === hands)) {
+  // After Show me, only if some section is still to learn from the beginning.
+  const toLearn = all.filter((s) => s.repeatOf === undefined).some((s) => level(s.index) === 'beginning') || !all.length;
+  if (style === 'traditional' && toLearn && !listened.length && !copy && !sessions.some((run) => run.hands === hands)) {
     return { activity: 'listen', bars: null, speed: 1, why: 'Hear the whole piece first, once through' };
   }
   // A repeat of an earlier section is the same music: it is learnt with that one.
@@ -93,6 +104,9 @@ export function nextStep(input: NextStepInput): Step {
     const along = sectionRuns(sessions, all, sec.index, hands, 'along');
     const last = along.at(-1);
     if (style === 'traditional') {
+      // Show me found it secured, or nearly: straight on to playing it in time.
+      if (!along.length && level(sec.index) === 'secured') return { activity: 'along', bars, speed: 0.9, section: sec.index, why: 'You can play this: now up to full speed' };
+      if (!along.length && level(sec.index) === 'together') return { activity: 'along', bars, speed: 0.7, section: sec.index, why: 'You know the notes: now in time' };
       // Copied once Copy me has gone past the section's last bar (a window across the join into the next section counts as past).
       const copied = copy && (copy.finished || copy.to > sec.to);
       if (!copied && !along.length) {
@@ -124,6 +138,11 @@ export function nextStep(input: NextStepInput): Step {
     return { activity: 'along', bars, speed, section: sec.index, why: !last ? 'Play along with the music' : speed > last.speed ? 'Well done: a little faster' : 'Again, at the same speed' };
   }
   return playThrough(1, 'Every section done: now the whole piece');
+}
+
+/** Show me what you can do: the whole piece at 80%, to see where to start. */
+export function showMe(): Step {
+  return { activity: 'showme', bars: null, speed: SHOW_ME_SPEED, why: 'So I know where to start: just play what you can' };
 }
 
 /** Play it through: the whole piece, marked, at full speed. */

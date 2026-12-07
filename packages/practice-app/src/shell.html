@@ -157,6 +157,9 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .copyInfo{display:inline-flex;flex-direction:column;line-height:1.2;font-size:13px;color:var(--muted);white-space:nowrap}
 .copyInfo b{font-size:16px;color:var(--ink)}
 .copySkip{min-height:40px;padding:0 12px;font-size:15px}
+.showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
+body:not([data-showme]) .showMeStop{display:none!important}
+.sectionStars .levelWords{flex-basis:100%;font-size:15px;color:var(--muted)}
 /* Pupils */
 .pupilChip{background:var(--panel)}
 .kqLink{gap:6px;background:linear-gradient(135deg,#3b2a6b,#5b3f9a);color:#fff8e1 !important}
@@ -507,6 +510,14 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         </div>
         <p class="muted">You can change this any time in Options, and try any activity whichever you choose.</p>
       </div>
+      <div id="ppStartedAsk" class="ppStyleAsk" hidden>
+        <h2>Have you started learning this?</h2>
+        <div class="ppStyles small">
+          <button type="button" data-started="no"><b>Not yet</b><span>Start from the beginning: listen first.</span></button>
+          <button type="button" data-started="bit"><b>A bit</b><span>Show me what you can do, and we’ll start from there.</span></button>
+          <button type="button" data-started="most"><b>I can play most of it</b><span>Show me what you can do, and we’ll start from there.</span></button>
+        </div>
+      </div>
       <button id="ppCarry" type="button" class="ppCarry" hidden data-middle-c><span id="ppCarryName" class="ppCarryName">▶ Carry on</span><span id="ppCarryNext"></span><small id="ppWhy"></small><small class="midC">tap here or press middle C</small></button>
       <p id="ppNotMarked" class="ppNote" hidden>I can’t hear you yet, so I won’t mark this. <a href="#/settings">Connect a piano or microphone ›</a></p>
       <button id="ppThrough" type="button" class="ppThrough"><b>Play it through</b><span class="muted">The whole piece, stars for every section, then what to practise</span></button>
@@ -565,6 +576,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <span id="copyInfo" class="copyInfo" aria-live="polite"></span>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
+          <button type="button" id="showMeStop" class="showMeStop">That’s as far as I’ve got</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
           <p id="goalLine" class="goalLine" hidden></p>

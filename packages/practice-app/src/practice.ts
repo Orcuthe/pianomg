@@ -13,6 +13,7 @@ import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLi
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
+import { LEVEL_WORDS, showMeScores, startLevel, type ShowMeResult } from './show-me.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { carryOn, stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
@@ -26,6 +27,8 @@ interface ViewModeElement extends HTMLElement {
 /** Three stars, filled up to `n`, read out as "2 of 3 stars". */
 const starsHtml = (n: number) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
 const barsText = (s: Section) => (s.firstNumber === s.lastNumber ? `bar ${esc(s.firstNumber)}` : `bars ${esc(s.firstNumber)}–${esc(s.lastNumber)}`);
+/** The whole piece as one section, for a piece with none marked. */
+const wholePiece = (score: Score): Section => ({ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' });
 const sectionName = (s: Section) => (/^\d+$/.test(s.label) ? `Section ${esc(s.label)}` : esc(s.label));
 const HANDS_NAMES: Record<HandChoice, string> = { right: 'Right hand', left: 'Left hand', both: 'Both hands' };
 
@@ -73,6 +76,8 @@ export class PracticeScreen {
   private roundTimer = 0;
   /** The step Carry on (or the piece page) opened the piece on, if any. */
   private step: Step | undefined;
+  /** Show me what you can do is running: nothing marked or said, and how to end it. Holds the metronome to put back. */
+  private showMe: { metronome: boolean; end: (atEnd: boolean) => void } | null = null;
   /** What Next does on the report: the step after this one, once it has been worked out. */
   private nextOffer: Step | null = null;
   /** The wrong note on show, and until when (performance.now() ms). */
@@ -277,7 +282,7 @@ export class PracticeScreen {
     const player = this.player;
     const s = this.settings;
     if (!player || !s) return;
-    let mode: PracticeMode = step.activity === 'through' ? 'along' : step.activity;
+    let mode: PracticeMode = step.activity === 'through' || step.activity === 'showme' ? 'along' : step.activity;
     if (MODES[mode].marked && !this.listening.judging) {
       mode = 'listen';
       if (!s.joinIn) this.setJoinIn(true);
@@ -291,6 +296,7 @@ export class PracticeScreen {
     this.copySectionWanted = mode === 'copy' ? step.section : undefined;
     this.setPractice(mode);
     const words = this.score ? stepWords(step, this.score, s.youPlay) : '';
+    if (step.activity === 'showme' && mode === 'along') return this.startShowMe(words);
     if (now) {
       // Straight on (Next, in the same activity): say what's happening and go, with the usual count-in.
       this.say(`${words}. ${this.modeLine()}`, '');
@@ -331,6 +337,7 @@ export class PracticeScreen {
 
   /** Leave the piece: stop playing and let go of everything. */
   close(): void {
+    this.leaveShowMe();
     this.player?.pause();
     for (const off of this.unhook) off();
     this.unhook = [];
@@ -369,6 +376,8 @@ export class PracticeScreen {
   // ---- practising --------------------------------------------------------------
 
   setPractice(next: PracticeMode, save = true): void {
+    this.leaveShowMe();
+    this.showMeEnd = null;
     for (const off of this.unhook) off();
     this.unhook = [];
     this.wait = null;
@@ -490,6 +499,8 @@ export class PracticeScreen {
           // Notes outside the bars being practised (such as before a loop) aren't the pupil's to play: say nothing.
           if (!practised(r)) return;
           if (r.grade === 'missed') this.guard.missed();
+          // Show me measures, it doesn't teach: no marks or words while playing.
+          if (this.showMe) return;
           this.markOnSheet(r);
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
@@ -501,7 +512,8 @@ export class PracticeScreen {
         player.on('statechange', (state) => {
           if (state === 'ended') {
             scorer.finish();
-            this.finishRun(attempt(), 'along');
+            if (this.showMe) this.showMe.end(true);
+            else this.finishRun(attempt(), 'along');
           }
           if (state === 'playing') this.hideReport();
         }),
@@ -561,6 +573,16 @@ export class PracticeScreen {
       };
       raf = requestAnimationFrame(tick);
       this.unhook.push(() => cancelAnimationFrame(raf));
+      // How Show me ends: at the end of the piece, or "That's as far as I've got" (the bar being played isn't counted).
+      this.showMeEnd = (atEnd) => {
+        if (!atEnd) {
+          player.pause();
+          scorer.update(player.position);
+        }
+        const reachedTo = atEnd ? score.measures.length - 1 : barAt(player.position) - 1;
+        const report = attempt();
+        this.finishShowMe(report.bars.filter((b) => b.measureIndex <= reachedTo), reachedTo);
+      };
     }
     // Who does what, until Play or the first note.
     this.intro = true;
@@ -861,6 +883,7 @@ export class PracticeScreen {
   /** What success is in this mode, for this go: said on the start card and kept on screen. */
   private goal(): string {
     const mode = this.mode;
+    if (this.showMe) return 'Keep going as far as you can, then tap “That’s as far as I’ve got”.';
     if (mode === 'copy') return this.coach?.finished ? '' : goalLine('copy', { copyNeeded: this.coach?.tries.needed ?? 2 });
     if (mode === 'wait' || mode === 'along') return goalLine(mode, { target: this.player?.loop ? this.stepTarget(mode) : null });
     return '';
@@ -1014,6 +1037,74 @@ export class PracticeScreen {
     if (!target) return;
     if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target));
+  }
+
+  // ---- Show me what you can do ------------------------------------------------------
+
+  /** Set by Play in time: how to end a Show me run with what it heard. */
+  private showMeEnd: ((atEnd: boolean) => void) | null = null;
+
+  /** Show me: the whole piece at 80%, the click on, nothing marked or said; a button to stop when they've gone as far as they can. */
+  private startShowMe(words: string) {
+    const player = this.player;
+    const end = this.showMeEnd;
+    if (!player || !end) return;
+    this.showMe = { metronome: player.metronomeOn, end };
+    player.setMetronome(true);
+    document.body.dataset.showme = 'true';
+    this.say('', '');
+    this.showIntro(words);
+    $('introGoal').textContent = this.goal();
+    $('introGoal').hidden = false;
+    $('introIcon').textContent = '🎹';
+    $('introName').textContent = 'Show me what you can do';
+    $('introLine').textContent = 'Play the whole piece, both hands, as well as you can. I’ll just listen: keep going, and don’t worry about slips.';
+    this.showGoal();
+    const dialog = $<HTMLDialogElement>('modes');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  /** Show me is over, or left for something else: the click as it was, and the stop button gone. */
+  private leaveShowMe() {
+    if (!this.showMe) return;
+    this.player?.setMetronome(this.showMe.metronome);
+    this.showMe = null;
+    delete document.body.dataset.showme;
+    this.showGoal();
+  }
+
+  /** Show me ended: keep each section's score, and say where each one starts. */
+  private finishShowMe(bars: Report['bars'], reachedTo: number) {
+    const piece = this.piece;
+    const score = this.score;
+    const player = this.player;
+    if (!piece || !score || !player) return;
+    this.leaveShowMe();
+    const sections = this.sections.length ? this.sections : [wholePiece(score)];
+    const result: ShowMeResult = { at: Date.now(), speed: player.speed, sections: showMeScores(bars, sections, reachedTo) };
+    void (async () => {
+      await this.library.savePlan(piece.id, { showMe: result });
+      if (piece !== this.piece) return;
+      this.lastReport = null;
+      $('overall').textContent = 'Thank you!';
+      $('overall').dataset.tone = 'good';
+      $('summary').textContent = 'That shows me where to start. Here’s the plan for each part:';
+      $('sectionStars').innerHTML = result.sections
+        .map((r) => {
+          const section = sections[r.index];
+          if (!section) return '';
+          const words = r.score === null ? 'Not reached yet: we’ll learn it step by step' : LEVEL_WORDS[startLevel(r.score)];
+          return `<li><b>${sectionName(section)}</b> <span class="muted">${barsText(section)}</span><span class="levelWords">${esc(words)}</span></li>`;
+        })
+        .join('');
+      $('bars').innerHTML = '';
+      $('starHint').textContent = '';
+      $('tryLoop').hidden = true;
+      $('reportNext').innerHTML = 'Next step ›<small class="midC">tap here or press middle C</small>';
+      const sheet = $<HTMLDialogElement>('reportSheet');
+      if (!sheet.open) sheet.showModal();
+      void this.offerNext();
+    })();
   }
 
   // ---- results ---------------------------------------------------------------------
@@ -1617,6 +1708,7 @@ export class PracticeScreen {
       if (this.piece) location.hash = `#/piece/${this.piece.id}`;
     });
     $('copySkip').addEventListener('click', () => this.copy?.skip());
+    $('showMeStop').addEventListener('click', () => this.showMe?.end(false));
     $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
     for (const fold of document.querySelectorAll<HTMLElement>('#views .fold, #views .show')) {
