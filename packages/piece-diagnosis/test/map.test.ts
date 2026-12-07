@@ -15,13 +15,12 @@ describe('reading a piece', () => {
     expect(mapPiece(load('berrys-smoothie.musicxml')).difficulty).toBe(6);
   });
 
-  it('finds several tricky spots in a longer piece, hardest first, and none in an even one', () => {
+  it('finds several tricky spots in a longer piece, hardest first (bar 26 is bar 4 again), and none in an even one', () => {
     const hip = load('hip-hop.musicxml');
     const spots = mapPiece(hip).tricky.map((t) => [hip.measures[t.from]!.number, t.reasons]);
     expect(spots).toEqual([
       ['19', ['quickNotes', 'offBeat']],
       ['4', ['wideChords', 'offBeat']],
-      ['26', ['wideChords', 'offBeat']],
       ['17', ['handMoves', 'leaps']],
     ]);
     expect(mapPiece(load('twinkle.musicxml')).tricky).toEqual([]);

@@ -158,6 +158,12 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .copyInfo b{font-size:16px;color:var(--ink)}
 .copySkip{min-height:40px;padding:0 12px;font-size:15px}
 .reportWhy{margin:.4em 0 0;padding:.5em .7em;border-radius:10px;background:color-mix(in srgb,var(--rh) 12%,var(--bg));font-weight:600}
+.shapeList{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.shapeList label{display:flex;gap:10px;align-items:center;font-size:17px;padding:8px 10px;border-radius:10px;background:var(--panel)}
+.shapeList input{width:22px;height:22px}
+.ppTrail{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.ppTrail li{display:flex;gap:6px;align-items:baseline}
+.ppTrail .now{font-weight:700}
 .ppMap{margin-top:.15em;font-size:14px}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
@@ -536,6 +542,12 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <div class="ppHands"><button type="button" data-hands="right" aria-pressed="false">Right hand</button><button type="button" data-hands="left" aria-pressed="false">Left hand</button><button type="button" data-hands="both" aria-pressed="false">Both hands</button></div>
         <p class="muted">Stars and progress are kept for each style and each choice of hands.</p>
         <div class="reportButtons"><button type="button" data-close class="primary">Done</button></div>
+      </dialog>
+      <dialog id="shapeSheet" class="sheet" aria-labelledby="shapeTitle">
+        <h2 id="shapeTitle">Shape it</h2>
+        <p class="muted">Play it through, then tick each one you did. A grown-up can help decide.</p>
+        <ul id="shapeList" class="shapeList"></ul>
+        <div class="reportButtons"><button type="button" data-close>Not yet</button><button type="button" id="shapeDone" class="primary" disabled>All done ✓</button></div>
       </dialog>
     </section>
 

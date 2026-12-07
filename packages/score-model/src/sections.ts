@@ -24,12 +24,19 @@ export interface SectionOptions {
   phraseBars?: number;
   /** A section with a rehearsal mark longer than this is split into phrases. Default 8. */
   maxBars?: number;
+  /**
+   * Start a new section where earlier music comes back written out (three bars or more the same as the start
+   * of an earlier section), so the return lines up with it. Default true.
+   */
+  returns?: boolean;
 }
 
 /**
  * Split a score into sections for practising and scoring: at rehearsal marks and at double bar
  * lines or repeat signs where the score has them, and otherwise into four-bar phrases. Long
- * marked sections are split into phrases too, and a pickup bar joins the first section.
+ * marked sections are split into phrases too, and a pickup bar joins the first section. Where
+ * earlier music comes back written out, a section starts there too. A section with exactly the
+ * same notes as an earlier one (a repeat, played again or written out) is marked as its repeat.
  */
 export function findSections(score: Score, options: SectionOptions = {}): Section[] {
   const phrase = Math.max(1, Math.round(options.phraseBars ?? 4));
@@ -47,6 +54,75 @@ export function findSections(score: Score, options: SectionOptions = {}): Sectio
   const pickup = ms[0]!.implicit || (ms.length > 1 && ms[0]!.duration < ms[1]!.duration - 1e-6) ? 1 : 0;
   if (pickup) starts.delete(1);
 
+  let pieces = splitIntoPieces(ms, starts, pickup, phrase, max);
+
+  // Music that comes back written out: a section starts where it returns, so it lines up with the first time.
+  const notesIn = barContents(score);
+  if (options.returns ?? true) {
+    const pieceStarts = new Set(pieces.map((p) => p.from));
+    let added = false;
+    for (let b = 1; b < ms.length; b++) {
+      if (pieceStarts.has(b) || starts.has(b)) continue;
+      for (const a of pieceStarts) {
+        if (a + RETURN_BARS > b) continue;
+        if (sameBars(notesIn, a, b, RETURN_BARS)) {
+          starts.add(b);
+          added = true;
+          break;
+        }
+      }
+    }
+    if (added) pieces = splitIntoPieces(ms, starts, pickup, phrase, max);
+  }
+
+  // The notes each section plays, to spot a repeat of an earlier one (played again, or written out).
+  const key = (p: { from: number; to: number }) => {
+    const content = notesIn.slice(p.from, p.to + 1);
+    return content.some(Boolean) ? content.join('|') : `printed:${ms.slice(p.from, p.to + 1).map((m) => m.written ?? m.index).join(',')}`;
+  };
+  const firstWith = new Map<string, number>();
+  let count = 0;
+  return pieces.map((p, index) => {
+    const earlier = firstWith.get(key(p));
+    if (earlier === undefined) {
+      firstWith.set(key(p), index);
+      count++;
+    }
+    return {
+      index,
+      // A repeat keeps the name of the section it repeats.
+      label: p.mark ? (p.parts > 1 ? `${p.mark}${p.part + 1}` : p.mark) : String(earlier === undefined ? count : earlier + 1),
+      from: p.from,
+      to: p.to,
+      firstNumber: ms[p.from]!.number,
+      lastNumber: ms[p.to]!.number,
+      ...(earlier !== undefined ? { repeatOf: earlier } : {}),
+    };
+  });
+}
+
+/** Bars the same as the start of an earlier section, in a row, for the music to count as coming back. */
+const RETURN_BARS = 3;
+
+/** Each bar's notes, as text that is the same for the same music: hand, key, beat in the bar and length. */
+function barContents(score: Score): string[] {
+  const out: string[][] = score.measures.map(() => []);
+  for (const n of score.notes) {
+    const m = score.measures[n.measureIndex];
+    if (!m || n.grace) continue;
+    out[n.measureIndex]!.push(`${n.hand[0]}${n.pitch.midi}@${Math.round((n.start - m.start) * 48)}:${Math.round(n.duration * 48)}`);
+  }
+  return out.map((notes) => notes.sort().join(' '));
+}
+
+/** True when `count` bars from `b` are the same as from `a`, have notes, and aren't all one bar over and over. */
+function sameBars(bars: readonly string[], a: number, b: number, count: number): boolean {
+  if (b + count > bars.length) return false;
+  for (let i = 0; i < count; i++) if (!bars[a + i] || bars[a + i] !== bars[b + i]) return false;
+  return new Set(bars.slice(a, a + count)).size > 1;
+}
+
+function splitIntoPieces(ms: Score['measures'], starts: Set<number>, pickup: number, phrase: number, max: number) {
   const marked = [...starts].sort((a, b) => a - b);
   const blocks: Array<{ from: number; to: number; mark?: string }> = marked.map((from, i) => ({
     from,
@@ -71,28 +147,7 @@ export function findSections(score: Score, options: SectionOptions = {}): Sectio
     cuts.forEach((from, i) => pieces.push({ from, to: (cuts[i + 1] ?? b.to + 1) - 1, ...(b.mark ? { mark: b.mark } : {}), part: i, parts: cuts.length }));
   }
 
-  // The printed bars each section plays, to spot a repeat of an earlier one.
-  const printed = (p: { from: number; to: number }) => ms.slice(p.from, p.to + 1).map((m) => m.written ?? m.index).join(',');
-  const firstWith = new Map<string, number>();
-  let count = 0;
-  return pieces.map((p, index) => {
-    const key = printed(p);
-    const earlier = firstWith.get(key);
-    if (earlier === undefined) {
-      firstWith.set(key, index);
-      count++;
-    }
-    return {
-      index,
-      // A repeat keeps the name of the section it repeats.
-      label: p.mark ? (p.parts > 1 ? `${p.mark}${p.part + 1}` : p.mark) : String(earlier === undefined ? count : earlier + 1),
-      from: p.from,
-      to: p.to,
-      firstNumber: ms[p.from]!.number,
-      lastNumber: ms[p.to]!.number,
-      ...(earlier !== undefined ? { repeatOf: earlier } : {}),
-    };
-  });
+  return pieces;
 }
 
 /** The section a bar belongs to. */

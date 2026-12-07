@@ -4,6 +4,8 @@ import { sectionProgress, type HandChoice, type Library, type PieceRecord, type 
 import { MODES, MODE_ORDER, modeLine } from './modes.js';
 import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
 import type { Started } from './show-me.js';
+import { copyMeSections, pieceStructure } from './structure.js';
+import { trailStages, trailStep, type PhraseStage, type TrailInput } from './trail.js';
 import { BAR_REASON_WORDS, mapPiece, type PieceMap } from '@pianomg/piece-diagnosis';
 import { $, esc } from './ui.js';
 
@@ -44,6 +46,30 @@ export function timeWords(score: Score, bars: [number, number]): string {
 }
 
 /** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
+/** A phrase's place on the trail, in a word or two. */
+const STAGE_WORDS: Record<PhraseStage, string> = {
+  copy: 'now: copying',
+  notes: 'now: the notes',
+  tricky: 'now: a tricky spot',
+  inTime: 'now: in time',
+  join: 'now: the join',
+  done: '✓',
+};
+
+/** Shape it's checklist, from the piece's own markings. */
+export function shapeItems(score: Score): string[] {
+  const items: string[] = [];
+  const marks = [...new Set(score.dynamics.map((d) => d.mark))];
+  if (marks.length) items.push(`Loud and soft as marked (${marks.join(', ')})`);
+  const has = (a: string) => score.notes.some((n) => n.articulations.includes(a as never));
+  if (has('accent') || has('strong-accent')) items.push('The accents (>) a little louder');
+  if (has('staccato') || has('staccatissimo')) items.push('Staccato notes short and light');
+  if (score.notes.some((n) => n.slurs.length)) items.push('Slurred notes smooth and joined');
+  if (has('fermata')) items.push('The pause (fermata) held a little longer');
+  items.push('A steady beat all the way through');
+  return items;
+}
+
 const maps = new WeakMap<Score, PieceMap>();
 
 /** The piece at a glance: key, time, the probably-hardest bar and why (always a guess), other tricky spots, and a rough difficulty. */
@@ -60,6 +86,8 @@ export function mapWords(score: Score): string {
 
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {
   if (step.activity === 'showme') return `Show me what you can do: ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
+  if (step.activity === 'shape') return 'Shape it: a short checklist';
+  if (step.activity === 'perform') return `Perform: the whole piece, ${HANDS_TEXT[hands]}, no help`;
   const name = step.activity === 'through' ? 'Play it through' : MODES[step.activity].name;
   const parts = [step.activity === 'listen' ? `Listen to ${barsWords(score, step.bars)}` : `${name}, ${barsWords(score, step.bars)}`];
   if (step.activity !== 'listen') parts.push(HANDS_TEXT[hands]);
@@ -78,11 +106,17 @@ export async function carryOn(library: Library, piece: PieceRecord, score: Score
   const sections = own.length ? own : [{ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' }];
   // Copy me learns each section once: a repeat of an earlier one is left out, as in the practice screen.
   const learnable = sections.filter((s) => s.repeatOf === undefined);
-  const coachSections = (learnable.length ? learnable : sections).map((s) => ({ from: s.from, to: s.to }));
+  const coachSections = learnable.length ? copyMeSections(score, sections) : sections.map((s) => ({ from: s.from, to: s.to }));
   const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
   const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
-  const step = nextStep({ style: plan.style ?? 'traditional', sections, sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe });
-  return { step, sessions, sections, coach, plan, fresh: !sessions.some((run) => run.hands === hands) && !copyState && !plan.listened.length };
+  const style = plan.style ?? 'traditional';
+  const trail: TrailInput | null =
+    style === 'traditional'
+      ? { sections, ...pieceStructure(score, sections), sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe, shaped: plan.shaped, barNumber: (i) => score.measures[i]?.number ?? String(i + 1) }
+      : null;
+  const step = trail ? trailStep(trail) : nextStep({ style, sections, sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe });
+  const stages = trail ? trailStages(trail) : null;
+  return { step, stages, phrases: trail?.phrases ?? null, sessions, sections, coach, plan, fresh: !sessions.some((run) => run.hands === hands) && !copyState && !plan.listened.length };
 }
 
 /**
@@ -114,6 +148,18 @@ export class PiecePage {
       if (button) void this.answerStarted(button.dataset.started as Started);
     });
     $('ppOptionsButton').addEventListener('click', () => this.openOptions());
+    $('shapeList').addEventListener('change', () => {
+      $<HTMLButtonElement>('shapeDone').disabled = [...document.querySelectorAll<HTMLInputElement>('#shapeList input')].some((c) => !c.checked);
+    });
+    $('shapeDone').addEventListener('click', async () => {
+      $<HTMLDialogElement>('shapeSheet').close();
+      if (!this.piece) return;
+      this.plan = await this.library.savePlan(this.piece.id, { shaped: true });
+      await this.render();
+    });
+    $('shapeSheet').addEventListener('click', (e) => {
+      if ((e.target as Element).closest('[data-close]')) $<HTMLDialogElement>('shapeSheet').close();
+    });
     $('ppOptions').addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLButtonElement>('button[data-style], button[data-hands]');
       if (button?.dataset.style) void this.chooseStyle(button.dataset.style as LearningStyle);
@@ -153,7 +199,7 @@ export class PiecePage {
     const score = this.score;
     if (!piece || !score) return;
     const id = this.loadId;
-    const { step, sessions, sections, coach, fresh } = await carryOn(this.library, piece, score, this.hands);
+    const { step, stages, phrases, sessions, sections, coach, fresh } = await carryOn(this.library, piece, score, this.hands);
     if (id !== this.loadId) return;
     this.next = step;
 
@@ -174,8 +220,21 @@ export class PiecePage {
     // Progress: best stars in each section, and bars learnt in Copy me.
     const progress = sectionProgress(sessions, sections, this.hands);
     const learnt = coach ? coach.progress : null;
+    // Traditional: where each phrase is on the trail. Casual: stars for each section.
+    const trail =
+      stages && phrases && !fresh
+        ? `<ul class="ppTrail">${phrases
+            .map((p, i) => {
+              // The phrase being worked on says where it's at; later ones aren't started yet.
+              const first = stages.findIndex((x) => x !== 'done');
+              const stage = stages[i]!;
+              const words = stage === 'done' ? '✓' : i === first ? STAGE_WORDS[stage] : '·';
+              return `<li${i === first ? ' class="now"' : ''}><b>Bars ${esc(score.measures[p.from]?.number ?? '')}–${esc(score.measures[p.to]?.number ?? '')}</b><span>${words}</span></li>`;
+            })
+            .join('')}<li class="muted">then Shape it${this.plan.shaped ? ' ✓' : ''} · Up to speed · Perform</li></ul>`
+        : '';
     $('ppProgress').innerHTML =
-      `<ul>${progress.map((p) => `<li><b>${esc(sectionName(p.section))}</b>${stars(p.best)}</li>`).join('')}</ul>` +
+      (trail || `<ul>${progress.map((p) => `<li><b>${esc(sectionName(p.section))}</b>${stars(p.best)}</li>`).join('')}</ul>`) +
       (learnt ? `<span class="muted">${learnt.learnt} of ${learnt.total} bars copied</span>` : '');
 
     const name = this.host.pupilName();
@@ -196,7 +255,19 @@ export class PiecePage {
 
   private go(step: Step | null) {
     if (!step || !this.piece) return;
+    if (step.activity === 'shape') return this.openShape();
     this.host.start(this.piece, step);
+  }
+
+  /** Shape it: a checklist from the piece's own markings, ticked by the pupil (or a grown-up). */
+  private openShape() {
+    const score = this.score;
+    if (!score) return;
+    $('shapeList').innerHTML = shapeItems(score)
+      .map((item) => `<li><label><input type="checkbox">${esc(item)}</label></li>`)
+      .join('');
+    $<HTMLButtonElement>('shapeDone').disabled = true;
+    $<HTMLDialogElement>('shapeSheet').showModal();
   }
 
   private async chooseStyle(style: LearningStyle) {
