@@ -69,10 +69,10 @@ Build order: one app; starting a piece; (the Bluetooth review, above, comes next
 Ideas taken from an assessment of how Yousician teaches and measures piano playing. It reads as a second-hand summary, so details are to be checked as we go.
 
 1. **Holding notes for their length.** Judge when a note is let go, not only when it starts: a minim played as a crotchet isn't right. On the falling notes, a held note's bar fills as it's held; let go early and the rest stays unfilled. The digital piano already reports releases; the microphone can only roughly.
-2. **Seeing each hit.** Builds on what's there (on the sheet a hit note turns green and swells, early or late gold, missed grey, with the floating word):
+2. **Seeing each hit.** Builds on what's there (on the sheet a hit note turns green and swells, early or late amber, missed grey, with the floating word):
    - On the falling notes, a hit bar turns green with the same brief swell, and fills while held (item 1); a missed one greys.
    - On the keyboard, the key lights green when it's the right note (a wrong one already lights red).
-   - A run of good notes in a row turns hits gold. Gold now means "a bit early or late", so that moves to its own colour (amber).
+   - A run of good notes in a row turns hits gold. Gold means success only: early or late notes are amber (changed December 2026).
    - Where notes are coloured by hand, a hit glows rather than losing its hand colour before it's played.
 3. **Gold for a flawless section.** Above "Great!": every note right and tightly in time earns a section a gold mark (KeyQuest's Flawless victory is the same idea).
 4. **Coming back for missing stars.** Pieces with stars still to win are suggested again later, alongside the light rotation of learnt pieces.
