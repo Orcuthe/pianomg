@@ -5,7 +5,7 @@ import { $, esc } from './ui.js';
 
 /**
  * The piece's info card, for the pupil: the facts, how it's built (what repeats, what's alike), what to watch out
- * for in order, its feel, the hands, the markings, and how they'll learn it; one line for grown-ups. Shown after
+ * for in order, its feel, the hands, the markings, and how they'll learn it. Shown after
  * the Preview's listen, and any time from the piece page.
  */
 const cards = new WeakMap<Score, PieceCard>();
@@ -39,7 +39,6 @@ export function cardHtml(card: PieceCard, style: LearningStyle | undefined): str
   if (card.hands.length) parts.push('<h3>Your hands</h3>', list(card.hands));
   if (card.markings.length) parts.push('<h3>Markings</h3>', `<p>${esc(card.markings.join(' · '))}</p>`);
   if (style !== 'casual') parts.push('<h3>How you’ll learn it</h3>', `<ul class="cardTrail">${TRAIL_WORDS.map((w) => `<li>${w}</li>`).join('')}</ul>`);
-  parts.push(`<p class="muted cardGrownUps">For grown-ups: difficulty ${card.difficulty} of 10, worked out from the notes.</p>`);
   return parts.join('');
 }
 
