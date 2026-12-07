@@ -54,6 +54,12 @@ import {
   journeyNotes,
   journeyProgress,
   makeTune,
+  makeRhythm,
+  recordRhythm,
+  rhythmGold,
+  rhythmProgress,
+  rhythmScraps,
+  RHYTHM_STAGES,
   recordJourney,
   type Hand,
   type RouteId,
@@ -128,6 +134,8 @@ import { BackingSynth } from '@pianomg/accompaniment';
 import { JourneyScene } from './journeyart.js';
 import { ScoreStrip } from './scorestrip.js';
 import { TraversalRun } from './traversalrun.js';
+import { RhythmRun } from './rhythmrun.js';
+import { CaveScene } from './cavesart.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
@@ -160,7 +168,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'caves' | 'cavesdone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -205,6 +213,7 @@ inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
   if (travel.active) travel.heardKey(note);
+  else if (caves.active) caves.heardKey(note);
   else if (siege.active) siege.heard(note);
   else if (dash.active) dash.heard(note);
   else view.heard(note);
@@ -229,6 +238,7 @@ function show(screen: Screen) {
   if (screen === 'item') renderItem();
   if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'travel') renderTravel();
+  if (screen === 'caves') renderCaves();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -307,6 +317,9 @@ function renderHome() {
   $('travelSummary').textContent = best.some((st) => st > 1)
     ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
     : 'Journey across the land to music: play the gold notes in time.';
+  const cave = rhythmProgress(player);
+  $('cavesSummary').textContent =
+    cave.stage > 1 || cave.best ? `Stage ${cave.stage} of 4: ${RHYTHM_STAGES[cave.stage].toLowerCase()}, at ${cave.tempo} beats a minute.` : 'Tap the rhythm on any key to light the crystals.';
   $('labSummary').textContent = player.potions.length
     ? `${player.potions.length} of ${player.shelf} bottles on your shelf. Brew more from the notes you find hardest.`
     : 'Brew potions from the notes you find hardest. No clock.';
@@ -623,12 +636,13 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'caves') {
   const forge = mode === true;
   const battle = mode === 'siege';
-  const journey = mode === 'travel';
+  const journey = mode === 'travel' || mode === 'caves';
   $('cauldron').hidden = mode !== 'lab';
-  $('journey').hidden = !journey;
+  $('journey').hidden = mode !== 'travel';
+  $('cave').hidden = mode !== 'caves';
   $('scoreStrip').hidden = !journey;
   $('beatDots').hidden = !journey;
   if (journey) {
@@ -1572,10 +1586,14 @@ $('brewAgain').addEventListener('click', () => show('lab'));
 const scoreStrip = new ScoreStrip($('scoreStrip'));
 const journeyScene = new JourneyScene($('journey'));
 const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
-leaveJourney = () => travel.leave();
+leaveJourney = () => {
+  travel.leave();
+  caves.leave();
+};
 // The app put in the background (home button, another app, screen off): no music playing on.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && travel.active) travel.stop();
+  if (document.hidden && caves.active) caves.stop();
 });
 let travelRoute: RouteId = 'fields';
 let travelHand: Hand = 'right';
@@ -1693,6 +1711,69 @@ async function startTravel() {
   });
 }
 $('toTravel').addEventListener('click', () => show('travel'));
+
+// ---- The Crystal Caves ----
+const caves = new RhythmRun(scoreStrip, new CaveScene($('cave')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+
+function renderCaves() {
+  const player = store.player;
+  if (!player) return show('players');
+  const p = rhythmProgress(player);
+  $('cavesAbout').textContent = `Stage ${p.stage} of 4: ${RHYTHM_STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute.`;
+  $('cavesGoal').textContent = p.stage < 4 ? 'Three stars takes you deeper, to the next stage.' : 'The deepest cave: three stars makes the music a little faster.';
+  const t = deviceLatency();
+  $('cavesTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('cavesTiming').hidden = t.checked;
+}
+
+async function startCaves() {
+  const player = store.player;
+  if (!player) return show('players');
+  await inputs.connect();
+  const progress = rhythmProgress(player);
+  drillScreen('caves');
+  caves.run({
+    title: 'The Crystal Caves',
+    tune: makeRhythm(progress.stage, Math.random),
+    tempo: progress.tempo,
+    latency: deviceLatency().seconds,
+    onFinished: ({ score, completed }) => {
+      if (!completed) return show('caves');
+      const gold = withFortune(rhythmGold(score), charms(player));
+      player.gold += gold;
+      const scraps = rhythmScraps(score, Math.random);
+      player.scraps += scraps;
+      const change = recordRhythm(player, score);
+      store.persist();
+      const next = rhythmProgress(player);
+      $('cavesTitle').textContent = score.stars === 3 ? 'The cave is ablaze with light!' : score.stars === 2 ? 'The cave glows.' : 'A few crystals shine in the dark.';
+      $('cavesStars').innerHTML = starsHtml(score.stars);
+      $('cavesStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
+      const c = score.counts;
+      const timing =
+        score.typicalOffset === null
+          ? ''
+          : Math.abs(score.typicalOffset) <= 0.05
+            ? 'Your taps were right on time.'
+            : score.typicalOffset < 0
+              ? 'Your taps tended to come early: count, and wait for each note.'
+              : 'Your taps tended to come late: get ready a moment ahead.';
+      const lines = [
+        `${c.sure} ${c.sure === 1 ? 'crystal' : 'crystals'} lit right on time${c.wobble ? `, ${c.wobble} a little off` : ''}${c.missed ? `, ${c.missed} missed` : ''}, out of ${score.taps}.`,
+        score.strays ? `${score.strays} ${score.strays === 1 ? 'tap' : 'taps'} where no note started: on rests and long notes, wait.` : '',
+        timing,
+        `+${gold} gold. You have ${player.gold}.`,
+        scraps ? `Found a blueprint scrap. You have ${player.scraps}.` : '',
+        change.stageUp ? `Deeper into the caves, stage ${next.stage}: ${RHYTHM_STAGES[next.stage].toLowerCase()}!` : change.tempoUp ? `Next time the clicks go a little faster: ${next.tempo} beats a minute.` : '',
+      ].filter(Boolean);
+      $('cavesLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('cavesdone');
+    },
+  });
+}
+$('toCaves').addEventListener('click', () => show('caves'));
+$('startCaves').addEventListener('click', () => void startCaves());
+$('cavesAgain').addEventListener('click', () => void startCaves());
 $('startTravel').addEventListener('click', () => void startTravel());
 $('travelAgain').addEventListener('click', () => void startTravel());
 $('travelChange').addEventListener('click', () => show('travel'));
@@ -1973,7 +2054,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (travel.active ? travel.stop() : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (travel.active ? travel.stop() : caves.active ? caves.stop() : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -1990,6 +2071,8 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
   journey: () => travel.upcoming,
+  /** When each note of the cave's rhythm is due, on the page clock. */
+  rhythm: () => caves.upcoming,
   /** Play a note as if from a keyboard (for automated tests). */
   play: (midi: number, time = performance.now() / 1000) => inputs.onNote({ type: 'on', midi, time, source: 'midi', confidence: 1 }),
 };

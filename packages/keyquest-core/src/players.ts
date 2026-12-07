@@ -1,6 +1,7 @@
 import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type ForgingRecord, type Item, type MetalId } from './forge.js';
 import { better } from './smithing.js';
 import { parseJourneys, type JourneyProgress } from './traversal.js';
+import { parseRhythmProgress, type RhythmProgress } from './rhythm.js';
 import { SHELF_PRICES, SHELF_START, parsePotions, type Potion } from './alchemy.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
 import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
@@ -39,6 +40,8 @@ export interface Player {
   shelf: number;
   /** Traversal: each journey's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
+  /** The Crystal Caves: the rhythm stage and tempo reached. */
+  caves?: RhythmProgress;
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -197,6 +200,7 @@ export function parseSave(data: unknown): Save {
       shelf: shelfOf(p.shelf),
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
       journeys: parseJourneys(p.journeys),
+      ...(parseRhythmProgress(p.caves) ? { caves: parseRhythmProgress(p.caves)! } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
       ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),
