@@ -3,6 +3,7 @@ import { findSections, loadScore, type Hand, type Score, type Section } from '@p
 import { scoreSections, type Report, type Stars } from '@pianomg/performance-matcher';
 import type { MicCalibration } from '@pianomg/mic-input';
 import type { ShowMeResult, Started } from './show-me.js';
+import type { LowNotes } from './speakers.js';
 import type { Store } from './store.js';
 
 /** A piece in the learner's library. The file itself is kept, so nothing is lost if the app changes how it reads files. */
@@ -156,6 +157,8 @@ export interface Prefs {
   micCheck: MicCheck | null;
   /** Whether tapping the drawn keyboard (or the letter keys) makes a sound. */
   keySound: KeySound;
+  /** Boost very low notes, which small speakers can't play: automatically on the tablet's own speakers, always, or never. */
+  lowNotes: LowNotes;
   /** Bars of clicks before the music starts after Play: 0 (off), 1 or 2. */
   countIn: number;
   /** True once the count-in has been chosen in Options, so a later change of default leaves it alone. */
@@ -192,6 +195,7 @@ export const DEFAULT_PREFS: Prefs = {
   sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',
+  lowNotes: 'auto',
   countIn: 2,
   pupils: [],
   pupil: null,

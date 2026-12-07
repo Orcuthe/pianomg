@@ -6,6 +6,8 @@ import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { suggestFingering, type FingeringResult } from '@pianomg/fingering';
 import { FlowScorer, WaitMode, flowReport, playerTimeline, waitReport, type Report } from '@pianomg/performance-matcher';
 import { audio } from './audio.js';
+import type { AudioOutput } from '@pianomg/native-midi';
+import { boostLowNotes, outputWords, watchOutput, type LowNotes } from './speakers.js';
 import { barProgress, learnableSections, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
@@ -149,10 +151,24 @@ export class PracticeScreen {
     return this.roll?.keyAt(x, y) ?? null;
   }
 
+  /** Where the sound is going (null in a browser, or before Android has said). */
+  private output: AudioOutput | null = null;
+
+  /** Boost low notes or not, from the setting and where the sound is going; and say so in Settings. */
+  private applyLowNotes() {
+    const setting = this.prefs?.lowNotes ?? 'auto';
+    const on = boostLowNotes(setting, this.output);
+    audio.lowBoost = on;
+    $('lowNotesNow').textContent =
+      setting === 'auto' && this.output ? `Now ${outputWords(this.output)}, so low notes are ${on ? 'boosted' : 'left as they are'}.` : '';
+  }
+
   setPrefs(prefs: Prefs): void {
     this.prefs = prefs;
     this.listening.keySound = prefs.keySound;
     $<ViewModeElement>('keySound').value = prefs.keySound;
+    $<ViewModeElement>('lowNotes').value = prefs.lowNotes;
+    this.applyLowNotes();
     $<ViewModeElement>('countIn').value = String(prefs.countIn);
     this.player?.setCountIn(prefs.countIn);
     this.summarise();
@@ -1766,6 +1782,14 @@ export class PracticeScreen {
     // A tap on the dimmed page around the panel closes it.
     options.addEventListener('click', (e) => {
       if (e.target === options) options.close();
+    });
+    $('lowNotes').addEventListener('change', async (e) => {
+      const lowNotes = (e as CustomEvent).detail.value as LowNotes;
+      this.setPrefs(await this.library.savePrefs({ lowNotes }));
+    });
+    watchOutput((output) => {
+      this.output = output;
+      this.applyLowNotes();
     });
     $('keySound').addEventListener('change', async (e) => {
       const keySound = (e as CustomEvent).detail.value as KeySound;

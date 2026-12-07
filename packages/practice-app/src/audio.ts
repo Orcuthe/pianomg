@@ -1,5 +1,6 @@
 import { MetronomeClick } from '@pianomg/practice-player';
 import { BackingSynth, type ScheduledBacking } from '@pianomg/accompaniment';
+import { lowBoostWeight } from './speakers.js';
 
 /** A note for the synth: times in audio-context seconds. */
 export interface SynthNote {
@@ -13,6 +14,8 @@ export interface SynthNote {
 export class SynthPiano {
   private readonly out: GainNode;
   private readonly voices = new Set<{ oscs: OscillatorNode[]; env: GainNode }>();
+  /** Small speakers: make very low notes heard (louder upper partials, a little louder overall). */
+  lowBoost = false;
 
   constructor(
     private readonly ctx: AudioContext,
@@ -28,7 +31,8 @@ export class SynthPiano {
     const ctx = this.ctx;
     const t = Math.max(note.time, ctx.currentTime);
     const f = 440 * 2 ** ((note.midi - 69) / 12);
-    const level = 0.15 + 0.85 * note.velocity ** 1.5;
+    const boost = this.lowBoost ? lowBoostWeight(f) : 0;
+    const level = (0.15 + 0.85 * note.velocity ** 1.5) * (1 + 0.35 * boost);
     const decay = 0.6 + 2.4 * (1 - (note.midi - 21) / 87); // low notes ring longer
     const end = t + note.duration;
     const filter = ctx.createBiquadFilter();
@@ -41,7 +45,13 @@ export class SynthPiano {
     env.gain.setTargetAtTime(level * 0.25, t + 0.006, decay / 2.5);
     env.gain.setTargetAtTime(0, end, 0.09);
     filter.connect(env).connect(this.out);
-    const partials: Array<[number, number, OscillatorType]> = [[1, 1, 'triangle'], [2, 0.35, 'sine'], [3, 0.12, 'sine'], [4.01, 0.06, 'sine']];
+    // Boosted, the 2nd to 4th partials are louder: small speakers can play them, and the ear hears the low note in them.
+    const partials: Array<[number, number, OscillatorType]> = [
+      [1, 1, 'triangle'],
+      [2, 0.35 + 0.55 * boost, 'sine'],
+      [3, 0.12 + 0.4 * boost, 'sine'],
+      [4.01, 0.06 + 0.25 * boost, 'sine'],
+    ];
     const oscs = partials.map(([mult, gain, type]) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -86,6 +96,7 @@ export class Audio {
   /** Everything the app plays passes through here on its way to the speakers, so the microphone can tell it from the piano. */
   master: GainNode | null = null;
   piano: SynthPiano | null = null;
+  private boostLow = false;
   metronome: MetronomeClick | null = null;
   backing: BackingSynth | null = null;
   private backingLevel = 0.6;
@@ -115,6 +126,12 @@ export class Audio {
     stopAll: () => this.backing?.stopAll(),
   };
 
+  /** Boost very low notes, for small speakers. */
+  set lowBoost(on: boolean) {
+    this.boostLow = on;
+    if (this.piano) this.piano.lowBoost = on;
+  }
+
   /** Backing band volume, 0 to 1. */
   setBackingVolume(volume: number): void {
     this.backingLevel = volume;
@@ -128,6 +145,7 @@ export class Audio {
       this.master = this.ctx.createGain();
       this.master.connect(this.ctx.destination);
       this.piano = new SynthPiano(this.ctx, this.master);
+      this.piano.lowBoost = this.boostLow;
       this.metronome = new MetronomeClick(this.ctx, { volume: 0.35, destination: this.master });
       this.backing = new BackingSynth(this.ctx, { volume: this.backingLevel, destination: this.master });
     }

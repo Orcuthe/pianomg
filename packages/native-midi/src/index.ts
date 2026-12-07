@@ -154,14 +154,29 @@ export interface NativeMidiPlugin {
   checkPiano(): Promise<PianoCheck>;
   /** The status and a log of recent Bluetooth steps (kept between runs, newest last), for the compatibility report. */
   report(): Promise<BluetoothStatus & { log: string[] }>;
+  /** Where the app's sound is going (see `AudioOutput`). */
+  audioOutput(): Promise<AudioOutput>;
   /** Open Android's share sheet with this text (email, messages…), to send the Bluetooth check and log. */
   shareText(options: { text: string; title?: string }): Promise<void>;
   addListener(event: 'message', listener: (m: { deviceId: string; data: number[] }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'devices', listener: (d: { devices: NativeMidiDevice[] }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'bluetooth', listener: (s: BluetoothStatus) => void): Promise<PluginListenerHandle>;
+  /** Headphones or a speaker plugged in, connected or taken away. */
+  addListener(event: 'audioOutput', listener: (o: AudioOutput) => void): Promise<PluginListenerHandle>;
   addListener(event: 'found', listener: (p: FoundPiano) => void): Promise<PluginListenerHandle>;
   /** `heard`: pianos heard announcing themselves, as opposed to listed as already connected. */
   addListener(event: 'searchDone', listener: (r: { pianos: number; heard?: number; others: number }) => void): Promise<PluginListenerHandle>;
+}
+
+/**
+ * Where the sound goes. `route`: the tablet's own `speaker`, `headphones` (wired, USB, or Bluetooth ones that
+ * say they're headphones), or `external` (a Bluetooth or HDMI speaker, or Bluetooth that doesn't say what it
+ * is). `type` is how it's connected; `name` is the device's own name, if it has one.
+ */
+export interface AudioOutput {
+  route: 'speaker' | 'headphones' | 'external' | 'unknown';
+  type: 'builtin' | 'wired' | 'usb' | 'bluetooth' | 'line' | 'other' | 'unknown';
+  name?: string;
 }
 
 /** The native plug-in itself (only usable where `nativeMidiAvailable()`). */

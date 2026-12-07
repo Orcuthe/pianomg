@@ -708,6 +708,9 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <h4 class="advPart">Keyboard sound</h4>
             <pianomg-view-mode id="keySound" value="auto" label="Keyboard sound" options="auto:Automatic,on:On,off:Off"></pianomg-view-mode>
             <p class="muted">Automatic: tapping the keyboard on screen (or the letter keys) makes a sound with Screen keys, and stays quiet otherwise.</p>
+            <h4 class="advPart">Low notes</h4>
+            <pianomg-view-mode id="lowNotes" value="auto" label="Boost low notes" options="auto:Automatic,on:Always,off:Never"></pianomg-view-mode>
+            <p class="muted">Tablet speakers can hardly play the lowest notes, so they sound faint. Automatic: boosted on this tablet’s own speakers, left alone on headphones or an external speaker. <span id="lowNotesNow"></span></p>
             <h4 class="advPart">Count-in</h4>
             <pianomg-view-mode id="countIn" value="1" label="Count-in" options="0:Off,1:1 bar,2:2 bars"></pianomg-view-mode>
             <p class="muted">Clicks before the music starts, each time you press Play, with a countdown on screen.</p>

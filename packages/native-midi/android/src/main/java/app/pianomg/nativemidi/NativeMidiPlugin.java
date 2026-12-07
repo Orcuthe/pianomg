@@ -2,6 +2,7 @@ package app.pianomg.nativemidi;
 
 import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
@@ -12,6 +13,10 @@ import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -162,8 +167,135 @@ public class NativeMidiPlugin extends Plugin {
         }
     };
 
+    // ---------------------------------------------------------------- where the sound goes
+
+    private AudioDeviceCallback audioCallback = null;
+
+    /**
+     * Where the app's sound is going: the tablet's own speakers, headphones, or something external (a Bluetooth
+     * or HDMI speaker). The app boosts very low notes only on the tablet's speakers, which can't play them.
+     */
+    @PluginMethod
+    public void audioOutput(PluginCall call) {
+        handler.post(() -> call.resolve(audioOutputObject()));
+    }
+
+    private void watchAudioOutput() {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am == null || audioCallback != null) return;
+        audioCallback = new AudioDeviceCallback() {
+            @Override
+            public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+                // Android may take a moment to move the sound over: ask after it has.
+                handler.postDelayed(() -> notifyListeners("audioOutput", audioOutputObject()), 600);
+            }
+
+            @Override
+            public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+                handler.postDelayed(() -> notifyListeners("audioOutput", audioOutputObject()), 600);
+            }
+        };
+        am.registerAudioDeviceCallback(audioCallback, handler);
+    }
+
+    private JSObject audioOutputObject() {
+        JSObject r = new JSObject();
+        r.put("route", "unknown");
+        r.put("type", "unknown");
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return r;
+        AudioDeviceInfo device = null;
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Android 13 and later say exactly where music is going.
+            try {
+                AudioAttributes music = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+                List<AudioDeviceInfo> to = am.getAudioDevicesForAttributes(music);
+                if (to != null && !to.isEmpty()) device = to.get(0);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (device == null) device = likelyOutput(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS));
+        if (device == null) return r;
+        CharSequence product = device.getProductName();
+        String name = product != null ? product.toString() : "";
+        int t = device.getType();
+        String type;
+        String route;
+        if (t == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || t == 24 /* TYPE_BUILTIN_SPEAKER_SAFE */) {
+            type = "builtin";
+            route = "speaker";
+        } else if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) {
+            type = "wired";
+            route = "headphones";
+        } else if (t == 22 /* TYPE_USB_HEADSET */) {
+            type = "usb";
+            route = "headphones";
+        } else if (t == AudioDeviceInfo.TYPE_USB_DEVICE || t == AudioDeviceInfo.TYPE_USB_ACCESSORY) {
+            type = "usb";
+            route = "external";
+        } else if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            type = "bluetooth";
+            route = bluetoothKind(device);
+        } else if (t == 26 /* TYPE_BLE_HEADSET */) {
+            type = "bluetooth";
+            route = "headphones";
+        } else if (t == 27 /* TYPE_BLE_SPEAKER */ || t == 30 /* TYPE_BLE_BROADCAST */) {
+            type = "bluetooth";
+            route = "external";
+        } else if (t == AudioDeviceInfo.TYPE_HDMI || t == AudioDeviceInfo.TYPE_HDMI_ARC || t == AudioDeviceInfo.TYPE_LINE_ANALOG || t == AudioDeviceInfo.TYPE_LINE_DIGITAL) {
+            type = "line";
+            route = "external";
+        } else {
+            type = "other";
+            route = "external";
+        }
+        r.put("route", route);
+        r.put("type", type);
+        r.put("name", name);
+        return r;
+    }
+
+    /** Before Android 13: music goes to Bluetooth, then headphones, then USB, if any is there; else the speakers. */
+    private static AudioDeviceInfo likelyOutput(AudioDeviceInfo[] devices) {
+        int[][] order = {
+            { AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26, 27 },
+            { AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES },
+            { 22, AudioDeviceInfo.TYPE_USB_DEVICE },
+            { AudioDeviceInfo.TYPE_HDMI },
+            { AudioDeviceInfo.TYPE_BUILTIN_SPEAKER },
+        };
+        for (int[] types : order) {
+            for (AudioDeviceInfo d : devices) {
+                for (int t : types) if (d.getType() == t) return d;
+            }
+        }
+        return null;
+    }
+
+    /** A Bluetooth audio device's own word for what it is: headphones, a speaker, or not said. */
+    private String bluetoothKind(AudioDeviceInfo device) {
+        if (Build.VERSION.SDK_INT < 28) return "external";
+        try {
+            BluetoothAdapter adapter = adapter();
+            if (adapter == null) return "external";
+            BluetoothClass cls = adapter.getRemoteDevice(device.getAddress()).getBluetoothClass();
+            if (cls == null) return "external";
+            switch (cls.getDeviceClass()) {
+                case BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES:
+                case BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET:
+                case BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE:
+                    return "headphones";
+                default:
+                    return "external";
+            }
+        } catch (SecurityException | IllegalArgumentException e) {
+            return "external";
+        }
+    }
+
     @Override
     public void load() {
+        watchAudioOutput();
         String saved = prefs().getString("log", null);
         if (saved != null && !saved.isEmpty()) for (String line : saved.split("\n")) log.addLast(line);
         while (log.size() > LOG_LINES) log.removeFirst();
@@ -204,6 +336,9 @@ public class NativeMidiPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (am != null && audioCallback != null) am.unregisterAudioDeviceCallback(audioCallback);
+        audioCallback = null;
         shutdown();
         stopScan();
         if (bleDevice != null) closeQuietly(bleDevice);
