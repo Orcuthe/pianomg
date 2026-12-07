@@ -18,6 +18,7 @@ import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
+import android.media.midi.MidiInputPort;
 import android.media.midi.MidiManager;
 import android.media.midi.MidiOutputPort;
 import android.media.midi.MidiReceiver;
@@ -26,6 +27,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.ParcelUuid;
 import android.provider.Settings;
 
@@ -87,7 +89,7 @@ public class NativeMidiPlugin extends Plugin {
     private static final String PREFS = "pianomg-native-midi";
     private static final long SEARCH_MS = 15000;
     private static final long CONNECT_TIMEOUT_MS = 20000;
-    private static final int LOG_LINES = 80;
+    private static final int LOG_LINES = 400;
 
     private MidiManager manager;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -118,7 +120,9 @@ public class NativeMidiPlugin extends Plugin {
     private int linkMisses = 0;
 
     /** How often the watchdog asks Android whether the piano's link is really there. */
-    private static final long WATCH_MS = 5000;
+    private static final long WATCH_MS = 2000;
+    /** After Android opens the piano, how long to wait before asking whether the link is really up (asked twice). */
+    private static final long VERIFY_MS = 1500;
     /** How long the app may sit in the background holding the piano before letting it go. */
     private static final long RELEASE_AFTER_MS = 60000;
     /** How long the Bluetooth check listens for the piano advertising itself as free. */
@@ -158,7 +162,11 @@ public class NativeMidiPlugin extends Plugin {
 
     @Override
     public void load() {
-        note("Started on " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        String saved = prefs().getString("log", null);
+        if (saved != null && !saved.isEmpty()) for (String line : saved.split("\n")) log.addLast(line);
+        while (log.size() > LOG_LINES) log.removeFirst();
+        note("———");
+        note("Started on \"" + tabletName() + "\", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
     }
 
     // ---------------------------------------------------------------- listening to keyboards
@@ -202,6 +210,7 @@ public class NativeMidiPlugin extends Plugin {
 
     @Override
     protected void handleOnPause() {
+        note("App paused" + (screenOn() ? "." : " (screen off)."));
         // Android throttles searches in the background; stop and pick up again on return.
         paused = true;
         // Let another tablet have the piano if this one is left in the background.
@@ -216,9 +225,31 @@ public class NativeMidiPlugin extends Plugin {
 
     @Override
     protected void handleOnResume() {
+        note("App back" + (bleDevice != null ? " (still holding the piano)." : "."));
         paused = false;
         handler.removeCallbacks(releaseInBackground);
         if (running && bleDevice == null && rememberedAddress() != null && !"connecting".equals(state)) waitForPiano();
+    }
+
+    /**
+     * Left (another app, the home screen) or the screen switched off: let the piano go at once, so another
+     * tablet can have it, and pick it up again on return. A timer can't do this: timers don't run while the
+     * tablet sleeps, so a tablet left in standby used to hold the piano indefinitely.
+     */
+    @Override
+    protected void handleOnStop() {
+        note("App left" + (screenOn() ? "." : " (screen off)."));
+        handler.removeCallbacks(releaseInBackground);
+        if (bleDevice == null && connectingAddress == null) return;
+        note("Letting the piano go while away, so another tablet can use it; it reconnects on return.");
+        disconnectPiano();
+        stopScan();
+        setState("off", null);
+    }
+
+    private boolean screenOn() {
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isInteractive();
     }
 
     private boolean ensureManager() {
@@ -321,6 +352,8 @@ public class NativeMidiPlugin extends Plugin {
     private JSArray devicesArray() {
         JSArray list = new JSArray();
         for (Opened entry : opened.values()) {
+            // Our piano is only listed once its link is confirmed, so the app never says "connected" too soon.
+            if (entry.ours && !"connected".equals(state)) continue;
             Bundle props = entry.info.getProperties();
             String name = props.getString(MidiDeviceInfo.PROPERTY_NAME);
             if (name == null) name = props.getString(MidiDeviceInfo.PROPERTY_PRODUCT);
@@ -712,11 +745,11 @@ public class NativeMidiPlugin extends Plugin {
                     return;
                 }
                 bleDevice = midiDevice;
-                failedConnects = 0;
                 startedWatching();
-                note("Connected in " + (System.currentTimeMillis() - started) / 100 / 10.0 + " s.");
-                setState("connected", null);
+                note("Android opened the piano in " + (System.currentTimeMillis() - started) / 100 / 10.0 + " s; checking the link…");
                 attachBle();
+                sayHello(midiDevice);
+                verifyLink(midiDevice, address, 0);
             }, handler);
         } catch (SecurityException e) {
             connectingAddress = null;
@@ -753,13 +786,63 @@ public class NativeMidiPlugin extends Plugin {
                 return;
             }
             bleDevice = midiDevice;
-            failedConnects = 0;
             startedWatching();
-            note("Using " + rememberedName() + ", already connected through another app.");
-            setState("connected", null);
+            note("Sharing " + rememberedName() + ", already connected through another app; checking the link…");
             attachBle();
+            sayHello(midiDevice);
+            verifyLink(midiDevice, address, 0);
         }, handler);
         return true;
+    }
+
+    /**
+     * Android handing over the piano doesn't mean the link is up: on 7 December a tablet showed "connected"
+     * while Android said the link had gone and nothing ever arrived. So "connected" waits until Android
+     * confirms the link (asked twice, 1.5 s apart). If it never comes up, it counts as a failed connection:
+     * tried again by itself once, then the person is told what to do.
+     */
+    private void verifyLink(MidiDevice device, String address, int attempt) {
+        handler.postDelayed(() -> {
+            if (bleDevice != device) return; // let go or replaced meanwhile
+            String link = linkState(address);
+            long bytes = bleBytes.get();
+            if ("connected".equals(link) || "unknown".equals(link)) {
+                failedConnects = 0;
+                note("Link confirmed by Android (" + link + ")" + (bytes > 0 ? "; the piano answered (" + bytes + " bytes)." : "; no answer to hello yet (some pianos never answer)."));
+                setState("connected", null);
+                sendDevices();
+                return;
+            }
+            if (attempt == 0) {
+                note("Link not up yet (" + link + "); asking again.");
+                verifyLink(device, address, 1);
+                return;
+            }
+            note("Android says the link is " + link + " " + VERIFY_MS * 2 / 100 / 10.0 + " s after opening: not really connected.");
+            disconnectPiano();
+            connectFailed("The link dropped as soon as it opened (another tablet may still have had the piano).");
+        }, VERIFY_MS);
+    }
+
+    /** Ask the piano who it is (a MIDI identity request). An answer shows the link works both ways; no answer proves nothing. */
+    private void sayHello(MidiDevice device) {
+        if (device.getInfo().getInputPortCount() == 0) return;
+        MidiInputPort in = null;
+        try {
+            in = device.openInputPort(0);
+            if (in == null) return;
+            byte[] hello = { (byte) 0xF0, 0x7E, 0x7F, 0x06, 0x01, (byte) 0xF7 };
+            in.send(hello, 0, hello.length);
+        } catch (IOException | RuntimeException e) {
+            note("Couldn't say hello to the piano: " + e.getMessage());
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
     }
 
     /** The Bluetooth piano with this address, if some app on the tablet has it connected. */
@@ -1204,6 +1287,25 @@ public class NativeMidiPlugin extends Plugin {
         }
     }
 
+    /** Hand some text to Android's share sheet (email, messages and so on): for sending the Bluetooth log. */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        String title = call.getString("title", "PianOMG Bluetooth log");
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, title);
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(send, title);
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open the share sheet.");
+        }
+    }
+
     /** What happened recently, for the compatibility report. */
     @PluginMethod
     public void report(PluginCall call) {
@@ -1253,9 +1355,11 @@ public class NativeMidiPlugin extends Plugin {
     }
 
     private void note(String line) {
-        String stamp = new SimpleDateFormat("HH:mm:ss", Locale.UK).format(new Date());
+        String stamp = new SimpleDateFormat("d MMM HH:mm:ss", Locale.UK).format(new Date());
         log.addLast(stamp + "  " + line);
         while (log.size() > LOG_LINES) log.removeFirst();
+        // Kept between runs, so a log shared later still shows what happened earlier (standby, other tablets).
+        prefs().edit().putString("log", String.join("\n", log)).apply();
     }
 
     /**

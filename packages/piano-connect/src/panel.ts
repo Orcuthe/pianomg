@@ -254,9 +254,24 @@ export class PianoConnectElement extends HTMLElement {
     await this.refresh();
   }
 
+  /** The check and the Bluetooth log, to the share sheet (email, messages), or copied if that fails. */
   private async copyCheck(): Promise<void> {
     if (!this.checkResult) return;
-    const text = checkReport(this.checkResult.check, this.checkResult.keyHeard);
+    let text = checkReport(this.checkResult.check, this.checkResult.keyHeard);
+    try {
+      const log = (await this.plugin?.report())?.log ?? [];
+      if (log.length) text += `\n\nBluetooth log (newest last):\n${log.join('\n')}`;
+    } catch {
+      // The check alone, then.
+    }
+    try {
+      if (this.plugin) {
+        await this.plugin.shareText({ text, title: `Bluetooth check: ${this.checkResult.check.tablet}` });
+        return;
+      }
+    } catch {
+      // No share sheet: copy instead.
+    }
     try {
       await navigator.clipboard.writeText(text);
       this.copied = true;
@@ -350,7 +365,7 @@ export class PianoConnectElement extends HTMLElement {
     }));
     buttons.append(
       button('Check again', () => this.runCheck()),
-      button(this.copied ? 'Copied ✓' : 'Copy the results', () => this.copyCheck()),
+      button(this.copied ? 'Copied ✓' : 'Send the results', () => this.copyCheck()),
     );
     box.append(buttons);
     return box;
