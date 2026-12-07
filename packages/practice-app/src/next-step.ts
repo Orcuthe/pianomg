@@ -29,6 +29,8 @@ export interface Step {
   section?: number;
   /** Why this step, in a few words, for the piece page. */
   why: string;
+  /** What passes it, for the goal line, when it differs from the activity's usual goal. */
+  goal?: string;
 }
 
 /** Where Copy me has got to, for these hands. */

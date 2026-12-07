@@ -17,6 +17,7 @@ import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
 import { diagnoseSection, type ProblemKind, type SectionDiagnosis } from '@pianomg/piece-diagnosis';
 import { copyMeSections } from './structure.js';
+import { cardFor, lightFormStrip, openCard, showFormStrip } from './card-view.js';
 import { LEVEL_WORDS, showMeScores, startLevel, type ShowMeResult } from './show-me.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { carryOn, stepWords, timeWords } from './piece-page.js';
@@ -318,13 +319,20 @@ export class PracticeScreen {
     if (step.activity === 'perform' && mode === 'along') return this.startPerform(words);
     if (now) {
       // Straight on (Next, in the same activity): say what's happening and go, with the usual count-in.
-      this.say(`${words}. ${this.modeLine()}`, '');
+      this.say(`${words}. ${step.why ? `${step.why}. ` : ''}${this.modeLine()}`, '');
       this.togglePlay();
       return;
     }
     this.showIntro(words);
+    this.showWhy(step);
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
+  }
+
+  /** On the start card: why this step (a drop-back, a tricky spot, just the new bits…). */
+  private showWhy(step: Step) {
+    $('introWhy').textContent = step.why;
+    $('introWhy').hidden = !step.why;
   }
 
   /**
@@ -340,7 +348,7 @@ export class PracticeScreen {
     const { step } = await carryOn(this.library, piece, score, s.youPlay);
     if (piece !== this.piece) return;
     this.nextOffer = step;
-    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›<small class="midC">tap here or press middle C</small>`;
+    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›${step.why ? `<span class="why">${esc(step.why)}</span>` : ''}<small class="midC">tap here or press middle C</small>`;
     if (big === undefined) return;
     this.lastReport = null;
     $('overall').textContent = big;
@@ -854,10 +862,24 @@ export class PracticeScreen {
       if (!this.sections.length && a === 0) whole.push(0);
       if (!whole.length) return;
       await this.library.markListened(piece.id, whole);
-      // Carry on's Listen, heard to the end: that step is done, so offer the next.
-      if (this.step?.activity === 'listen' && this.mode === 'listen' && b === score.measures.length - 1) void this.offerNext('Well listened!', 'Now you know where you’re heading.');
+      // Carry on's Listen, heard to the end: that step is done, so offer the next. After the Preview's
+      // listen (the whole piece), the info card first: how it's built, what to watch out for.
+      if (this.step?.activity === 'listen' && this.mode === 'listen' && b === score.measures.length - 1) {
+        void this.offerNext('Well listened!', 'Now you know where you’re heading.');
+        if (!this.step.bars && a === 0) {
+          const plan = await this.library.plan(piece.id);
+          openCard(cardFor(score, this.sections), plan.style, () => void this.library.savePlan(piece.id, { cardSeen: true }));
+        }
+      }
     };
+    // The piece's parts, lit as they're heard, when listening to the whole piece.
+    const whole = !player.loop;
+    showFormStrip(whole && this.sections.length > 1 ? cardFor(score, this.sections) : null);
+    this.unhook.push(() => showFormStrip(null));
     this.unhook.push(
+      player.on('note', () => {
+        if (whole) lightFormStrip(barAt(player.position));
+      }),
       player.on('statechange', (state) => {
         if ((state === 'playing' || state === 'counting-in') && from === null) from = barAt(player.position);
         if (state === 'ended' && from !== null) void heard(from, score.measures.length - 1);
@@ -911,8 +933,21 @@ export class PracticeScreen {
     const mode = this.mode;
     if (this.showMe) return 'Keep going as far as you can, then tap “That’s as far as I’ve got”.';
     if (mode === 'copy') return this.coach?.finished ? '' : goalLine('copy', { copyNeeded: this.coach?.tries.needed ?? 2 });
+    // The trail's own pass rule for this step, while on it.
+    const step = this.step;
+    const onStep = step?.goal && (step.activity === mode || (mode === 'along' && (step.activity === 'through' || step.activity === 'perform'))) && this.onStepBars(step);
+    if (onStep) return step.goal!;
     if (mode === 'wait' || mode === 'along') return goalLine(mode, { target: this.player?.loop ? this.stepTarget(mode) : null });
     return '';
+  }
+
+  /** Whether the music is still on the step's bars (its loop, or the whole piece). */
+  private onStepBars(step: Step): boolean {
+    const loop = this.player?.loop;
+    if (!step.bars) return !loop;
+    if (!loop) return false;
+    const [from, to] = this.loopBars(loop);
+    return from === step.bars[0] && to === step.bars[1];
   }
 
   private showGoal() {
@@ -974,6 +1009,7 @@ export class PracticeScreen {
   private showIntro(detail: string) {
     $('introDetail').textContent = detail;
     $('introDetail').hidden = !detail;
+    $('introWhy').hidden = true;
     $('introIcon').textContent = MODES[this.mode].icon;
     $('introName').textContent = MODES[this.mode].name;
     $('introLine').textContent = this.modeLine();
@@ -1082,6 +1118,7 @@ export class PracticeScreen {
     this.showIntro(words);
     $('introGoal').textContent = this.goal();
     $('introGoal').hidden = false;
+    if (this.step) this.showWhy(this.step);
     $('introIcon').textContent = '🎹';
     $('introName').textContent = 'Show me what you can do';
     $('introLine').textContent = 'Play the whole piece, both hands, as well as you can. I’ll just listen: keep going, and don’t worry about slips.';
@@ -1099,6 +1136,7 @@ export class PracticeScreen {
     document.body.dataset.perform = 'true';
     this.say('', '');
     this.showIntro(words);
+    if (this.step) this.showWhy(this.step);
     $('introIcon').textContent = '🎭';
     $('introName').textContent = 'Perform';
     $('introLine').textContent = 'The whole piece, as if for an audience: no help, no stopping. Keep going whatever happens.';

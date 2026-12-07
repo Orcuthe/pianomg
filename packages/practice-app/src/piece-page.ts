@@ -5,6 +5,7 @@ import { MODES, MODE_ORDER, modeLine } from './modes.js';
 import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
 import type { Started } from './show-me.js';
 import { copyMeSections, pieceStructure } from './structure.js';
+import { cardFor, openCard } from './card-view.js';
 import { trailStages, trailStep, type PhraseStage, type TrailInput } from './trail.js';
 import { BAR_REASON_WORDS, mapPiece, type PieceMap } from '@pianomg/piece-diagnosis';
 import { $, esc } from './ui.js';
@@ -48,10 +49,10 @@ export function timeWords(score: Score, bars: [number, number]): string {
 /** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
 /** A phrase's place on the trail, in a word or two. */
 const STAGE_WORDS: Record<PhraseStage, string> = {
-  copy: 'now: copying',
-  notes: 'now: the notes',
+  copy: 'now: Rhythm and chunks',
+  notes: 'now: Hands together',
   tricky: 'now: a tricky spot',
-  inTime: 'now: in time',
+  inTime: 'now: Up to speed',
   join: 'now: the join',
   done: '✓',
 };
@@ -81,7 +82,7 @@ export function mapWords(score: Score): string {
     : '';
   const others = map.tricky.filter((t) => t.peak !== map.hardest).sort((a, b) => a.from - b.from).map((t) => (t.from === t.to ? score.measures[t.from]?.number : `${score.measures[t.from]?.number}–${score.measures[t.to]?.number}`));
   const more = others.length ? `also tricky: bar${others.length > 1 || others[0]?.includes('–') ? 's' : ''} ${others.join(', ')}` : '';
-  return [map.key.name, `${map.time.beats}/${map.time.beatType}`, hardest, more, `difficulty ${map.difficulty} of 10`].filter(Boolean).join(' · ');
+  return [map.key.name, `${map.time.beats}/${map.time.beatType}`, hardest, more].filter(Boolean).join(' · ');
 }
 
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {
@@ -148,6 +149,9 @@ export class PiecePage {
       if (button) void this.answerStarted(button.dataset.started as Started);
     });
     $('ppOptionsButton').addEventListener('click', () => this.openOptions());
+    $('ppCardButton').addEventListener('click', () => {
+      if (this.score) openCard(cardFor(this.score, this.sections), this.style);
+    });
     $('shapeList').addEventListener('change', () => {
       $<HTMLButtonElement>('shapeDone').disabled = [...document.querySelectorAll<HTMLInputElement>('#shapeList input')].some((c) => !c.checked);
     });

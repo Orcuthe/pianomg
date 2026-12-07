@@ -61,7 +61,7 @@ describe('the Traditional trail, on Hip-hop', () => {
     const bad = run('along', 0, 7, 50, 0.8, { problems: [{ kind: 'notes', bars: [1, 2] }] });
     const step = trailStep(input({ copy: done, sessions: [...before, bad] }));
     expect(step).toMatchObject({ activity: 'wait', bars: [1, 2] });
-    expect(step.why).toBe('bars 2–3 had wrong notes: back to the notes');
+    expect(step.why).toBe('Bars 2–3 had wrong notes: back to the notes');
     expect(trailStep(input({ copy: done, sessions: [...before, bad, run('wait', 1, 2, 95)] }))).toMatchObject({ activity: 'along', bars: [0, 7], speed: 0.7 });
   });
 
@@ -69,6 +69,20 @@ describe('the Traditional trail, on Hip-hop', () => {
     const step = trailStep(input({ copy: { from: 12, to: 13, speed: 0.6, finished: false }, sessions: firstPhrase() }));
     expect(step).toMatchObject({ activity: 'copy', section: 3 });
     expect(step.why).toBe('Like bars 9–12 (the left hand is the same): just the new bits');
+  });
+
+  it('says when it skips music already known, and gives each step its pass rule', () => {
+    // Copy me has reached bars 21-22; next, 27-30, after 23-26 (the opening again).
+    const doneUpTo22 = [
+      ...firstPhrase(),
+      run('wait', 8, 15, 95), run('along', 8, 15, 95), run('along', 7, 8, 95), run('along', 7, 8, 95),
+      run('wait', 16, 21, 95), run('along', 16, 16, 95, 0.7), run('along', 18, 18, 95, 0.7), run('along', 16, 21, 95), run('along', 15, 16, 95), run('along', 15, 16, 95),
+    ];
+    const step = trailStep(input({ copy: { from: 26, to: 27, speed: 0.6, finished: false }, sessions: doneUpTo22 }));
+    expect(step.why).toBe('Bars 23–26 are the opening again: you know them already. Like bars 5–8: just the new bits');
+    const before = [run('wait', 0, 7, 95), run('along', 3, 3, 95, 0.7)];
+    expect(trailStep(input({ copy: done, sessions: [...before, run('along', 0, 7, 92, 0.8)] })).goal).toBe('“Great!” moves you up to 90%.');
+    expect(trailStep(input({ copy: done, sessions: [run('wait', 0, 7, 95)] })).goal).toBe('“Great!” once at 70% and the tricky spot is done.');
   });
 
   it('joins each phrase onto the one before, twice cleanly at full speed', () => {

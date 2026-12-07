@@ -223,6 +223,8 @@ export interface PiecePlan {
   showMe?: ShowMeResult;
   /** Traditional: Shape it's checklist, once ticked. */
   shaped?: boolean;
+  /** The piece's info card has been seen (after the Preview's listen). */
+  cardSeen?: boolean;
 }
 
 /** A piece with what the library knows about practising it. */

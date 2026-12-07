@@ -76,6 +76,7 @@ function runsOn(sessions: readonly Session[], hands: HandChoice, mode: Session['
 }
 
 const barsWords = (from: number, to: number, n: (i: number) => string) => (from === to ? `bar ${n(from)}` : `bars ${n(from)}–${n(to)}`);
+const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** The next step on the trail. */
 export function trailStep(input: TrailInput): Step {
@@ -134,9 +135,16 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         const from = like?.differ.length ? Math.min(...like.differ) : sec.from;
         const to = like?.differ.length ? Math.max(...like.differ) : sec.to;
         const on = copy && copy.to >= from && copy.from <= to;
-        const why = like
-          ? `Like ${barsWords(sections[like.of]!.from, sections[like.of]!.to, n)}${like.sameHands.length === 1 ? ` (the ${like.sameHands[0]} hand is the same)` : ''}: just the new bits`
-          : 'Rhythm and chunks: copy it, two bars at a time';
+        // Music skipped just before this chunk because it repeats something already learnt: say so.
+        const skipped = sections.filter((x) => x.repeatOf !== undefined && x.to < sec.from && x.from > (sections.filter((y) => y.repeatOf === undefined && y.to < sec.from).at(-1)?.to ?? -1));
+        const known = skipped.length
+          ? `${capital(barsWords(skipped[0]!.from, skipped.at(-1)!.to, n))} ${skipped[0]!.repeatOf === 0 ? 'are the opening again' : `repeat ${barsWords(sections[skipped[0]!.repeatOf!]!.from, sections[skipped[0]!.repeatOf!]!.to, n)}`}: you know them already. `
+          : '';
+        const why =
+          known +
+          (like
+            ? `Like ${barsWords(sections[like.of]!.from, sections[like.of]!.to, n)}${like.sameHands.length === 1 ? ` (the ${like.sameHands[0]} hand is the same)` : ''}: just the new bits`
+            : 'Rhythm and chunks: copy it, two bars at a time');
         copying = { activity: 'copy', bars: on ? [copy.from, copy.to] : [from, Math.min(to, from + 1)], speed: on ? copy.speed : (input.copyStart ?? SLOWEST), section: i, why };
         break;
       }
@@ -149,7 +157,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     // Hands together: the notes over the whole phrase, at the pupil's own pace.
     const notes = runsOn(sessions, hands, 'wait', p.from, p.to);
     if (!along.length && !noneFromScratch && !notes.some((r) => r.score >= GOOD)) {
-      take({ activity: 'wait', bars: [p.from, p.to], speed: 1, section: mine[0], why: `Hands together: every note right in ${words}, at your own pace` }, p.index, 'notes');
+      take({ activity: 'wait', bars: [p.from, p.to], speed: 1, section: mine[0], why: `Hands together: every note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' }, p.index, 'notes');
       continue;
     }
 
@@ -160,8 +168,8 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         const tries = runsOn(sessions, hands, 'along', spot.from, spot.to);
         const struggling = tries.length >= 2 && tries.slice(-2).every((r) => r.score < OK);
         const s: Step = struggling
-          ? { activity: 'wait', bars: [spot.start, spot.to], speed: 1, section: mine[0], why: `Tricky spot, ${barsWords(spot.from, spot.to, n)}: the notes first` }
-          : { activity: 'along', bars: [spot.start, spot.to], speed: 0.7, section: mine[0], why: `Tricky spot: ${barsWords(spot.from, spot.to, n)} on its own` };
+          ? { activity: 'wait', bars: [spot.start, spot.to], speed: 1, section: mine[0], why: `Tricky spot, ${barsWords(spot.from, spot.to, n)}: the notes first`, goal: 'Every note right: 90% or more, then in time again.' }
+          : { activity: 'along', bars: [spot.start, spot.to], speed: 0.7, section: mine[0], why: `Tricky spot: ${barsWords(spot.from, spot.to, n)} on its own`, goal: '“Great!” once at 70% and the tricky spot is done.' };
         take(s, p.index, 'tricky');
         continue;
       }
@@ -180,7 +188,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       const joins = runsOn(sessions, hands, 'along', before.to, p.from, (r) => r.speed >= 0.995);
       const clean = joins.slice(-2).filter((r) => r.score >= GOOD).length;
       if (clean < 2) {
-        take({ activity: 'along', bars: [before.to, p.from], speed: 1, section: mine[0], why: `Join ${n(before.to)} onto ${n(p.from)}${clean ? ': once more' : ', twice cleanly'}` }, p.index, 'join');
+        take({ activity: 'along', bars: [before.to, p.from], speed: 1, section: mine[0], why: `Join ${n(before.to)} onto ${n(p.from)}${clean ? ': once more' : ', twice cleanly'}`, goal: 'Twice cleanly in a row (“Great!”), at full speed.' }, p.index, 'join');
         continue;
       }
     }
@@ -200,10 +208,10 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       const weakScore = weakest ? scoreOn(lastWhole.run, weakest.from, weakest.to) : null;
       if (weakest && weakScore !== null && weakScore < GOOD) {
         const tidied = runsOn(sessions, hands, 'along', weakest.from, weakest.to).some((r) => r.index > lastWhole.index && r.score >= GOOD);
-        if (!tidied) return { step: { activity: 'along', bars: [weakest.from, weakest.to], speed: 0.9, why: `${barsWords(weakest.from, weakest.to, n)} slipped: tidy them, then the whole piece again` }, stages };
+        if (!tidied) return { step: { activity: 'along', bars: [weakest.from, weakest.to], speed: 0.9, why: `${capital(barsWords(weakest.from, weakest.to, n))} slipped: tidy them, then the whole piece again`, goal: '“Great!” once, then the whole piece again.' }, stages };
       }
     }
-    return { step: { activity: 'through', bars: null, speed: 1, why: 'Up to speed: the whole piece at full speed' }, stages };
+    return { step: { activity: 'through', bars: null, speed: 1, why: 'Up to speed: the whole piece at full speed', goal: '“Great!” at full speed, then Perform.' }, stages };
   }
   const performed = sessions.some((r) => r.hands === hands && r.perform && r.overall >= GOOD);
   if (!performed) return { step: { activity: 'perform', bars: null, speed: 1, why: 'Perform: the whole piece, no help' }, stages };
@@ -221,13 +229,14 @@ function ladder(input: TrailInput, p: Phrase, last: RunOn | undefined, start: nu
   const bars: [number, number] = [p.from, p.to];
   const section = p.sections[0];
   const words = barsWords(p.from, p.to, n);
-  if (!last) return { activity: 'along', bars, speed: start, section, why: `Up to speed: ${words} in time` };
+  const goal = (at: number) => (at >= 0.995 ? '“Great!” at full speed finishes this phrase.' : `“Great!” moves you up to ${Math.round(round(Math.min(1, at + (at < 0.8 - 1e-6 ? 0.1 : 0.05))) * 100)}%.`);
+  if (!last) return { activity: 'along', bars, speed: start, section, why: `Up to speed: ${words} in time`, goal: goal(start) };
   const speed = last.run.speed;
   if (last.score >= GOOD) {
     const next = round(Math.min(1, speed + (speed < 0.8 - 1e-6 ? 0.1 : 0.05)));
-    return { activity: 'along', bars, speed: next, section, why: 'Well done: a little faster' };
+    return { activity: 'along', bars, speed: next, section, why: 'Well done: a little faster', goal: goal(next) };
   }
-  if (last.score >= OK) return { activity: 'along', bars, speed, section, why: 'Again, at the same speed' };
+  if (last.score >= OK) return { activity: 'along', bars, speed, section, why: 'Again, at the same speed', goal: goal(speed) };
 
   // A bad run: drop back by what went wrong, unless that has been worked on since.
   const since = (mode: Session['mode'], from: number, to: number) =>
@@ -235,12 +244,15 @@ function ladder(input: TrailInput, p: Phrase, last: RunOn | undefined, start: nu
   for (const problem of problemsIn(last.run, p.from, p.to)) {
     const [from, to] = [Math.max(p.from, problem.bars[0]), Math.min(p.to, problem.bars[1])];
     if (problem.kind === 'notes' && !since('wait', from, to)) {
-      return { activity: 'wait', bars: [from, to], speed: 1, section, why: `${barsWords(from, to, n)} had wrong notes: back to the notes` };
+      return { activity: 'wait', bars: [from, to], speed: 1, section, why: `${capital(barsWords(from, to, n))} had wrong notes: back to the notes`, goal: 'Every note right: 90% or more, then back to playing in time.' };
     }
     if (problem.kind === 'join' && !since('along', from, to)) {
-      return { activity: 'along', bars: [from, to], speed, section, why: `A hold-up going into bar ${n(to)}: join the two bars` };
+      return { activity: 'along', bars: [from, to], speed, section, why: `A hold-up going into bar ${n(to)}: join the two bars`, goal: '“Great!” once over the join, then the phrase again.' };
     }
   }
-  if (speed > SLOWEST + 1e-6) return { activity: 'along', bars, speed: round(Math.max(SLOWEST, speed - 0.1)), section, why: 'A little slower' };
+  if (speed > SLOWEST + 1e-6) {
+    const slower = round(Math.max(SLOWEST, speed - 0.1));
+    return { activity: 'along', bars, speed: slower, section, why: 'A little slower', goal: goal(slower) };
+  }
   return { activity: 'wait', bars, speed: 1, section, why: 'Back to the notes, at your own pace' };
 }
