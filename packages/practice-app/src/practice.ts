@@ -438,7 +438,7 @@ export class PracticeScreen {
       /** The learner finished the loop, and the music is playing on to its end before going round. */
       let wrapping = false;
       let rounds = 0;
-      /** Steps where a wrong key came first: their notes go gold, not green. */
+      /** Steps where a wrong key came first: their notes go amber, not green. */
       const stumbled = new Set<number>();
       this.unhook.push(
         wait.on('correct', (e) => {
@@ -1633,7 +1633,7 @@ export class PracticeScreen {
     play.disabled = $<HTMLButtonElement>('restart').disabled = !this.player;
   }
 
-  /** Colour a judged note on the sheet: green right, gold a bit early or late, red missed. */
+  /** Colour a judged note on the sheet: green right, amber a bit early or late, red missed. */
   private markOnSheet(r: NoteResult) {
     if (!this.sheet || r.grade === 'wrong') return;
     const mark = r.grade === 'perfect' || r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';

@@ -113,7 +113,7 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   suggested: '#6b6b7b',
   playLine: 'rgba(242, 84, 45, 0.85)',
   hit: '#17a34a',
-  close: '#d99a00',
+  close: '#e07b00',
   missed: '#d32f2f',
 };
 
@@ -355,7 +355,7 @@ export class ScoreView {
   }
 
   /**
-   * Colour how a due note went: `hit` green, `close` gold (early or late), `missed` red. A hit or a
+   * Colour how a due note went: `hit` green, `close` amber (early or late), `missed` red. A hit or a
    * close one also swells for a moment, so it's seen as it happens. `beat` and `midi` are the note's
    * in the score; on a written-out loop the mark goes on the round the cursor is in. The marks stay
    * until `clearNoteMarks()` or the sheet is redrawn. `label` ("Perfect!", "A bit early") is written
