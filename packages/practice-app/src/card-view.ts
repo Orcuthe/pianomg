@@ -19,7 +19,7 @@ export function cardFor(score: Score, sections: readonly Section[]): PieceCard {
 /** How the Traditional trail goes, in a few lines. */
 const TRAIL_WORDS = [
   'Phrase by phrase, about eight bars at a time:',
-  '<b>Rhythm and chunks</b>: copy each bit, two bars at a time. Bits that repeat are learnt once; bits like an earlier one, just the new notes.',
+  '<b>Rhythm and chunks</b>: copy each bit, two bars at a time. Bits that repeat are learnt once; bits like an earlier one, just the new notes. Then <b>tap the rhythm</b> of the phrase on any key, where it’s tricky.',
   '<b>Hands together</b>: every note right, at your own pace, then each tricky spot on its own.',
   '<b>Up to speed</b>: in time, getting faster each time it goes well, then joining each phrase onto the one before.',
   'Then the whole piece: <b>Shape it</b> (loud and soft, accents), then up to full speed with the band.',

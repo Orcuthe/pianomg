@@ -50,6 +50,7 @@ export function timeWords(score: Score, bars: [number, number]): string {
 /** A phrase's place on the trail, in a word or two. */
 const STAGE_WORDS: Record<PhraseStage, string> = {
   copy: 'now: Rhythm and chunks',
+  rhythm: 'now: Tap the rhythm',
   notes: 'now: Hands together',
   tricky: 'now: a tricky spot',
   inTime: 'now: Up to speed',
@@ -88,6 +89,7 @@ export function mapWords(score: Score): string {
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {
   if (step.activity === 'showme') return `Show me what you can do: ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
   if (step.activity === 'shape') return 'Shape it: a short checklist';
+  if (step.activity === 'rhythm') return `Tap the rhythm, ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
   if (step.activity === 'perform') return `Perform: the whole piece, ${HANDS_TEXT[hands]}, no help`;
   const name = step.activity === 'through' ? 'Play it through' : MODES[step.activity].name;
   const parts = [step.activity === 'listen' ? `Listen to ${barsWords(score, step.bars)}` : `${name}, ${barsWords(score, step.bars)}`];
@@ -113,7 +115,7 @@ export async function carryOn(library: Library, piece: PieceRecord, score: Score
   const style = plan.style ?? 'traditional';
   const trail: TrailInput | null =
     style === 'traditional'
-      ? { sections, ...pieceStructure(score, sections), sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe, shaped: plan.shaped, barNumber: (i) => score.measures[i]?.number ?? String(i + 1) }
+      ? { sections, ...pieceStructure(score, sections), sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe, shaped: plan.shaped, rhythm: plan.rhythm, barNumber: (i) => score.measures[i]?.number ?? String(i + 1) }
       : null;
   const step = trail ? trailStep(trail) : nextStep({ style, sections, sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe });
   const stages = trail ? trailStages(trail) : null;

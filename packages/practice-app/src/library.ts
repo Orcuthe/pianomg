@@ -225,6 +225,8 @@ export interface PiecePlan {
   shaped?: boolean;
   /** The piece's info card has been seen (after the Preview's listen). */
   cardSeen?: boolean;
+  /** Tap the rhythm: the best score on each phrase, by hands and bars ("both:0-7"). */
+  rhythm?: Record<string, number>;
 }
 
 /** A piece with what the library knows about practising it. */

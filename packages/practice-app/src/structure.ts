@@ -7,6 +7,20 @@ export interface PieceStructure {
   likenesses: Map<number, Likeness>;
   /** Tricky spots, each with the bar a loop should start on so it never cuts a held note. */
   tricky: Array<{ from: number; to: number; start: number }>;
+  /** Bars with a rhythm worth tapping first: a note off the beat, or a dotted one. */
+  rhythmic: Set<number>;
+}
+
+/** Bars where some note starts off the beat or is dotted: plain crotchets and minims aren't worth tapping first. */
+export function rhythmicBars(score: Score): Set<number> {
+  const out = new Set<number>();
+  const off = (x: number) => Math.abs(x - Math.round(x)) > 1e-6;
+  for (const n of score.notes) {
+    if (n.grace) continue;
+    const dotted = [0.75, 1.5, 3].some((d) => Math.abs(n.duration - d) < 1e-6);
+    if (off(n.beatInMeasure) || dotted) out.add(n.measureIndex);
+  }
+  return out;
 }
 
 const cache = new WeakMap<Score, { sections: readonly Section[]; structure: PieceStructure }>();
@@ -21,6 +35,7 @@ export function pieceStructure(score: Score, sections: readonly Section[]): Piec
     tricky: map.tricky
       .map((t) => ({ from: t.from, to: t.to, start: Math.min(t.from, tieSafeStart(score, t.from).bar) }))
       .sort((a, b) => a.from - b.from),
+    rhythmic: rhythmicBars(score),
   };
   cache.set(score, { sections, structure });
   return structure;
