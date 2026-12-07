@@ -1,5 +1,39 @@
 import { extractMxl, loadScore, type Hand, type Score } from '@pianomg/score-model';
-import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { MusicSheetCalculator, OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+
+/** The width OpenSheetMusicDisplay gives each 4/4 bar on the scrolling line. */
+const LINE_BAR_WIDTH = 16;
+
+/**
+ * On the scrolling line every bar is drawn the same width, so a short bar (a 2/4 bar among 4/4 ones) went by twice
+ * as fast. Instead, each bar is drawn in proportion to its length (a 2/4 bar half as wide), so the music slides at
+ * one steady speed. OpenSheetMusicDisplay has no setting for this, so its step that sets the fixed width is
+ * wrapped, only while a scrolling line is being drawn.
+ */
+let proportionalBars = false;
+/**
+ * Clef, key or time signs at the start of a bar (by measure index) are passed while the bar before plays, so that bar
+ * is drawn narrower by as much: the slide covers the same distance per beat throughout.
+ */
+let signsAfter = new Map<number, number>();
+{
+  const calc = MusicSheetCalculator as unknown as { setMeasuresMinStaffEntriesWidth?: (measures: unknown[], width: number) => void };
+  const original = calc.setMeasuresMinStaffEntriesWidth;
+  if (original) {
+    calc.setMeasuresMinStaffEntriesWidth = function (measures: unknown[], width: number) {
+      if (proportionalBars && width === LINE_BAR_WIDTH) {
+        const first = measures.find(Boolean) as { parentSourceMeasure?: { Duration?: { RealValue?: number }; measureListIndex?: number } } | undefined;
+        const wholes = first?.parentSourceMeasure?.Duration?.RealValue;
+        const index = first?.parentSourceMeasure?.measureListIndex;
+        if (wholes && wholes > 0) {
+          const next = index === undefined ? 0 : (signsAfter.get(index + 1) ?? 0);
+          width = Math.max(LINE_BAR_WIDTH * wholes * 0.5, LINE_BAR_WIDTH * wholes - next);
+        }
+      }
+      return original.call(this, measures, width);
+    };
+  }
+}
 import { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';
 import { placeOnStaff, type ClefLike, type SpelledPitch } from './played-mark.js';
 import { layoutMusicXml, loopLayout, type LayoutBar } from './layout-xml.js';
@@ -183,6 +217,8 @@ export class ScoreView {
   private barEnds: number[] = [];
   private barLefts: number[] = [];
   private offset = 0;
+  /** Drawing again once the signs at the starts of bars are known (see `signsAfter`). */
+  private redrawingForSigns = false;
   private shift = Number.NaN;
   private playLineElement: HTMLDivElement | undefined;
   private pinElement: HTMLDivElement | undefined;
@@ -613,7 +649,8 @@ export class ScoreView {
       const rules = this.osmd.EngravingRules as unknown as Record<string, unknown>;
       rules.RenderSingleHorizontalStaffline = line;
       rules.FixedMeasureWidth = line;
-      rules.FixedMeasureWidthFixedValue = 16;
+      rules.FixedMeasureWidthFixedValue = LINE_BAR_WIDTH;
+      proportionalBars = line;
       // The bars to draw are bars as played; the music for each is its printed bar.
       const xml = bars ? layoutMusicXml(this.xml, bars.map((b) => (b === null ? null : this.writtenOf(b)))) : this.xml;
       if (xml !== this.loaded || line !== this.loadedLine) {
@@ -736,9 +773,11 @@ export class ScoreView {
     let i = 0;
     while (i + 1 < this.drawn.length && this.drawn[i + 1]!.start <= beat + 1e-9) i++;
     const bar = this.drawn[i]!;
-    const end = this.barEnds[i] ?? 0;
+    const end = this.barLefts[i + 1] ?? this.barEnds[i] ?? 0;
     const left = this.barLefts[i] ?? end;
-    // Across each bar from its start to its end: bars of music are all one width, so the speed holds steady.
+    // Across each bar from where its notes start to where the next bar's start: bars are drawn in proportion to
+    // their length, so the speed holds steady. A time or key change at the start of a bar is passed during the
+    // bar before, rather than jumped.
     const x = left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left) + this.offset;
     const scale = UNIT * this.osmd.Zoom;
     const shift = Math.round((this.container.clientWidth * this.options.playLine - x * scale) * 10) / 10;
@@ -755,7 +794,7 @@ export class ScoreView {
     this.shift = Number.NaN;
     const boxes = this.measureBoxes();
     for (const box of boxes) {
-      this.barLefts[box.measureIndex] = box.x;
+      this.barLefts[box.measureIndex] = box.x + box.signs;
       this.barEnds[box.measureIndex] = box.x + box.width;
     }
     // How far notes usually sit from where a steady line would put them: the play line meets them there.
@@ -763,7 +802,7 @@ export class ScoreView {
     const gaps: number[] = [];
     list.forEach((staves, index) => {
       const bar = this.drawn[index];
-      const end = this.barEnds[index];
+      const end = this.barLefts[index + 1] ?? this.barEnds[index];
       const left = this.barLefts[index];
       if (!bar || end === undefined || left === undefined) return;
       for (const measure of staves) {
@@ -887,7 +926,26 @@ export class ScoreView {
       svg.style.transform = '';
       svg.style.willChange = line ? 'transform' : '';
     }
-    if (line) this.measureLine();
+    if (line) {
+      this.measureLine();
+      // Signs at the start of a bar (a time or key change) make the bar before cover more ground: draw that bar
+      // narrower by as much, and draw again (once).
+      const signs = new Map<number, number>();
+      this.measureBoxes().forEach((b) => {
+        if (b.measureIndex > 0 && b.signs > 0.05) signs.set(b.measureIndex, Math.round(b.signs * 100) / 100);
+      });
+      const changed = signs.size !== signsAfter.size || [...signs].some(([k, v]) => Math.abs((signsAfter.get(k) ?? -1) - v) > 0.05);
+      if (changed && !this.redrawingForSigns) {
+        signsAfter = signs;
+        this.redrawingForSigns = true;
+        try {
+          this.draw();
+        } finally {
+          this.redrawingForSigns = false;
+        }
+        return;
+      }
+    }
     this.placePlayLine();
     this.pinClefs();
     this.buildCursor();
@@ -1176,8 +1234,8 @@ export class ScoreView {
   }
 
   /** Every drawn bar on every staff, in OpenSheetMusicDisplay units. */
-  private measureBoxes(): Array<{ measureIndex: number; x: number; y: number; width: number; height: number }> {
-    const boxes: Array<{ measureIndex: number; x: number; y: number; width: number; height: number }> = [];
+  private measureBoxes(): Array<{ measureIndex: number; x: number; y: number; width: number; height: number; signs: number }> {
+    const boxes: Array<{ measureIndex: number; x: number; y: number; width: number; height: number; signs: number }> = [];
     const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
     list.forEach((staves, measureIndex) => {
       const drawn = staves.filter((m): m is GraphicalMeasureLike => !!m?.PositionAndShape);
@@ -1194,6 +1252,8 @@ export class ScoreView {
         y: top,
         width: first.BorderRight - first.BorderLeft,
         height: bottom - top,
+        // Clef, key or time signs at the start of the bar, before its notes.
+        signs: Math.max(0, drawn[0]!.beginInstructionsWidth ?? 0),
       });
     });
     return boxes;

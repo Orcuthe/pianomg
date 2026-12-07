@@ -521,6 +521,8 @@ export class PracticeScreen {
         const [lo, hi] = loop ? this.loopBars(loop) : [fromBar, Infinity];
         return r.measureIndex >= lo && r.measureIndex <= hi;
       };
+      let quietHeard = 0;
+      this.heardQuietly(0);
       const attempt = () => {
         const results = scorer.results.slice(passFrom).filter(practised);
         this.runResults = results;
@@ -533,7 +535,11 @@ export class PracticeScreen {
           if (!practised(r)) return;
           if (r.grade === 'missed') this.guard.missed();
           // Show me measures, it doesn't teach: no marks or words while playing.
-          if (this.showMe || this.performing) return;
+          if (this.showMe || this.performing) {
+            // Nothing marked or said, but the pupil can see it's listening: a count of the notes heard.
+            if (r.grade !== 'missed') this.heardQuietly(++quietHeard);
+            return;
+          }
           this.markOnSheet(r);
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
@@ -1121,10 +1127,18 @@ export class PracticeScreen {
     if (this.step) this.showWhy(this.step);
     $('introIcon').textContent = '🎹';
     $('introName').textContent = 'Show me what you can do';
-    $('introLine').textContent = 'Play the whole piece, both hands, as well as you can. I’ll just listen: keep going, and don’t worry about slips.';
+    $('introLine').textContent = 'Play the whole piece, both hands, as well as you can. I won’t say anything while you play – I’ll just listen, and tell you how it went at the end. Keep going, and don’t worry about slips.';
     this.showGoal();
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
+  }
+
+  private quietCount = 0;
+
+  /** In Show me and Perform: show that notes are being heard, without saying whether they were right. */
+  private heardQuietly(count: number) {
+    this.quietCount = count;
+    $('quietHeard').textContent = count ? `👂 Listening: ${count} note${count === 1 ? '' : 's'} heard` : '👂 Listening…';
   }
 
   /** Perform is running: nothing marked or said while playing; the run is recorded as a Perform. */
@@ -1168,23 +1182,53 @@ export class PracticeScreen {
     const player = this.player;
     if (!piece || !score || !player) return;
     this.leaveShowMe();
+    // Nothing heard at all (the piano not connected, say): don't treat that as "can't play any of it".
+    if (this.quietCount === 0) {
+      this.lastReport = null;
+      $('overall').textContent = 'I didn’t hear anything';
+      $('overall').dataset.tone = 'meh';
+      $('summary').textContent = 'No notes reached me, so I haven’t changed anything. Check the piano is connected (Settings), then try Show me again.';
+      $('sectionStars').innerHTML = '';
+      $('bars').innerHTML = '';
+      $('starHint').textContent = '';
+      $('tryLoop').hidden = true;
+      const sheet = $<HTMLDialogElement>('reportSheet');
+      if (!sheet.open) sheet.showModal();
+      void this.offerNext();
+      return;
+    }
     const sections = this.sections.length ? this.sections : [wholePiece(score)];
     const result: ShowMeResult = { at: Date.now(), speed: player.speed, sections: showMeScores(bars, sections, reachedTo) };
     void (async () => {
       await this.library.savePlan(piece.id, { showMe: result });
       if (piece !== this.piece) return;
       this.lastReport = null;
-      $('overall').textContent = 'Thank you!';
-      $('overall').dataset.tone = 'good';
-      $('summary').textContent = 'That shows me where to start. Here’s the plan for each part:';
+      // How it went, now that it's over: a word for the whole run, what was heard, then each part's score and plan.
+      const heard = (this.runResults ?? []).filter((r) => r.measureIndex <= reachedTo);
+      const expected = heard.filter((r) => r.grade !== 'wrong');
+      const right = expected.filter((r) => r.grade !== 'missed').length;
+      const onTime = expected.filter((r) => r.grade === 'perfect' || r.grade === 'good').length;
+      const overall = bars.length ? Math.round(bars.reduce((s, b) => s + b.score, 0) / bars.length) : 0;
+      $('overall').textContent = scoreWord(overall);
+      $('overall').dataset.tone = scoreTone(overall);
+      const all = reachedTo >= score.measures.length - 1;
+      const playedWords = all ? 'all the way through' : `up to bar ${score.measures[reachedTo]?.number ?? reachedTo + 1}`;
+      const share = expected.length ? right / expected.length : 0;
+      const inTime = right ? onTime / right : 0;
+      const notesWords = share >= 0.95 ? 'almost every note right' : share >= 0.8 ? `about ${Math.round(share * 10)} notes in every 10 right` : share >= 0.5 ? 'more than half the notes right' : 'some of the notes right';
+      const timeWords = inTime >= 0.85 ? ', and nicely in time' : inTime >= 0.6 ? ', mostly in time' : ', though the timing wandered';
+      $('summary').textContent = `You played ${playedWords}: I heard ${this.quietCount} notes, ${notesWords}${share >= 0.5 ? timeWords : ''}. The music now shows what I heard. Here’s how each part went, and where we’ll start:`;
       $('sectionStars').innerHTML = result.sections
         .map((r) => {
           const section = sections[r.index];
           if (!section) return '';
-          const words = r.score === null ? 'Not reached yet: we’ll learn it step by step' : LEVEL_WORDS[startLevel(r.score)];
-          return `<li><b>${sectionName(section)}</b> <span class="muted">${barsText(section)}</span><span class="levelWords">${esc(words)}</span></li>`;
+          const verdict = r.score === null ? 'Not reached yet' : scoreWord(r.score);
+          const plan = r.score === null ? 'we’ll learn it step by step' : LEVEL_WORDS[startLevel(r.score)].replace(/^[^:]*:\s*/, '');
+          return `<li><b>${sectionName(section)}</b> <span class="muted">${barsText(section)}</span> <b class="verdict" data-tone="${r.score === null ? '' : scoreTone(r.score)}">${esc(verdict)}</b><span class="levelWords">${esc(plan[0]!.toUpperCase() + plan.slice(1))}</span></li>`;
         })
         .join('');
+      // Show on the music what was heard, now that it's over.
+      for (const r of heard) this.markOnSheet(r);
       $('bars').innerHTML = '';
       $('starHint').textContent = '';
       $('tryLoop').hidden = true;
