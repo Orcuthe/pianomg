@@ -1,0 +1,55 @@
+{
+  "name": "@pianomg/piece-diagnosis",
+  "version": "0.1.0",
+  "description": "Reads a piece before it is played (key, form, the probably-hardest bar, hand positions, a difficulty rating) and a pupil's playing after (why a section went wrong, and what to practise).",
+  "license": "MIT",
+  "author": "The PianOMG contributors",
+  "homepage": "https://github.com/Orcuthe/pianomg/tree/main/packages/piece-diagnosis#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Orcuthe/pianomg.git",
+    "directory": "packages/piece-diagnosis"
+  },
+  "bugs": {
+    "url": "https://github.com/Orcuthe/pianomg/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "piano",
+    "practice",
+    "diagnosis",
+    "difficulty",
+    "teaching"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pianomg/score-model": "workspace:^",
+    "@pianomg/performance-matcher": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

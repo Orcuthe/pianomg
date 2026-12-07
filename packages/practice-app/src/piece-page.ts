@@ -4,6 +4,7 @@ import { sectionProgress, type HandChoice, type Library, type PieceRecord, type 
 import { MODES, MODE_ORDER, modeLine } from './modes.js';
 import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
 import type { Started } from './show-me.js';
+import { BAR_REASON_WORDS, mapPiece, type PieceMap } from '@pianomg/piece-diagnosis';
 import { $, esc } from './ui.js';
 
 /** What the piece page needs from the rest of the app. */
@@ -43,6 +44,20 @@ export function timeWords(score: Score, bars: [number, number]): string {
 }
 
 /** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
+const maps = new WeakMap<Score, PieceMap>();
+
+/** The piece at a glance: key, time, the probably-hardest bar and why (always a guess), other tricky spots, and a rough difficulty. */
+export function mapWords(score: Score): string {
+  let map = maps.get(score);
+  if (!map) maps.set(score, (map = mapPiece(score)));
+  const hardest = map.hardest
+    ? `probably hardest: bar ${map.hardest.number} (${map.hardest.reasons.length ? map.hardest.reasons.map((r) => BAR_REASON_WORDS[r]).join(', ') : 'the busiest bar'})`
+    : '';
+  const others = map.tricky.filter((t) => t.peak !== map.hardest).sort((a, b) => a.from - b.from).map((t) => (t.from === t.to ? score.measures[t.from]?.number : `${score.measures[t.from]?.number}–${score.measures[t.to]?.number}`));
+  const more = others.length ? `also tricky: bar${others.length > 1 || others[0]?.includes('–') ? 's' : ''} ${others.join(', ')}` : '';
+  return [map.key.name, `${map.time.beats}/${map.time.beatType}`, hardest, more, `difficulty ${map.difficulty} of 10`].filter(Boolean).join(' · ');
+}
+
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {
   if (step.activity === 'showme') return `Show me what you can do: ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
   const name = step.activity === 'through' ? 'Play it through' : MODES[step.activity].name;
@@ -143,6 +158,7 @@ export class PiecePage {
     this.next = step;
 
     $('ppSub').textContent = [piece.composer, `Learning: ${STYLE_NAMES[this.style].name}`, HANDS_TEXT[this.hands]].filter(Boolean).join(' · ');
+    $('ppMap').textContent = mapWords(score);
     $('ppStyleAsk').hidden = !!this.plan.style;
     // Traditional, nothing done yet: ask whether they've started learning it before the trail begins.
     const ask = this.style === 'traditional' && !!this.plan.style && !this.plan.started && fresh;

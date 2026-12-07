@@ -260,6 +260,25 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
 
+  packages/piece-diagnosis:
+    dependencies:
+      '@pianomg/performance-matcher':
+        specifier: workspace:^
+        version: link:../performance-matcher
+      '@pianomg/score-model':
+        specifier: workspace:^
+        version: link:../score-model
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)
+
   packages/practice-app:
     dependencies:
       '@capacitor/core':
@@ -304,6 +323,9 @@ importers:
       '@pianomg/piano-roll':
         specifier: workspace:^
         version: link:../piano-roll
+      '@pianomg/piece-diagnosis':
+        specifier: workspace:^
+        version: link:../piece-diagnosis
       '@pianomg/practice-coach':
         specifier: workspace:^
         version: link:../practice-coach

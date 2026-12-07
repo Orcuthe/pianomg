@@ -157,6 +157,8 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .copyInfo{display:inline-flex;flex-direction:column;line-height:1.2;font-size:13px;color:var(--muted);white-space:nowrap}
 .copyInfo b{font-size:16px;color:var(--ink)}
 .copySkip{min-height:40px;padding:0 12px;font-size:15px}
+.reportWhy{margin:.4em 0 0;padding:.5em .7em;border-radius:10px;background:color-mix(in srgb,var(--rh) 12%,var(--bg));font-weight:600}
+.ppMap{margin-top:.15em;font-size:14px}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
 .sectionStars .levelWords{flex-basis:100%;font-size:15px;color:var(--muted)}
@@ -498,7 +500,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
     <section id="pieceScreen" aria-labelledby="ppTitle">
       <a class="back" href="#/">← Your pieces</a>
       <div class="ppHead">
-        <div><h1 id="ppTitle"></h1><p id="ppSub" class="muted"></p></div>
+        <div><h1 id="ppTitle"></h1><p id="ppSub" class="muted"></p><p id="ppMap" class="muted ppMap"></p></div>
         <button id="ppOptionsButton" type="button" class="ppCog" aria-haspopup="dialog" aria-controls="ppOptions"><span aria-hidden="true">⚙</span> Options</button>
       </div>
       <div id="ppProgress" class="ppProgress"></div>
@@ -642,6 +644,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <section id="report" class="report" aria-label="How it went">
           <div class="reportTop"><h3 id="reportTitle">How it went</h3><span id="overall"></span></div>
           <p id="summary"></p>
+          <p id="reportWhy" class="reportWhy" hidden></p>
           <ul id="sectionStars" class="sectionStars"></ul>
           <p id="starHint" class="muted"></p>
           <ul id="bars" class="chips"></ul>
