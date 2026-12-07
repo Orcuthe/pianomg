@@ -13,6 +13,9 @@
   },
   "dependencies": {
     "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/screen-orientation": "8.0.2",
+    "@capacitor/share": "8.0.3",
     "@pianomg/accompaniment": "workspace:^",
     "@pianomg/drill-engine": "workspace:^",
     "@pianomg/fingering": "workspace:^",
@@ -33,6 +36,7 @@
   "devDependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/cli": "8.6.2",
+    "@pianomg/drill-lab": "workspace:^",
     "@types/node": "^22.10.0",
     "esbuild": "0.25.10",
     "happy-dom": "^21.0.4",

@@ -1,7 +1,7 @@
 // Builds the app into one self-contained HTML file (dist/index.html) that works offline,
 // and copies it to www/ for the Android app (Capacitor). Run after the packages are built.
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const dir = fileURLToPath(new URL('.', import.meta.url));
@@ -22,3 +22,11 @@ for (const out of ['dist', 'www']) {
   writeFileSync(`${dir}${out}/index.html`, html);
 }
 console.log(`practice-app: wrote dist/index.html and www/index.html (${Math.round(html.length / 1024)} KB)`);
+
+// KeyQuest, the game, lives inside PianOMG as a second page, keyquest.html. It is built by its own
+// package (packages/drill-lab, built first) and copied in beside index.html.
+const keyquest = `${dir}../drill-lab/dist/index.html`;
+if (!existsSync(keyquest)) throw new Error('practice-app: KeyQuest is not built yet. Build packages/drill-lab first (pnpm -r run build does).');
+const game = readFileSync(keyquest, 'utf8');
+for (const out of ['dist', 'www']) writeFileSync(`${dir}${out}/keyquest.html`, game);
+console.log(`practice-app: copied KeyQuest in as keyquest.html (${Math.round(game.length / 1024)} KB)`);

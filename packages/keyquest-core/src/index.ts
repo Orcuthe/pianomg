@@ -10,3 +10,4 @@ export * from './alchemy.js';
 export * from './traversal.js';
 export * from './smithing.js';
 export * from './goals.js';
+export * from './linking.js';

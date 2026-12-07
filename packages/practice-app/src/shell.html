@@ -159,6 +159,11 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .copySkip{min-height:40px;padding:0 12px;font-size:15px}
 /* Pupils */
 .pupilChip{background:var(--panel)}
+.kqLink{gap:6px;background:linear-gradient(135deg,#3b2a6b,#5b3f9a);color:#fff8e1 !important}
+.kqLink .kqLogo{width:24px;height:24px;flex:none}
+.kqLink[hidden]{display:none}
+body[data-screen=practice] .kqLink{display:none}
+@media (max-width:440px){.kqLink span{display:none}}
 .pupilChip::before{content:"🙂 ";white-space:pre}
 .pupilList{list-style:none;padding:0;margin:16px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
 .pupilList button{width:100%;min-height:88px;font-size:24px;font-weight:700;background:var(--panel);border-radius:18px}
@@ -445,7 +450,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
 <div class="band">
   <div class="wrap bar">
     <a class="brand" href="#/">Pian<b>OMG</b></a>
-    <nav aria-label="Main"><a id="pupilChip" class="pupilChip" href="#/who" hidden></a><a id="pieceBack" class="pieceBack" href="#/">← Back</a><a href="#/">Pieces</a><a href="#/shared">Shared</a><a href="#/settings">Settings</a></nav>
+    <nav aria-label="Main"><a id="pupilChip" class="pupilChip" href="#/who" hidden></a><a id="pieceBack" class="pieceBack" href="#/">← Back</a><a href="#/">Pieces</a><a href="#/shared">Shared</a><a id="toKeyquest" class="kqLink" href="keyquest.html" title="KeyQuest: the game"><svg class="kqLogo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 6.5v8.2C4 22 9.2 27.6 16 30c6.8-2.4 12-8 12-15.3V6.5Z" fill="#3b2a6b" stroke="#d2a12a" stroke-width="1.6"/><circle cx="16" cy="11.5" r="4" fill="none" stroke="#f3c443" stroke-width="2.2"/><path d="M16 15.5v9m0-4h3m-3 2.6h2.4" fill="none" stroke="#f3c443" stroke-width="2.2" stroke-linecap="round"/></svg><span>KeyQuest</span></a><a href="#/settings">Settings</a></nav>
   </div>
 
   <main class="wrap">
@@ -765,6 +770,11 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
             <p class="muted" id="latencyNow"></p>
             <ul id="deviceTimings" class="deviceTimings"></ul>
+          </div>
+          <div class="advPart">
+            <h3>KeyQuest</h3>
+            <p class="muted">KeyQuest is the game inside PianOMG: note-reading quests, a forge and a village to defend, played with the same pupils and piano.</p>
+            <div class="row"><label class="check"><input type="checkbox" id="set-keyquest">Show the KeyQuest button</label></div>
           </div>
           <div class="advPart">
             <h3>Scores for grown-ups</h3>

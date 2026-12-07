@@ -1,5 +1,6 @@
 import { StatsBook } from '@pianomg/drill-engine';
-import { addPlayer, currentPlayer, emptySave, parseSave, type Player, type Save } from '@pianomg/keyquest-core';
+import { addPlayer, currentPlayer, emptySave, linkPupils, parseSave, pupilPlayers, type Player, type Pupil, type Save } from '@pianomg/keyquest-core';
+import { insidePianomg, readShared, writeShared, type Shared } from '@pianomg/piano-connect';
 
 /**
  * What KeyQuest keeps on the device: the players and their progress (one save), and the device's
@@ -39,8 +40,16 @@ function write(key: string, value: unknown): void {
   }
 }
 
+/** PianOMG's input, as KeyQuest's. */
+const FROM_PIANOMG: Record<Shared['input'], InputChoice> = { piano: 'midi', mic: 'mic', keys: 'screen', off: 'screen' };
+
 export class Store {
   readonly save: Save;
+  /**
+   * Inside the PianOMG app: PianOMG's pupils and input. Players are then the pupils (added and
+   * removed in PianOMG), and the input is chosen there. Null in the standalone KeyQuest app.
+   */
+  readonly pianomg: Shared | null;
   readonly device: DeviceSettings;
   /** The current player's note record, kept in step with `player.stats` by `persist()`. */
   stats: StatsBook = new StatsBook();
@@ -57,7 +66,22 @@ export class Store {
       micStrict: device.micStrict ?? old.micStrict ?? false,
       timings: device.timings && typeof device.timings === 'object' ? device.timings : {},
     };
+    this.pianomg = insidePianomg() ? (readShared() ?? { pupils: [], current: null, input: 'keys' }) : null;
+    if (this.pianomg) {
+      linkPupils(this.save, this.pianomg.pupils, this.pianomg.current);
+      this.device.input = FROM_PIANOMG[this.pianomg.input];
+      write(SAVE_KEY, this.save);
+    }
     this.loadStats();
+  }
+
+  /** The players to choose from: inside PianOMG, the pupils' players; otherwise all of them. */
+  get players(): Player[] {
+    return this.pianomg ? pupilPlayers(this.save, this.pianomg.pupils) : this.save.players;
+  }
+
+  get pupils(): Pupil[] {
+    return this.pianomg?.pupils ?? [];
   }
 
   get player(): Player | null {
@@ -78,6 +102,12 @@ export class Store {
     this.save.current = id;
     this.loadStats();
     this.persist();
+    // Inside PianOMG, whoever plays is who's practising when PianOMG opens again.
+    const pupil = id ? this.save.players.find((p) => p.id === id)?.pupil : null;
+    if (this.pianomg && pupil) {
+      this.pianomg.current = pupil;
+      writeShared(this.pianomg);
+    }
   }
 
   remove(id: string): void {

@@ -165,6 +165,8 @@ export interface Prefs {
   pupil: string | null;
   /** Show percentage scores (for grown-ups). Off: pupils see words and stars. */
   showScores: boolean;
+  /** Show the KeyQuest button (KeyQuest, the game, lives inside PianOMG). A parent can hide it. */
+  keyquest: boolean;
 }
 
 /** The microphone check's findings, used whenever the microphone listens. */
@@ -193,6 +195,7 @@ export const DEFAULT_PREFS: Prefs = {
   pupils: [],
   pupil: null,
   showScores: false,
+  keyquest: true,
 };
 
 /** `style` follows the piece's learning style: a scrolling line for Casual, a page for Traditional. */

@@ -294,9 +294,10 @@ button:disabled{opacity:.45;cursor:default}
   </header>
 
   <section id="playersScreen" aria-label="Choose a player">
-    <h2>Who's playing?</h2>
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Who's playing?</h2><button class="small toPianomg" hidden>← PianOMG</button></div>
     <div id="playerList" class="players"></div>
-    <div class="addrow">
+    <p id="pupilsNote" class="about" hidden></p>
+    <div class="addrow" id="addRow">
       <input type="text" id="newPlayer" maxlength="20" placeholder="New player's name" autocomplete="off" aria-label="New player's name">
       <button id="addPlayer" class="go">Add player</button>
     </div>
@@ -305,6 +306,7 @@ button:disabled{opacity:.45;cursor:default}
 
   <section id="homeScreen" aria-label="The village">
     <div class="row" style="margin-top:0;justify-content:space-between">
+      <button class="small toPianomg" hidden>← PianOMG</button>
       <h2 id="hello" style="margin:0"></h2><span class="purse" id="purse"></span>
       <button id="switchPlayer" class="small">Switch player</button>
     </div>
@@ -578,6 +580,14 @@ button:disabled{opacity:.45;cursor:default}
     <div class="setblock">
       <h3>Players</h3>
       <div id="playerAdmin"></div>
+    </div>
+    <div class="setblock" id="moveBox">
+      <h3 id="moveTitle"></h3>
+      <p id="moveAbout" class="about"></p>
+      <textarea id="moveCode" rows="4" spellcheck="false" autocomplete="off" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+      <div class="row" style="margin-top:8px"><button id="moveGo" type="button" class="small"></button><button id="moveShare" type="button" class="small" hidden>Share the code</button></div>
+      <div id="moveMatch"></div>
+      <p id="moveStatus" class="about" aria-live="polite"></p>
     </div>
     <div class="setblock">
       <h3>Help</h3>
