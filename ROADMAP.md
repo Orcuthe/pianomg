@@ -30,10 +30,29 @@ What is built, what comes next, and ideas parked for later. The original design 
 - **The Alchemy Lab**: calm, untimed brewing from each child's weakest notes (and both notes of a pair they mix up), into four potions: clarity (every landmark lit, the Cs too), mending (repairs a breach), steady hand (wrong keys at the Forge leave no crack) and slowing (raiders stand still). First-try accuracy sets the strength. Before a battle or a hot forging the child chooses potions to take; each works by itself when needed (hands stay on the keys), and any not needed go back on the shelf. Gold buys rare ingredients, shelf space, and potions ready-made (dear).
 - **Traversal**: journeys to music. A made-up tune from the child's notes, one hand at a time (treble for the right, bass for the left), with a backing track; the child plays the gold notes in time, each judged as a sure step, a wobble (early or late), a stumble (a wrong key first) or a splash (missed). Four stages (the last note of each bar, any one note, two a bar, whole bars) and a tempo that creeps up. Gold, and metal and scraps found on the way. A timing check in Settings allows for each piano's or microphone's delay. With the microphone the backing is drums only and the app's own notes are muffled for the listener.
 - **Key Dash**: a race through twenty notes, modelled on Note Rush's game. Six levels plus your own notes, stars by average time per note, best times per player, optional landmark hints, and a clock that can be hidden.
+- **Goals in every game and mode** (both apps): what success is, said before starting and kept on screen, worked out from the real pass marks; a gentle word when it's out of reach this time ("Once more!" in Copy me).
+- **Bluetooth for several tablets** (both apps): a Bluetooth check with a plain verdict, a watchdog that notices a lost link, "Forget" that really lets go, "Let go of the piano" for a clean handover to another tablet, and letting go after a minute in the background.
+- **PianOMG listening**: "I can't hear you" when nothing arrives (Play in time slows then stops; Copy me doesn't mark a silent turn), and notes that light up green, gold or grey as they're judged, with the word ("Perfect!", "A bit early") on the note.
 
-## Next
+## Next: one app, pieces into quests
 
-1. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief.
+Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai/artifact/ErXE4mtGaGgx1yDk21MkXo) (7 December 2026), from Sam's Traditional learning path assessment and his KeyQuest evolution notes. Decided:
+
+- **One app**: KeyQuest sits inside PianOMG behind a KeyQuest button (visible by default; a parent can hide it), sharing pupils, pieces, input and the note record. The KeyQuest app is retired once progress is merged. Nothing is shared between siblings: each pupil has their own quests.
+- **Starting a piece**: Traditional asks "Have you started learning this?"; if so, one Show me play-through at 80% (no stopping, no live marks, "That's as far as I've got") sets where each section starts.
+- **Show me, Play it through, Perform**: one play of the piece with less support each time; Perform (count-in only, no app playing, no live marks, keep going through slips, a cold run, recording) is also KeyQuest's boss fight.
+- **A shared diagnostic engine**: from the score (map, repeats, a probably-hardest bar, tie-safe loops, unpitched notes as taps) and from the playing (why a section went wrong: notes, rhythm, one hand, a join, speed, recovery), choosing the fix.
+- **The Traditional trail**: the teacher's six stages on the piece page, per section, with drop-backs chosen by diagnosis and goals shown for each stage. Plain teacher-style stage names; a pupil can skip ahead a stage.
+- **Quests from a piece**: a piece unlocks as a quest once it has been added in PianOMG and its Listen step completed there. A quest is the trail in costume (opening, gate trials, joins, the climb, the finale), made of existing mini-games seeded with the piece's notes and new ones (rhythm tap, join the joins, hands together, the climb, Perform). Copy me joins KeyQuest: one costume is learning a spell, cast on the boss when those bars are played well in the finale. The boss is defeated at "Great!"; zero mistakes is a Flawless victory.
+- **Many names for each exercise**: each name (with its own idea and graphics, never its own mechanics) is tagged with the environments it suits, so one name can turn up in several. A quest has an environment (fantasy only: forest, sea, mountains, desert ruins to begin) and picks a fitting name for each exercise, preferring ones the pupil hasn't met lately. The trail's stages get fantasy names too. Nothing is hurt: bosses are curses, storms or enchanted giants.
+- **Skipping in KeyQuest**: allowed, but a trial simply skipped pays nothing; one skipped by passing a benchmark or gate pays in full.
+- **Stories without AI**: templates steered by the title's words and the music's character (key, tempo, metre, range).
+
+Build order: one app; starting a piece; the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
+
+## Later
+
+1. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
 2. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
 3. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
 
@@ -71,9 +90,9 @@ The aim, in Sam's words: if the app can monitor and confirm 15 minutes of genuin
 - **How it would be built**: phase 7, with a new package 18 (`@pianomg/practice-plan`, the rules only) on top of packages 1, 2, 7 and 16 and the app (9). Steps: 7.1 players and check-ups, 7.2 today's practice, 7.3 days and weeks and the parents page, 7.4 a summary for the teacher.
 - **Open choices**: what makes a day done, how long a day is, how often to check up, how many pieces at once, the parents' lock, hands separately, and teacher's spots. The plan suggests an answer for each; none is decided yet.
 
-## PianOMG: clearer practice modes and Copy me (in progress)
+## PianOMG: clearer practice modes and Copy me (built)
 
-Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmbDngWYB) (5 December 2026). Step 1 (new mode names and cards, who does what, Join in, hand ticks that always mean your part, "Who's practising?") and step 2 (Copy me, with package 18 `@pianomg/practice-coach`) are built. Perform and guided practice stay parked.
+Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmbDngWYB) (5 December 2026). Step 1 (new mode names and cards, who does what, Join in, hand ticks that always mean your part, "Who's practising?") and step 2 (Copy me, with package 18 `@pianomg/practice-coach`) are built. Perform now comes with the Traditional trail (above); guided practice stays to revisit.
 
 - **Modes as stages of learning a piece**, each saying who does what, by the pupil's name: Listen ("Tom, you listen while I play", with Join in for the practice-partner mode), Copy me, Learn the notes (was Wait for me), Play in time (was Play along), and later Perform.
 - **Who's practising?**: pupil names, with stars and progress kept for each pupil.
