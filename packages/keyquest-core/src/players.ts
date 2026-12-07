@@ -13,6 +13,8 @@ import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
 export interface Player {
   id: string;
   name: string;
+  /** Inside PianOMG: the pupil this player is (their id there). */
+  pupil?: string;
   created: number;
   /** Note records, as `StatsBook.toJSON()` gives them. */
   stats: unknown[];
@@ -197,6 +199,7 @@ export function parseSave(data: unknown): Save {
       journeys: parseJourneys(p.journeys),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
+      ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),
     });
     oneOfEach(players[players.length - 1]!, Array.isArray(p.history));
   }

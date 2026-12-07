@@ -13,7 +13,12 @@ import {
   inputIndicator,
   type InputKind,
   type PianoConnectElement,
+  handedBack,
+  readShared,
+  writeShared,
 } from '@pianomg/piano-connect';
+import { Capacitor } from '@capacitor/core';
+import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { clickTest, runMicCheck } from './mic-check.js';
 import odeToJoy from './pieces/ode-to-joy.musicxml';
 import twinkle from './pieces/twinkle.musicxml';
@@ -54,6 +59,15 @@ async function start() {
   const library = new Library(store, BUILT_INS);
   await library.ensureBuiltIns();
   let prefs = await library.prefs();
+  // Just back from KeyQuest: whoever played there is who's practising here, and no need to ask who.
+  const backFromKeyquest = handedBack();
+  const fromKeyquest = backFromKeyquest ? readShared()?.current : null;
+  if (fromKeyquest && fromKeyquest !== prefs.pupil && prefs.pupils.some((p) => p.id === fromKeyquest)) {
+    await library.choosePupil(fromKeyquest);
+    prefs = await library.prefs();
+  }
+  // KeyQuest is held upright; PianOMG turns freely.
+  if (Capacitor.isNativePlatform()) void ScreenOrientation.unlock().catch(() => undefined);
   applyTheme(prefs.theme);
   library.pupil = prefs.pupil;
 
@@ -394,6 +408,19 @@ async function start() {
       practice.setPrefs(prefs);
     });
   }
+  // KeyQuest: the button (a parent can hide it), and what KeyQuest needs to know when it opens.
+  function showKeyquestLink() {
+    $('toKeyquest').hidden = !prefs.keyquest;
+  }
+  showKeyquestLink();
+  $('toKeyquest').addEventListener('click', () => {
+    writeShared({ pupils: prefs.pupils.map((p) => ({ id: p.id, name: p.name })), current: prefs.pupil, input: prefs.listening });
+  });
+  $<HTMLInputElement>('set-keyquest').checked = prefs.keyquest;
+  $<HTMLInputElement>('set-keyquest').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ keyquest: (e.target as HTMLInputElement).checked });
+    showKeyquestLink();
+  });
   $<HTMLInputElement>('set-showScores').checked = prefs.showScores;
   $<HTMLInputElement>('set-showScores').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ showScores: (e.target as HTMLInputElement).checked });
@@ -609,7 +636,7 @@ async function start() {
 
   // The app asks for a name when it first opens (and each time until one is given), and asks
   // who's practising each time it opens once there is more than one pupil.
-  if (prefs.pupils.length !== 1 && !location.hash.startsWith('#/who')) {
+  if (prefs.pupils.length !== 1 && !location.hash.startsWith('#/who') && !backFromKeyquest) {
     afterWho = location.hash || '#/';
     location.hash = '#/who';
   } else route();

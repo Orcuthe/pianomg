@@ -58,6 +58,9 @@ importers:
       '@capacitor/filesystem':
         specifier: 8.1.6
         version: 8.1.6(@capacitor/core@8.6.2)
+      '@capacitor/screen-orientation':
+        specifier: 8.0.2
+        version: 8.0.2(@capacitor/core@8.6.2)
       '@capacitor/share':
         specifier: 8.0.3
         version: 8.0.3(@capacitor/core@8.6.2)
@@ -262,6 +265,15 @@ importers:
       '@capacitor/core':
         specifier: 8.6.2
         version: 8.6.2
+      '@capacitor/filesystem':
+        specifier: 8.1.6
+        version: 8.1.6(@capacitor/core@8.6.2)
+      '@capacitor/screen-orientation':
+        specifier: 8.0.2
+        version: 8.0.2(@capacitor/core@8.6.2)
+      '@capacitor/share':
+        specifier: 8.0.3
+        version: 8.0.3(@capacitor/core@8.6.2)
       '@pianomg/accompaniment':
         specifier: workspace:^
         version: link:../accompaniment
@@ -317,6 +329,9 @@ importers:
       '@capacitor/cli':
         specifier: 8.6.2
         version: 8.6.2
+      '@pianomg/drill-lab':
+        specifier: workspace:^
+        version: link:../drill-lab
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
@@ -466,6 +481,11 @@ packages:
 
   '@capacitor/filesystem@8.1.6':
     resolution: {integrity: sha512-gDSaxJB85Q4Iy0Ot4Qd/i8bCFK+qkT6RDQdr1Mv51UgWvHJQHXw+kzGP8wniBklakOor4Gh/6r4rEEFd0U+6Ww==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
+  '@capacitor/screen-orientation@8.0.2':
+    resolution: {integrity: sha512-4hC/LBRI3m0Mm3J+U7NyFd3WtQt/GryYgutOqygP1NTw3eAn1p1d+88Z8GwsuGpRj2vxyWySDUJSndXyAfxwUw==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -1667,6 +1687,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.6.2
       '@capacitor/synapse': 1.0.4
+
+  '@capacitor/screen-orientation@8.0.2(@capacitor/core@8.6.2)':
+    dependencies:
+      '@capacitor/core': 8.6.2
 
   '@capacitor/share@8.0.3(@capacitor/core@8.6.2)':
     dependencies:

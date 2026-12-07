@@ -132,6 +132,11 @@ import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
 import { shareFiles } from './share.js';
+import { Capacitor } from '@capacitor/core';
+import { ScreenOrientation } from '@capacitor/screen-orientation';
+import { Share } from '@capacitor/share';
+import { handBack } from '@pianomg/piano-connect';
+import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
@@ -231,10 +236,32 @@ function show(screen: Screen) {
 
 for (const back of document.querySelectorAll<HTMLButtonElement>('.back')) back.addEventListener('click', () => show('home'));
 
+// ---- PianOMG ----
+// Inside the PianOMG app: KeyQuest is held upright, and a button goes back to PianOMG.
+if (store.pianomg) {
+  if (Capacitor.isNativePlatform()) void ScreenOrientation.lock({ orientation: 'portrait' }).catch(() => undefined);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.toPianomg')) {
+    b.hidden = false;
+    b.addEventListener('click', async () => {
+      store.persist();
+      if (Capacitor.isNativePlatform()) await ScreenOrientation.unlock().catch(() => undefined);
+      handBack();
+      location.href = 'index.html';
+    });
+  }
+}
+
 // ---- Players ----
 function renderPlayers() {
+  const inside = !!store.pianomg;
+  // Inside PianOMG the players are its pupils: added and removed there.
+  $('addRow').hidden = inside;
+  $('pupilsNote').hidden = !inside;
+  $('pupilsNote').textContent = store.pupils.length
+    ? 'Everyone practising in PianOMG plays here too. New players are added in PianOMG, as pupils.'
+    : 'Add yourself in PianOMG first ("Who\'s practising?"), then come back to play.';
   $('playerList').replaceChildren(
-    ...store.save.players.map((p) => {
+    ...store.players.map((p) => {
       const b = document.createElement('button');
       b.textContent = p.name;
       b.addEventListener('click', () => {
@@ -353,11 +380,13 @@ function renderSettings() {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(choice === current));
       b.textContent = INPUT_LABELS[kindOf(choice)];
+      // Inside PianOMG the input is PianOMG's, chosen in its Settings.
+      b.disabled = !!store.pianomg && choice !== current;
       b.addEventListener('click', () => chooseInput(choice));
       return b;
     }),
   );
-  $('inputAbout').textContent = INPUT_ABOUT[kindOf(current)];
+  $('inputAbout').textContent = store.pianomg ? `${INPUT_ABOUT[kindOf(current)]} The input is chosen in PianOMG's Settings.` : INPUT_ABOUT[kindOf(current)];
   $('midiBox').hidden = current !== 'midi';
   $('micBox').hidden = current !== 'mic';
   $('timingBox').hidden = current === 'screen';
@@ -395,6 +424,15 @@ $('roomCheck').addEventListener('click', async () => {
 /** Removing a player takes two taps, and says what will be lost. */
 let removing: string | null = null;
 function renderPlayerAdmin() {
+  if (store.pianomg) {
+    const note = document.createElement('p');
+    note.className = 'about';
+    note.textContent = `Players are PianOMG's pupils: ${store.players.map((p) => p.name).join(', ') || 'none yet'}. Add or remove them in PianOMG's Settings.`;
+    $('playerAdmin').replaceChildren(note);
+    renderMove();
+    return;
+  }
+  renderMove();
   const rows = store.save.players.map((p) => {
     const row = document.createElement('div');
     row.className = 'playerrow';
@@ -421,6 +459,89 @@ function renderPlayerAdmin() {
   note.textContent = 'Add players from "Switch player" in the village.';
   $('playerAdmin').replaceChildren(...rows, note);
 }
+
+// ---- Moving progress from the KeyQuest app into PianOMG ----
+// Two apps can't share storage, so the standalone app gives a code, and PianOMG's KeyQuest takes it.
+let matching: Array<{ player: KqPlayer; pupil: string | null }> | null = null;
+function renderMove() {
+  const inside = !!store.pianomg;
+  $('moveTitle').textContent = inside ? 'Bring progress from the KeyQuest app' : 'Move to PianOMG';
+  $('moveAbout').textContent = inside
+    ? 'In the old KeyQuest app, open Settings, "Move to PianOMG", and copy the code. Paste it here, then choose who each player is.'
+    : 'KeyQuest now lives inside PianOMG. This code carries every player\'s gear and progress there: copy it (or share it to yourself), then paste it into KeyQuest\'s Settings inside PianOMG.';
+  const code = $<HTMLTextAreaElement>('moveCode');
+  code.readOnly = !inside;
+  if (!inside) code.value = progressCode(store.save);
+  else if (!matching) code.placeholder = 'Paste the code here';
+  $('moveGo').textContent = inside ? (matching ? 'Bring them in' : 'Read the code') : 'Copy the code';
+  $('moveShare').hidden = inside;
+  renderMatches();
+}
+function renderMatches() {
+  const box = $('moveMatch');
+  if (!matching) return box.replaceChildren();
+  const rows = matching.map((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'playerrow';
+    const label = document.createElement('label');
+    label.textContent = `${m.player.name} (${m.player.gold} gold, ${m.player.inventory.length} item${m.player.inventory.length === 1 ? '' : 's'}) is `;
+    const pick = document.createElement('select');
+    pick.append(new Option('not brought in', ''), ...store.pupils.map((u) => new Option(u.name, u.id, false, u.id === m.pupil)));
+    pick.addEventListener('change', () => {
+      matching![i]!.pupil = pick.value || null;
+    });
+    label.append(pick);
+    row.append(label);
+    return row;
+  });
+  const warn = document.createElement('p');
+  warn.className = 'about';
+  warn.textContent = 'Each pupil chosen takes that player\'s progress, in place of anything they have played here so far.';
+  box.replaceChildren(...rows, warn);
+}
+$('moveGo').addEventListener('click', async () => {
+  const status = $('moveStatus');
+  const code = $<HTMLTextAreaElement>('moveCode');
+  if (!store.pianomg) {
+    code.select();
+    try {
+      await navigator.clipboard.writeText(code.value);
+      status.textContent = 'Copied. Now paste it into KeyQuest\'s Settings inside PianOMG.';
+    } catch {
+      status.textContent = 'Select the code and copy it, or use "Share the code".';
+    }
+    return;
+  }
+  if (!matching) {
+    const save = readProgressCode(code.value);
+    if (!save) {
+      status.textContent = 'That isn\'t a KeyQuest code. Copy all of it from the old app and try again.';
+      return;
+    }
+    if (!store.pupils.length) {
+      status.textContent = 'Add the pupils in PianOMG first, then bring their progress in.';
+      return;
+    }
+    matching = suggestMatches(save, store.pupils);
+    status.textContent = `Found ${save.players.length} player${save.players.length === 1 ? '' : 's'}. Choose who each one is.`;
+    return renderMove();
+  }
+  const n = bringIn(store.save, store.pupils, matching);
+  matching = null;
+  code.value = '';
+  store.choose(store.save.current);
+  status.textContent = n ? `Brought in ${n} player${n === 1 ? '' : 's'}.` : 'Nobody was chosen, so nothing changed.';
+  renderSettings();
+});
+$('moveShare').addEventListener('click', async () => {
+  const text = progressCode(store.save);
+  try {
+    if (Capacitor.isNativePlatform()) await Share.share({ title: 'KeyQuest progress', text, dialogTitle: 'Send the code to yourself' });
+    else await navigator.share?.({ title: 'KeyQuest progress', text });
+  } catch {
+    // Closed the share sheet: nothing to do.
+  }
+});
 
 let reportText = '';
 $('makeReport').addEventListener('click', async () => {
