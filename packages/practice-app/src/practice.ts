@@ -11,6 +11,8 @@ import { boostLowNotes, outputWords, watchOutput, type LowNotes } from './speake
 import { barProgress, learnableSections, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
 import { keepRun, RunRecorder, type RunLog } from './run-log.js';
+import { notesAt, TAP_KEY, tapScore } from './tap-rhythm.js';
+import { rhythmKey } from './trail.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
@@ -303,7 +305,7 @@ export class PracticeScreen {
     const s = this.settings;
     if (!player || !s) return;
     // Show me waits for the pupil for now (see show-me.ts), so drifting off the beat can't wreck it.
-    let mode: PracticeMode = step.activity === 'showme' ? 'wait' : step.activity === 'through' || step.activity === 'perform' || step.activity === 'shape' ? 'along' : step.activity;
+    let mode: PracticeMode = step.activity === 'showme' ? 'wait' : step.activity === 'through' || step.activity === 'perform' || step.activity === 'shape' || step.activity === 'rhythm' ? 'along' : step.activity;
     if (MODES[mode].marked && !this.listening.judging) {
       mode = 'listen';
       if (!s.joinIn) this.setJoinIn(true);
@@ -315,6 +317,7 @@ export class PracticeScreen {
     player.seekToBar(step.bars?.[0] ?? 0);
     if (mode !== 'copy') player.setSpeed(step.speed);
     this.copySectionWanted = mode === 'copy' ? step.section : undefined;
+    this.tapWanted = step.activity === 'rhythm' && mode === 'along';
     this.setPractice(mode);
     // Up to speed with the band: turned on just for this step, if it's off, and back as it was after.
     if (step.band && s.backing === 'off') {
@@ -332,6 +335,11 @@ export class PracticeScreen {
     }
     this.showIntro(words);
     this.showWhy(step);
+    if (this.tapping) {
+      $('introIcon').textContent = '🥁';
+      $('introName').textContent = 'Tap the rhythm';
+      $('introLine').textContent = 'Tap the rhythm of these bars on any key: one tap where each note starts (both hands together are one tap). The click keeps the beat. On rests and long notes, wait.';
+    }
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
   }
@@ -373,6 +381,7 @@ export class PracticeScreen {
   close(): void {
     this.endRecording();
     this.restoreBand();
+    this.leaveTapping();
     this.leaveShowMe();
     this.leavePerform();
     this.player?.pause();
@@ -415,6 +424,7 @@ export class PracticeScreen {
   setPractice(next: PracticeMode, save = true): void {
     this.endRecording();
     this.restoreBand();
+    this.leaveTapping();
     this.leaveShowMe();
     this.leavePerform();
     this.showMeEnd = null;
@@ -540,7 +550,14 @@ export class PracticeScreen {
     } else if (next === 'copy') {
       this.startCopy(player, score, learner);
     } else if (next === 'along') {
-      const scorer = new FlowScorer(score, playerTimeline(player), { hands: learner });
+      // Tap the rhythm: marked on one note per onset, any key counting; the click on while tapping.
+      const tap = this.tapWanted;
+      this.tapWanted = false;
+      if (tap) {
+        this.tapping = { metronome: player.metronomeOn };
+        player.setMetronome(true);
+      }
+      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), { hands: tap ? ['right'] : learner });
       this.scorer = scorer;
       const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
       // What this attempt (or this round of a loop) is marked on: only its own results, and only the bars
@@ -571,6 +588,13 @@ export class PracticeScreen {
             // Nothing marked or said, but the pupil can see it's listening: a count of the notes heard.
             if (r.grade !== 'missed') this.heardQuietly(++quietHeard);
             return;
+          }
+          if (tap) {
+            if (r.grade === 'wrong') return this.say('Only tap where a note starts', 'bad');
+            const mark = r.grade === 'perfect' ? 'perfect' : r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';
+            for (const n of notesAt(score, learner, r.beat)) this.sheet?.markNote(n.start, n.pitch.midi, mark);
+            if (r.rightKey) return this.say(r.rightKey === 'late' ? 'A bit late' : 'A bit early', 'meh');
+            return this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' ? 'bad' : 'meh');
           }
           this.markOnSheet(r);
           // The right key, just too early or late to count: say so, not "Wrong note".
@@ -684,7 +708,7 @@ export class PracticeScreen {
     if (this.wait || this.scorer) this.recordNote(note);
     if (this.copy) this.copy.heard(note);
     else if (this.wait) this.wait.heard(note);
-    else if (this.scorer && this.player?.isPlaying) this.scorer.heard(note);
+    else if (this.scorer && this.player?.isPlaying) this.scorer.heard(this.tapping ? { ...note, midi: TAP_KEY } : note);
   }
 
   /**
@@ -730,6 +754,8 @@ export class PracticeScreen {
   private updateExpected() {
     if (this.listening.mode !== 'mic') return;
     if (this.wait) return this.listening.expect(this.wait.waitingFor);
+    // Tapping: any key will do, so nothing in particular to listen for.
+    if (this.tapping) return this.listening.expect([]);
     const player = this.player;
     const score = this.score;
     if ((!this.scorer && !this.copy?.trying) || !player || !score || !this.settings) return this.listening.expect([]);
@@ -979,7 +1005,7 @@ export class PracticeScreen {
     if (mode === 'copy') return this.coach?.finished ? '' : goalLine('copy', { copyNeeded: this.coach?.tries.needed ?? 2 });
     // The trail's own pass rule for this step, while on it.
     const step = this.step;
-    const onStep = step?.goal && (step.activity === mode || (mode === 'along' && (step.activity === 'through' || step.activity === 'perform'))) && this.onStepBars(step);
+    const onStep = step?.goal && (step.activity === mode || (mode === 'along' && (step.activity === 'through' || step.activity === 'perform' || (step.activity === 'rhythm' && !!this.tapping)))) && this.onStepBars(step);
     if (onStep) return step.goal!;
     if (mode === 'wait' || mode === 'along') return goalLine(mode, { target: this.player?.loop ? this.stepTarget(mode) : null });
     return '';
@@ -1073,7 +1099,8 @@ export class PracticeScreen {
   private stepTarget(mode: 'wait' | 'along'): number {
     const step = this.step;
     const loop = this.player?.loop;
-    if (!step?.bars || step.activity !== mode || !loop) return 100;
+    const activity = step?.activity === 'rhythm' && this.tapping ? 'along' : step?.activity;
+    if (!step?.bars || activity !== mode || !loop) return 100;
     const [from, to] = this.loopBars(loop);
     return from === step.bars[0] && to === step.bars[1] ? GOOD : 100;
   }
@@ -1309,6 +1336,38 @@ export class PracticeScreen {
     this.setBacking(was, false);
   }
 
+  // ---- Tap the rhythm ------------------------------------------------------------
+
+  /** Set by Carry on's rhythm step, for the Play in time set up next. */
+  private tapWanted = false;
+  /** Tapping the rhythm: the click as it was before. */
+  private tapping: { metronome: boolean } | null = null;
+
+  private leaveTapping() {
+    if (!this.tapping) return;
+    this.player?.setMetronome(this.tapping.metronome);
+    this.tapping = null;
+  }
+
+  /** A round of tapping ended: keep the best score for the phrase (it isn't a run of the notes), and say how it went. */
+  private finishTapping(report: Report, show: boolean) {
+    const piece = this.piece;
+    const s = this.settings;
+    const bars = this.step?.activity === 'rhythm' ? this.step.bars : null;
+    this.recordResult(report, 'tap the rhythm');
+    if (show) this.endRecording();
+    if (!piece || !s || !bars) return;
+    const key = rhythmKey(s.youPlay, bars[0], bars[1]);
+    void (async () => {
+      const plan = await this.library.plan(piece.id);
+      const best = Math.max(plan.rhythm?.[key] ?? 0, report.overall);
+      await this.library.savePlan(piece.id, { rhythm: { ...plan.rhythm, [key]: best } });
+      if (!show || piece !== this.piece) return;
+      const line = report.overall >= GOOD ? 'You’ve got the rhythm. Next, the notes.' : 'Listen to the click, and tap only where a note starts. Have another go.';
+      void this.offerNext(`${scoreWord(report.overall)}${this.pct(report.overall)}`, line);
+    })();
+  }
+
   // ---- recordings ------------------------------------------------------------------
 
   /** The run being recorded (what was due, what was played and when), from its first note. */
@@ -1396,6 +1455,7 @@ export class PracticeScreen {
 
   private finishRun(report: Report, mode: 'wait' | 'along', show = true) {
     if (!report.bars.length || !this.piece || !this.settings || !this.player) return;
+    if (this.tapping) return this.finishTapping(report, show);
     const loop = this.player.loop;
     const piece = this.piece;
     const run = {

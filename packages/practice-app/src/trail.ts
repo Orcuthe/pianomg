@@ -28,6 +28,10 @@ export interface TrailInput {
   phrases: readonly Phrase[];
   /** Chunks like an earlier one, by section index. */
   likenesses: ReadonlyMap<number, Likeness>;
+  /** Bars with a rhythm worth tapping before the notes. */
+  rhythmic?: ReadonlySet<number>;
+  /** Tap the rhythm: best scores, by `rhythmKey`. */
+  rhythm?: Readonly<Record<string, number>>;
   /** Tricky spots (0-based bars, inclusive), each with the bar a loop should start on so it never cuts a held note. */
   tricky: ReadonlyArray<{ from: number; to: number; start: number }>;
   sessions: readonly Session[];
@@ -44,9 +48,12 @@ export interface TrailInput {
 }
 
 /** Where a phrase stands on the trail, for the piece page. */
-export type PhraseStage = 'copy' | 'notes' | 'tricky' | 'inTime' | 'join' | 'done';
+export type PhraseStage = 'copy' | 'rhythm' | 'notes' | 'tricky' | 'inTime' | 'join' | 'done';
 
 export const GOOD = 90;
+
+/** The key Tap the rhythm's best score is kept under in the plan. */
+export const rhythmKey = (hands: HandChoice, from: number, to: number): string => `${hands}:${from}-${to}`;
 const OK = 70;
 const SLOWEST = 0.6;
 
@@ -155,8 +162,15 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       }
     }
 
-    // Hands together: the notes over the whole phrase, at the pupil's own pace.
+    // Tap the rhythm of the phrase (any key, with the click), where it's more than plain crotchets and minims.
     const notes = runsOn(sessions, hands, 'wait', p.from, p.to);
+    const rhythmic = input.rhythmic && Array.from({ length: p.to - p.from + 1 }, (_, k) => p.from + k).some((b) => input.rhythmic!.has(b));
+    if (!along.length && !noneFromScratch && !notes.length && rhythmic && (input.rhythm?.[rhythmKey(hands, p.from, p.to)] ?? 0) < GOOD) {
+      take({ activity: 'rhythm', bars: [p.from, p.to], speed: 0.8, section: mine[0], why: `Tap the rhythm of ${words} on any key, with the click`, goal: '“Great!” once and this step is done.' }, p.index, 'rhythm');
+      continue;
+    }
+
+    // Hands together: the notes over the whole phrase, at the pupil's own pace.
     if (!along.length && !noneFromScratch && !notes.some((r) => r.score >= GOOD)) {
       take({ activity: 'wait', bars: [p.from, p.to], speed: 1, section: mine[0], why: `Hands together: every note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' }, p.index, 'notes');
       continue;

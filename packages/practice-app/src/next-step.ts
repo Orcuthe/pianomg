@@ -21,7 +21,7 @@ export interface Step {
    * `perform` is the whole piece with no help (nothing marked or said while playing). `shape` is Shape it's
    * checklist, on the piece page.
    */
-  activity: PracticeMode | 'through' | 'showme' | 'perform' | 'shape';
+  activity: PracticeMode | 'through' | 'showme' | 'perform' | 'shape' | 'rhythm';
   /** Play with the backing band, if it's off (just for this step). */
   band?: boolean;
   /** The bars (0-based, inclusive) it works on; null for the whole piece. */

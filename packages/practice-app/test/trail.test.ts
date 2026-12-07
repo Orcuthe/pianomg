@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { findSections, loadScore } from '@pianomg/score-model';
 import type { Session } from '../src/library.js';
 import { pieceStructure } from '../src/structure.js';
-import { trailStages, trailStep, type TrailInput } from '../src/trail.js';
+import { rhythmKey, trailStages, trailStep, type TrailInput } from '../src/trail.js';
 
 const hip = loadScore(readFileSync('../piece-diagnosis/test/fixtures/hip-hop.musicxml', 'utf8'));
 const sections = findSections(hip);
@@ -38,8 +38,23 @@ describe('the Traditional trail, on Hip-hop', () => {
     expect(trailStep(input())).toMatchObject({ activity: 'copy', bars: [0, 1], section: 0 });
   });
 
+  it('then tap the rhythm of the first phrase, bars 1-8, as it has quick and off-beat notes', () => {
+    const copied = { copy: { from: 8, to: 9, speed: 0.6, finished: false } };
+    expect(trailStep(input(copied))).toMatchObject({ activity: 'rhythm', bars: [0, 7], speed: 0.8 });
+    expect(trailStages(input(copied))[0]).toBe('rhythm');
+    // Not done until "Great!"; then the notes.
+    expect(trailStep(input({ ...copied, rhythm: { [rhythmKey('both', 0, 7)]: 80 } })).activity).toBe('rhythm');
+    expect(trailStep(input({ ...copied, rhythm: { [rhythmKey('both', 0, 7)]: 92 } })).activity).toBe('wait');
+    // Kept per hands: the right hand alone taps its own rhythm.
+    expect(trailStep(input({ ...copied, hands: 'right', rhythm: { [rhythmKey('both', 0, 7)]: 92 } })).activity).toBe('rhythm');
+  });
+
+  it('skips tapping where the rhythm is plain crotchets and minims', () => {
+    expect(trailStep(input({ copy: { from: 8, to: 9, speed: 0.6, finished: false }, rhythmic: new Set() }))).toMatchObject({ activity: 'wait', bars: [0, 7] });
+  });
+
   it('then the notes over the whole first phrase, bars 1-8', () => {
-    expect(trailStep(input({ copy: { from: 8, to: 9, speed: 0.6, finished: false } }))).toMatchObject({ activity: 'wait', bars: [0, 7] });
+    expect(trailStep(input({ copy: { from: 8, to: 9, speed: 0.6, finished: false }, rhythm: { [rhythmKey('both', 0, 7)]: 95 } }))).toMatchObject({ activity: 'wait', bars: [0, 7] });
   });
 
   it('then the tricky spot, bar 4, on its own, slowly in time', () => {
