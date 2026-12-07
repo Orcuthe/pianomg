@@ -68,11 +68,12 @@ Build order: one app; starting a piece; (the Bluetooth review, above, comes next
 
 Ideas taken from an assessment of how Yousician teaches and measures piano playing. It reads as a second-hand summary, so details are to be checked as we go.
 
-1. **Holding notes for their length.** Judge when a note is let go, not only when it starts: a minim played as a crotchet isn't right. On the falling notes, a held note's bar fills as it's held; let go early and the rest stays unfilled. The digital piano already reports releases; the microphone can only roughly.
-2. **Seeing each hit.** Builds on what's there (on the sheet a hit note turns green and swells, early or late amber, missed grey, with the floating word):
-   - On the falling notes, a hit bar turns green with the same brief swell, and fills while held (item 1); a missed one greys.
-   - On the keyboard, the key lights green when it's the right note (a wrong one already lights red).
-   - A run of good notes in a row turns hits gold. Gold means success only: early or late notes are amber (changed December 2026).
+1. **Holding notes for their length.** Judge when a note is let go, not only when it starts: a minim played as a crotchet isn't right. On the falling notes, a held note's bar fills as it's held; let go early and the fill stops there, the rest grey if a little short, red if cut off very early (and it counts for less). The digital piano already reports releases; the microphone can only roughly.
+2. **Seeing each hit.** Colour says whether the note was right, the word says the timing. On the sheet this is built (December 2026): perfect gold, right green, early or late green with a smaller swell and the word in amber, missed grey. Still to do:
+   - On the falling notes, a hit bar turns green (gold if perfect) with the same brief swell, and fills while held (item 1); a missed one greys. Played early, the key lights and the fill starts just ahead of the play line; played late, the bar's front edge greys until the note comes, then the rest fills green from the play line.
+   - On the keyboard, the key lights green when it's the right note (a wrong one already lights red, for as long as it's held, showing a semitone sharp or flat).
+   - A stray extra key alongside a right chord leaves the chord green and lights only the stray key red.
+   - A run of good notes in a row makes the gold richer.
    - Where notes are coloured by hand, a hit glows rather than losing its hand colour before it's played.
 3. **Gold for a flawless section.** Above "Great!": every note right and tightly in time earns a section a gold mark (KeyQuest's Flawless victory is the same idea).
 4. **Coming back for missing stars.** Pieces with stars still to win are suggested again later, alongside the light rotation of learnt pieces.
