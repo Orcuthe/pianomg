@@ -438,7 +438,7 @@ export class PracticeScreen {
       /** The learner finished the loop, and the music is playing on to its end before going round. */
       let wrapping = false;
       let rounds = 0;
-      /** Steps where a wrong key came first: their notes go amber, not green. */
+      /** Steps where a wrong key came first: green once found (it's the right note), but with the smaller swell. */
       const stumbled = new Set<number>();
       this.unhook.push(
         wait.on('correct', (e) => {
@@ -1488,8 +1488,11 @@ export class PracticeScreen {
       cursor: cssColour('--cursor'),
       loop: cssColour('--loopBand'),
       wrong: cssColour('--wrong'),
+      perfect: cssColour('--gold'),
       hit: cssColour('--ok'),
-      close: cssColour('--warn'),
+      // A right note early or late is still green: the word says the timing.
+      close: cssColour('--ok'),
+      timing: cssColour('--warn'),
       // Grey, not red: the right hand's notes are already red-orange.
       missed: cssColour('--muted'),
       suggested: cssColour('--muted'),
@@ -1633,10 +1636,11 @@ export class PracticeScreen {
     play.disabled = $<HTMLButtonElement>('restart').disabled = !this.player;
   }
 
-  /** Colour a judged note on the sheet: green right, amber a bit early or late, red missed. */
+  /** Colour a judged note on the sheet: gold perfect, green right (early or late too, the word in amber), grey missed. */
   private markOnSheet(r: NoteResult) {
     if (!this.sheet || r.grade === 'wrong') return;
-    const mark = r.grade === 'perfect' || r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';
+    // Gold for perfect, green for any right note (early or late too: the word says so), grey for missed.
+    const mark = r.grade === 'perfect' ? 'perfect' : r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';
     // The word goes on the note itself, as it's played; missed notes just go grey.
     const label = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: undefined }[r.grade];
     this.sheet.markNote(r.beat, r.midi, mark, label);

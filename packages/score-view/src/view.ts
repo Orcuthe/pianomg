@@ -55,10 +55,17 @@ export interface ScoreViewColors {
   suggested: string;
   /** The fixed play line of the `line` layout. */
   playLine: string;
+  /** A note played right and dead on time: gold, the success colour. */
+  perfect: string;
   /** A note played right and in time. */
   hit: string;
-  /** The right note, a little early or late. */
+  /**
+   * The right note, a little early or late. The note was accepted, so by default this is the same green as
+   * `hit`; the timing is told by the word, in `timing`.
+   */
   close: string;
+  /** The floating word for a note a little early or late ("A bit early"). */
+  timing: string;
   /** A note that was due and not played. */
   missed: string;
 }
@@ -112,13 +119,22 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   wrong: '#c2187a',
   suggested: '#6b6b7b',
   playLine: 'rgba(242, 84, 45, 0.85)',
+  perfect: '#e0a800',
   hit: '#17a34a',
-  close: '#e07b00',
+  close: '#17a34a',
+  timing: '#e07b00',
   missed: '#d32f2f',
 };
 
-/** How a note the learner was due to play went: right, close (early or late), or missed. */
-export type NoteMark = 'hit' | 'close' | 'missed';
+/** How a note the learner was due to play went: perfect (right, dead on time), right, close (right but early or late), or missed. */
+export type NoteMark = 'perfect' | 'hit' | 'close' | 'missed';
+
+/** How much a marked note swells, and for how long: most for a perfect note, least for an early or late one. */
+const SWELL: Record<Exclude<NoteMark, 'missed'>, { scale: number; ms: number }> = {
+  perfect: { scale: 1.75, ms: 460 },
+  hit: { scale: 1.55, ms: 380 },
+  close: { scale: 1.3, ms: 300 },
+};
 
 /** Options for `showLoop`. */
 export interface LoopLayoutOptions {
@@ -355,8 +371,9 @@ export class ScoreView {
   }
 
   /**
-   * Colour how a due note went: `hit` green, `close` amber (early or late), `missed` red. A hit or a
-   * close one also swells for a moment, so it's seen as it happens. `beat` and `midi` are the note's
+   * Colour how a due note went: `perfect` gold, `hit` green, `close` (right, but early or late) green with a
+   * smaller swell and its word in the timing colour, `missed` red by default. Played notes swell for a moment, so
+   * they're seen as they happen: the right note is told by the colour, the timing by the word. `beat` and `midi` are the note's
    * in the score; on a written-out loop the mark goes on the round the cursor is in. The marks stay
    * until `clearNoteMarks()` or the sheet is redrawn. `label` ("Perfect!", "A bit early") is written
    * at a slant just above the note, and drifts up and fades, with a faint copy of the notehead.
@@ -365,7 +382,7 @@ export class ScoreView {
     const heads = this.noteheadsAt(beat, midi);
     if (heads.length === 0) return;
     const colour = this.options.colors[mark];
-    if (mark !== 'missed') this.floatUp(heads[0]!, colour, label);
+    if (mark !== 'missed') this.floatUp(heads[0]!, colour, label, mark === 'close' ? this.options.colors.timing : colour);
     for (const el of heads) {
       this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke') });
       el.setAttribute('fill', colour);
@@ -374,7 +391,8 @@ export class ScoreView {
       if (mark !== 'missed' && typeof html.animate === 'function') {
         html.style.transformBox = 'fill-box';
         html.style.transformOrigin = 'center';
-        html.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.55)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+        const swell = SWELL[mark];
+        html.animate([{ transform: 'scale(1)' }, { transform: `scale(${swell.scale})`, offset: 0.35 }, { transform: 'scale(1)' }], { duration: swell.ms, easing: 'ease-out' });
       }
     }
   }
@@ -383,7 +401,7 @@ export class ScoreView {
    * A faint copy of the notehead and the word, rising and fading from the note, like a spark off it.
    * Drawn in the sheet's own SVG, so on the moving line layout it travels with the music.
    */
-  private floatUp(head: Element, colour: string, label?: string): void {
+  private floatUp(head: Element, colour: string, label?: string, wordColour = colour): void {
     const svg = this.svg();
     if (!svg || typeof (head as SVGGraphicsElement).getBBox !== 'function') return;
     let box: DOMRect;
@@ -416,7 +434,7 @@ export class ScoreView {
       text.setAttribute('font-size', String(size));
       text.setAttribute('font-family', 'system-ui, sans-serif');
       text.setAttribute('font-weight', '700');
-      text.setAttribute('fill', colour);
+      text.setAttribute('fill', wordColour);
       // A pale outline, so the word reads over the stave lines.
       text.setAttribute('stroke', 'rgba(255,255,255,0.9)');
       text.setAttribute('stroke-width', String(size * 0.22));
