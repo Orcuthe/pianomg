@@ -61,6 +61,8 @@ export interface TuneNote {
   note: DrillNote;
   /** The child's note: marked in gold, not played by the app. */
   child: boolean;
+  /** A rest (the Crystal Caves' rhythms): nothing sounds, nothing to play. */
+  rest?: boolean;
 }
 
 export interface Tune {

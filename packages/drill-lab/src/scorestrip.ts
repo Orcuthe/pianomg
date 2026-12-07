@@ -1,10 +1,11 @@
-import { Accidental, Formatter, Renderer, Stave, StaveNote, Voice } from 'vexflow/bravura';
-import type { StepResult, Tune, TuneNote } from '@pianomg/keyquest-core';
+import { Accidental, Beam, Dot, Formatter, Renderer, Stave, StaveNote, Voice } from 'vexflow/bravura';
+import type { StepResult, TapResult, Tune, TuneNote } from '@pianomg/keyquest-core';
 
 const INK = '#16161d';
 const GOLD = '#c08a00';
-const RESULT: Record<StepResult, string> = { sure: '#1d7a46', wobble: '#d48a00', stumble: '#d0312d', splash: '#d0312d' };
-const DURATION: Record<number, string> = { 1: 'q', 2: 'h', 4: 'w' };
+type Result = StepResult | TapResult;
+const RESULT: Record<Result, string> = { sure: '#1d7a46', wobble: '#d48a00', stumble: '#d0312d', splash: '#d0312d', missed: '#8a94a0' };
+const DURATION: Record<number, string> = { 0.5: '8', 1: 'q', 1.5: 'qd', 2: 'h', 3: 'hd', 4: 'w' };
 
 function vexKey(n: TuneNote): string {
   const p = n.note.pitch;
@@ -23,7 +24,9 @@ export class ScoreStrip {
   private readonly cursor: HTMLDivElement;
   private readonly sheet: HTMLDivElement;
   private tune: Tune | null = null;
-  private results = new Map<TuneNote, StepResult>();
+  private results = new Map<TuneNote, Result>();
+  /** A rhythm to tap (the Crystal Caves): one line, no clef, quavers beamed. */
+  private rhythm = false;
   maxHeight: number | null = null;
   /** Where the line sits across the view. */
   private static readonly LINE = 0.3;
@@ -43,15 +46,16 @@ export class ScoreStrip {
   /** The sheet x under the line now. */
   private nowX = 0;
 
-  start(tune: Tune): void {
+  start(tune: Tune, options: { rhythm?: boolean } = {}): void {
     this.tune = tune;
+    this.rhythm = !!options.rhythm;
     this.results.clear();
     this.taps = [];
     this.draw();
     this.at(0, 0);
   }
 
-  mark(note: TuneNote, result: StepResult): void {
+  mark(note: TuneNote, result: Result): void {
     this.results.set(note, result);
     this.draw();
   }
@@ -111,14 +115,32 @@ export class ScoreStrip {
     ctx.scale(scale, scale);
     let x = 10;
     for (let b = 0; b < bars; b++) {
-      const stave = new Stave(x, 10, barW + (b === 0 ? firstExtra : 0));
-      if (b === 0) stave.addClef(clef).addTimeSignature('4/4');
+      const rhythm = this.rhythm;
+      const stave = new Stave(x, rhythm ? 50 : 10, barW + (b === 0 ? firstExtra : 0), rhythm ? { numLines: 1 } : {});
+      if (b === 0 && !rhythm) stave.addClef(clef).addTimeSignature('4/4');
       if (b === bars - 1) stave.setEndBarType(3); // END
       stave.setContext(ctx).draw();
+      const lineY = stave.getYForLine(0);
+      // One line has no height for bar lines to show: draw them across it.
+      if (rhythm) {
+        ctx.save();
+        ctx.setLineWidth(b === bars - 1 ? 3 : 1.4);
+        ctx.beginPath();
+        const end = stave.getX() + stave.getWidth();
+        ctx.moveTo(end, lineY - 14);
+        ctx.lineTo(end, lineY + 14);
+        ctx.stroke();
+        ctx.restore();
+      }
       const notes = tune.notes.filter((n) => n.bar === b);
       const vex = notes.map((n) => {
-        const sn = new StaveNote({ keys: [vexKey(n)], duration: DURATION[n.length] ?? 'q', clef, autoStem: true });
-        if (n.note.pitch.alter !== 0) sn.addModifier(new Accidental(n.note.pitch.alter > 0 ? '#' : 'b'), 0);
+        const base = DURATION[n.length] ?? 'q';
+        const duration = `${base}${n.rest ? 'r' : ''}`;
+        const sn = rhythm
+          ? new StaveNote({ keys: ['f/5'], duration, clef: 'treble', stemDirection: 1 })
+          : new StaveNote({ keys: [vexKey(n)], duration, clef, autoStem: true });
+        if (n.length === 1.5 || n.length === 3) Dot.buildAndAttach([sn], { all: true });
+        if (!rhythm && n.note.pitch.alter !== 0) sn.addModifier(new Accidental(n.note.pitch.alter > 0 ? '#' : 'b'), 0);
         const result = this.results.get(n);
         const colour = result ? RESULT[result] : n.child ? GOLD : INK;
         sn.setStyle({ fillStyle: colour, strokeStyle: colour });
@@ -126,11 +148,22 @@ export class ScoreStrip {
       });
       const voice = new Voice({ numBeats: 4, beatValue: 4 });
       voice.addTickables(vex);
+      // Quavers beamed in pairs on each beat.
+      const beams = rhythm ? Beam.generateBeams(vex.filter((v) => !v.isRest()), { stemDirection: 1 }) : [];
       new Formatter().joinVoices([voice]).format([voice], stave.getNoteEndX() - stave.getNoteStartX() - 14);
       voice.draw(ctx, stave);
+      for (const beam of beams) beam.setContext(ctx).draw();
       // The child's notes: a soft gold band through them, so they're easy to spot.
       notes.forEach((n, k) => {
         if (!n.child || this.results.has(n)) return;
+        if (rhythm) {
+          const nx = vex[k]!.getAbsoluteX();
+          ctx.save();
+          ctx.setFillStyle('rgba(240,180,0,0.18)');
+          ctx.fillRect(nx - 5, lineY - 48, 22, 60);
+          ctx.restore();
+          return;
+        }
         const nx = vex[k]!.getAbsoluteX();
         ctx.save();
         ctx.setFillStyle('rgba(240,180,0,0.18)');
