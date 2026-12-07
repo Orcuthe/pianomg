@@ -98,16 +98,15 @@ describe('the Traditional trail, on Hip-hop', () => {
     expect(trailStep(input({ listened: [], started: 'most', showMe }))).toMatchObject({ activity: 'along', bars: [0, 7], speed: 0.9 });
   });
 
-  it('ends with Shape it, the whole piece at full speed, then Perform', () => {
+  it('ends with Shape it, then the whole piece at full speed with the band (Perform stood down for now)', () => {
     const showMe = { at: 1, speed: 0.8, sections: sections.filter((s) => s.repeatOf === undefined).map((s) => ({ index: s.index, score: 95 })) };
     const phrases = structure.phrases;
     const all = phrases.flatMap((p, i) => [run('along', p.from, p.to, 95, 1), ...(i ? [run('along', phrases[i - 1]!.to, p.from, 95), run('along', phrases[i - 1]!.to, p.from, 95)] : [])]);
     const base = input({ started: 'most', showMe, sessions: all });
     expect(trailStages(base).every((s) => s === 'done')).toBe(true);
     expect(trailStep(base).activity).toBe('shape');
-    expect(trailStep({ ...base, shaped: true }).activity).toBe('through');
+    expect(trailStep({ ...base, shaped: true })).toMatchObject({ activity: 'through', band: true, why: expect.stringMatching(/Up to speed/) });
     const whole = run('along', 0, 29, 95, 1);
-    expect(trailStep({ ...base, shaped: true, sessions: [...all, whole] }).activity).toBe('perform');
-    expect(trailStep({ ...base, shaped: true, sessions: [...all, whole, run('along', 0, 29, 93, 1, { perform: true })] }).why).toMatch(/Learnt!/);
+    expect(trailStep({ ...base, shaped: true, sessions: [...all, whole] })).toMatchObject({ activity: 'through', band: true, why: expect.stringMatching(/Learnt!/) });
   });
 });

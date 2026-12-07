@@ -235,7 +235,7 @@ export class PiecePage {
               const words = stage === 'done' ? '✓' : i === first ? STAGE_WORDS[stage] : '·';
               return `<li${i === first ? ' class="now"' : ''}><b>Bars ${esc(score.measures[p.from]?.number ?? '')}–${esc(score.measures[p.to]?.number ?? '')}</b><span>${words}</span></li>`;
             })
-            .join('')}<li class="muted">then Shape it${this.plan.shaped ? ' ✓' : ''} · Up to speed · Perform</li></ul>`
+            .join('')}<li class="muted">then Shape it${this.plan.shaped ? ' ✓' : ''} · Up to speed with the band</li></ul>`
         : '';
     $('ppProgress').innerHTML =
       (trail || `<ul>${progress.map((p) => `<li><b>${esc(sectionName(p.section))}</b>${stars(p.best)}</li>`).join('')}</ul>`) +

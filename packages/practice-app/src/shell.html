@@ -839,6 +839,11 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <div class="row"><label class="check"><input type="checkbox" id="timingCheck">Show the playback check over the music</label><button id="copyTimingCheck" type="button">Copy results</button><span id="timingCheckStatus" class="muted" aria-live="polite"></span></div>
           </div>
           <div class="advPart">
+            <h3>Practice recordings</h3>
+            <p class="muted">The app keeps the last 20 marked runs: which notes were due, and which keys were pressed and released, when. Send them to help tune how playing is marked. Nothing else is in them.</p>
+            <div class="row"><button id="sendRuns" type="button">Send practice recordings</button><span id="runsStatus" class="muted" aria-live="polite"></span></div>
+          </div>
+          <div class="advPart">
             <h3>Compatibility report</h3>
             <p class="muted">If the piano won’t connect, or something else isn’t working, make a report and send it: it says what this device can do and what happened, with nothing personal in it.</p>
             <div class="row"><button id="makeReport" type="button">Make a compatibility report</button></div>

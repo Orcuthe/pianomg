@@ -10,6 +10,7 @@ import type { AudioOutput } from '@pianomg/native-midi';
 import { boostLowNotes, outputWords, watchOutput, type LowNotes } from './speakers.js';
 import { barProgress, learnableSections, nextSection, runSections, sectionProgress, shownFor, starLimit, type Backing, type HandChoice, type KeySound, type Library, type Listening, type PieceRecord, type PieceSettings, type PracticeMode, type Prefs, type Shown } from './library.js';
 import type { HeardNote, ListeningSwitch } from './listening.js';
+import { keepRun, RunRecorder, type RunLog } from './run-log.js';
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
@@ -18,7 +19,7 @@ import { GOOD, type Step } from './next-step.js';
 import { diagnoseSection, type ProblemKind, type SectionDiagnosis } from '@pianomg/piece-diagnosis';
 import { copyMeSections } from './structure.js';
 import { cardFor, lightFormStrip, openCard, showFormStrip } from './card-view.js';
-import { LEVEL_WORDS, showMeScores, startLevel, type ShowMeResult } from './show-me.js';
+import { barSeconds, LEVEL_WORDS, SECURED, showMeScores, startLevel, STEADY_ENOUGH, TOGETHER, type BarPace, type ShowMeResult } from './show-me.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { carryOn, stepWords, timeWords } from './piece-page.js';
 import { WRONG_NOTE_SECONDS, describeWrong, showsWrongNotes, type WrongNote } from './wrong-notes.js';
@@ -301,7 +302,8 @@ export class PracticeScreen {
     const player = this.player;
     const s = this.settings;
     if (!player || !s) return;
-    let mode: PracticeMode = step.activity === 'through' || step.activity === 'showme' || step.activity === 'perform' || step.activity === 'shape' ? 'along' : step.activity;
+    // Show me waits for the pupil for now (see show-me.ts), so drifting off the beat can't wreck it.
+    let mode: PracticeMode = step.activity === 'showme' ? 'wait' : step.activity === 'through' || step.activity === 'perform' || step.activity === 'shape' ? 'along' : step.activity;
     if (MODES[mode].marked && !this.listening.judging) {
       mode = 'listen';
       if (!s.joinIn) this.setJoinIn(true);
@@ -314,8 +316,13 @@ export class PracticeScreen {
     if (mode !== 'copy') player.setSpeed(step.speed);
     this.copySectionWanted = mode === 'copy' ? step.section : undefined;
     this.setPractice(mode);
+    // Up to speed with the band: turned on just for this step, if it's off, and back as it was after.
+    if (step.band && s.backing === 'off') {
+      this.bandWas = 'off';
+      this.setBacking(this.listening.mode === 'mic' ? 'drums' : 'band', false);
+    }
     const words = this.score ? stepWords(step, this.score, s.youPlay) : '';
-    if (step.activity === 'showme' && mode === 'along') return this.startShowMe(words);
+    if (step.activity === 'showme' && mode === 'wait') return this.startShowMe(words);
     if (step.activity === 'perform' && mode === 'along') return this.startPerform(words);
     if (now) {
       // Straight on (Next, in the same activity): say what's happening and go, with the usual count-in.
@@ -364,6 +371,8 @@ export class PracticeScreen {
 
   /** Leave the piece: stop playing and let go of everything. */
   close(): void {
+    this.endRecording();
+    this.restoreBand();
     this.leaveShowMe();
     this.leavePerform();
     this.player?.pause();
@@ -404,6 +413,8 @@ export class PracticeScreen {
   // ---- practising --------------------------------------------------------------
 
   setPractice(next: PracticeMode, save = true): void {
+    this.endRecording();
+    this.restoreBand();
     this.leaveShowMe();
     this.leavePerform();
     this.showMeEnd = null;
@@ -440,14 +451,23 @@ export class PracticeScreen {
       let rounds = 0;
       /** Steps where a wrong key came first: green once found (it's the right note), but with the smaller swell. */
       const stumbled = new Set<number>();
+      // Show me: nothing marked or said while playing, just a count of notes heard; the marks go on at the end.
+      let quietHeard = 0;
+      const quietMarks: Array<[number, number, 'hit' | 'close']> = [];
+      this.heardQuietly(0);
       this.unhook.push(
         wait.on('correct', (e) => {
+          if (this.showMe) {
+            quietMarks.push([e.step.beat, e.midi, stumbled.has(e.step.index) ? 'close' : 'hit']);
+            return this.heardQuietly(++quietHeard);
+          }
           this.sheet?.markNote(e.step.beat, e.midi, stumbled.has(e.step.index) ? 'close' : 'hit');
           this.clearWrong();
           if (e.remaining.length) this.say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good');
         }),
         wait.on('wrong', (e) => {
           stumbled.add(e.step.index);
+          if (this.showMe) return this.heardQuietly(++quietHeard);
           const due = e.step.notes.filter((n) => wait.waitingFor.includes(n.pitch.midi)).map((n) => n.pitch);
           const wrong = describeWrong(e.midi, due, score.measures[e.step.measureIndex]?.keyFifths);
           this.showWrong(wrong, 'wait');
@@ -459,7 +479,7 @@ export class PracticeScreen {
           if (player.isPlaying && e.step.beat > player.position + 0.25) player.seek(e.step.beat);
           if (!wrapping) this.syncMusic();
           this.updateExpected();
-          if (e.next) this.say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good');
+          if (e.next && !this.showMe) this.say(`Yes! Now ${wait.waitingFor.map(noteName).join(' and ')}.`, 'good');
         }),
         wait.on('loop', () => {
           const report = waitReport(score, wait.results);
@@ -486,6 +506,7 @@ export class PracticeScreen {
           this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} ${roundAgainLine('wait', target)}`, report.overall >= 80 ? 'good' : 'meh');
         }),
         wait.on('finished', (e) => {
+          if (this.showMe) return this.showMe.end(true);
           this.say('You reached the end!', 'good');
           this.finishRun(waitReport(score, e.bars), 'wait');
         }),
@@ -503,6 +524,17 @@ export class PracticeScreen {
         }),
         () => player.holdAt(null),
       );
+      // How Show me ends: at the end of the piece, or "That's as far as I've got" (the bar waiting isn't counted).
+      this.showMeEnd = (atEnd) => {
+        player.pause();
+        const waitingIn = score.measures.findIndex((m) => m.start + m.duration > wait.position + 1e-6);
+        const reachedTo = atEnd || waitingIn < 0 ? score.measures.length - 1 : waitingIn - 1;
+        const results = wait.results.filter((b) => b.measureIndex <= reachedTo);
+        const pace = new Map(results.filter((b) => b.steps > 0).map((b) => [b.measureIndex, { seconds: b.seconds, expected: barSeconds(score, b.measureIndex, player.speed) }]));
+        const right = results.reduce((n, b) => n + b.steps, 0);
+        const wrong = results.reduce((n, b) => n + b.wrong, 0);
+        this.finishShowMe(waitReport(score, results).bars, reachedTo, { pace, right, wrong, marks: quietMarks.filter(([beat]) => beat < (score.measures[reachedTo]?.start ?? 0) + (score.measures[reachedTo]?.duration ?? 0)) });
+      };
     } else if (next === 'listen') {
       this.noteListening(player, score);
     } else if (next === 'copy') {
@@ -638,13 +670,18 @@ export class PracticeScreen {
   }
 
   private heard(note: HeardNote) {
-    if (note.type !== 'on') return;
+    if (note.type !== 'on') {
+      // Releases aren't marked yet, but they're recorded: how long notes are held matters for the timing work.
+      if (note.type === 'off' && this.recorder) this.recorder.heard(note, this.player?.isPlaying ? this.player.position : null);
+      return;
+    }
     // Something arrived from the input, right or wrong: it can hear.
     this.guard.heard(performance.now() / 1000);
     if (this.cantHearShown) this.hideCantHear(true);
     // A sheet or card is open (Start, Next): a note there is for its button (middle C), not the music.
     if (document.querySelector('dialog[open]')) return;
     this.endIntro();
+    if (this.wait || this.scorer) this.recordNote(note);
     if (this.copy) this.copy.heard(note);
     else if (this.wait) this.wait.heard(note);
     else if (this.scorer && this.player?.isPlaying) this.scorer.heard(note);
@@ -758,7 +795,8 @@ export class PracticeScreen {
   }
 
   private prompt() {
-    if (this.intro || !this.wait || this.wait.finished) return;
+    // Show me measures: it doesn't say which notes come next.
+    if (this.intro || this.showMe || !this.wait || this.wait.finished) return;
     this.say(`Play ${this.wait.waitingFor.map(noteName).join(' and ')}`, '');
   }
 
@@ -1118,7 +1156,8 @@ export class PracticeScreen {
     const end = this.showMeEnd;
     if (!player || !end) return;
     this.showMe = { metronome: player.metronomeOn, end };
-    player.setMetronome(true);
+    // The music waits for the pupil, so no click to keep up with.
+    player.setMetronome(false);
     document.body.dataset.showme = 'true';
     this.say('', '');
     this.showIntro(words);
@@ -1127,7 +1166,7 @@ export class PracticeScreen {
     if (this.step) this.showWhy(this.step);
     $('introIcon').textContent = '🎹';
     $('introName').textContent = 'Show me what you can do';
-    $('introLine').textContent = 'Play the whole piece, both hands, as well as you can. I won’t say anything while you play – I’ll just listen, and tell you how it went at the end. Keep going, and don’t worry about slips.';
+    $('introLine').textContent = 'Play the whole piece, both hands, as well as you can, keeping to the beat if you can. The music waits for you. I won’t say anything while you play – I’ll just listen, and tell you how it went at the end. Keep going, and don’t worry about slips.';
     this.showGoal();
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
@@ -1176,7 +1215,7 @@ export class PracticeScreen {
   }
 
   /** Show me ended: keep each section's score, and say where each one starts. */
-  private finishShowMe(bars: Report['bars'], reachedTo: number) {
+  private finishShowMe(bars: Report['bars'], reachedTo: number, waited?: { pace: Map<number, BarPace>; right: number; wrong: number; marks: Array<[number, number, 'hit' | 'close']> }) {
     const piece = this.piece;
     const score = this.score;
     const player = this.player;
@@ -1197,38 +1236,58 @@ export class PracticeScreen {
       void this.offerNext();
       return;
     }
+    const pace = waited ? [...waited.pace.entries()].map(([bar, p]) => `${bar}:${(p.seconds / p.expected).toFixed(2)}`).join(' ') : '';
+    this.recordResult({ overall: bars.length ? Math.round(bars.reduce((s, b) => s + b.score, 0) / bars.length) : 0, bars }, `reached bar index ${reachedTo}${pace ? `; time taken over time due, by bar index: ${pace}` : ''}`);
+    this.endRecording();
     const sections = this.sections.length ? this.sections : [wholePiece(score)];
-    const result: ShowMeResult = { at: Date.now(), speed: player.speed, sections: showMeScores(bars, sections, reachedTo) };
+    const result: ShowMeResult = { at: Date.now(), speed: player.speed, sections: showMeScores(bars, sections, reachedTo, waited?.pace) };
     void (async () => {
       await this.library.savePlan(piece.id, { showMe: result });
       if (piece !== this.piece) return;
       this.lastReport = null;
       // How it went, now that it's over: a word for the whole run, what was heard, then each part's score and plan.
-      const heard = (this.runResults ?? []).filter((r) => r.measureIndex <= reachedTo);
+      const heard = waited ? [] : (this.runResults ?? []).filter((r) => r.measureIndex <= reachedTo);
       const expected = heard.filter((r) => r.grade !== 'wrong');
       const right = expected.filter((r) => r.grade !== 'missed').length;
       const onTime = expected.filter((r) => r.grade === 'perfect' || r.grade === 'good').length;
-      const overall = bars.length ? Math.round(bars.reduce((s, b) => s + b.score, 0) / bars.length) : 0;
+      const all = reachedTo >= score.measures.length - 1;
+      const playedWords = all ? 'all the way through' : reachedTo < 0 ? 'part of the first bar' : `up to bar ${score.measures[reachedTo]?.number ?? reachedTo + 1}`;
+      // Waiting for the pupil: right first time out of every key pressed, and how near the beat they kept.
+      const share = waited ? (waited.right + waited.wrong ? waited.right / (waited.right + waited.wrong) : 0) : expected.length ? right / expected.length : 0;
+      const inTime = right ? onTime / right : 0;
+      const paced = waited ? [...waited.pace.values()].reduce((t, p) => ({ seconds: t.seconds + p.seconds, expected: t.expected + p.expected }), { seconds: 0, expected: 0 }) : null;
+      const ratio = paced && paced.expected ? paced.seconds / paced.expected : 1;
+      // Right notes with long pauses are nearly there, however many were right.
+      const notesScore = bars.length ? Math.round(bars.reduce((s, b) => s + b.score, 0) / bars.length) : 0;
+      const overall = ratio > STEADY_ENOUGH ? Math.min(notesScore, SECURED - 1) : notesScore;
       $('overall').textContent = scoreWord(overall);
       $('overall').dataset.tone = scoreTone(overall);
-      const all = reachedTo >= score.measures.length - 1;
-      const playedWords = all ? 'all the way through' : `up to bar ${score.measures[reachedTo]?.number ?? reachedTo + 1}`;
-      const share = expected.length ? right / expected.length : 0;
-      const inTime = right ? onTime / right : 0;
       const notesWords = share >= 0.95 ? 'almost every note right' : share >= 0.8 ? `about ${Math.round(share * 10)} notes in every 10 right` : share >= 0.5 ? 'more than half the notes right' : 'some of the notes right';
-      const timeWords = inTime >= 0.85 ? ', and nicely in time' : inTime >= 0.6 ? ', mostly in time' : ', though the timing wandered';
-      $('summary').textContent = `You played ${playedWords}: I heard ${this.quietCount} notes, ${notesWords}${share >= 0.5 ? timeWords : ''}. The music now shows what I heard. Here’s how each part went, and where we’ll start:`;
+      const timeWords = paced
+        ? ratio <= 1.2
+          ? ', keeping nicely to the beat'
+          : ratio <= STEADY_ENOUGH
+            ? ', mostly keeping to the beat'
+            : ', with some pauses to find the notes'
+        : inTime >= 0.85
+          ? ', and nicely in time'
+          : inTime >= 0.6
+            ? ', mostly in time'
+            : ', though the timing wandered';
+      $('summary').textContent = `You played ${playedWords}: I heard ${this.quietCount} notes, ${reachedTo < 0 ? 'not enough to tell yet' : `${notesWords}${share >= 0.5 ? timeWords : ''}`}. The music now shows what I heard. Here’s how each part went, and where we’ll start:`;
       $('sectionStars').innerHTML = result.sections
         .map((r) => {
           const section = sections[r.index];
           if (!section) return '';
           const verdict = r.score === null ? 'Not reached yet' : scoreWord(r.score);
-          const plan = r.score === null ? 'we’ll learn it step by step' : LEVEL_WORDS[startLevel(r.score)].replace(/^[^:]*:\s*/, '');
+          const plan =
+            r.score === null ? 'we’ll learn it step by step' : r.paused && r.score >= TOGETHER ? 'right notes, with some pauses: next, playing it in time' : LEVEL_WORDS[startLevel(r.score)].replace(/^[^:]*:\s*/, '');
           return `<li><b>${sectionName(section)}</b> <span class="muted">${barsText(section)}</span> <b class="verdict" data-tone="${r.score === null ? '' : scoreTone(r.score)}">${esc(verdict)}</b><span class="levelWords">${esc(plan[0]!.toUpperCase() + plan.slice(1))}</span></li>`;
         })
         .join('');
       // Show on the music what was heard, now that it's over.
       for (const r of heard) this.markOnSheet(r);
+      for (const [beat, midi, mark] of waited?.marks ?? []) this.sheet?.markNote(beat, midi, mark);
       $('bars').innerHTML = '';
       $('starHint').textContent = '';
       $('tryLoop').hidden = true;
@@ -1237,6 +1296,65 @@ export class PracticeScreen {
       if (!sheet.open) sheet.showModal();
       void this.offerNext();
     })();
+  }
+
+  /** The backing as the pupil had it, while a step plays with the band. */
+  private bandWas: Backing | null = null;
+
+  private restoreBand() {
+    if (this.bandWas === null || !this.settings) return;
+    const was = this.bandWas;
+    this.bandWas = null;
+    this.settings.backing = was;
+    this.setBacking(was, false);
+  }
+
+  // ---- recordings ------------------------------------------------------------------
+
+  /** The run being recorded (what was due, what was played and when), from its first note. */
+  private recorder: RunRecorder | null = null;
+  private recorded: RunLog['result'];
+
+  private recordNote(note: HeardNote) {
+    const player = this.player;
+    const score = this.score;
+    const piece = this.piece;
+    const s = this.settings;
+    if (!player || !score || !piece || !s) return;
+    if (!this.recorder) {
+      const loop = player.loop;
+      const mode = this.listening.mode;
+      this.recorded = undefined;
+      this.recorder = new RunRecorder(
+        score,
+        {
+          pieceId: piece.id,
+          title: piece.title,
+          activity: this.showMe ? 'showme' : this.performing ? 'perform' : s.practice,
+          ...(this.step ? { step: this.step.activity } : {}),
+          ...(this.library.pupil ? { pupil: this.library.pupil } : {}),
+          speed: player.speed,
+          hands: s.youPlay,
+          source: mode === 'piano' ? 'midi' : mode,
+          bars: loop ? this.loopBars(loop) : null,
+        },
+        handsFor(s.youPlay),
+      );
+    }
+    this.recorder.heard(note, player.isPlaying ? player.position : null);
+  }
+
+  private recordResult(report: Pick<Report, 'overall' | 'bars'>, note?: string) {
+    this.recorded = { overall: Math.round(report.overall), bars: report.bars.map((b) => [b.measureIndex, Math.round(b.score)]), ...(note ? { note } : {}) };
+  }
+
+  /** The run is over (or left): keep its recording, if anything was played. */
+  private endRecording() {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    this.recorder = null;
+    void keepRun(this.library.store, recorder, this.recorded).catch(() => undefined);
+    this.recorded = undefined;
   }
 
   // ---- results ---------------------------------------------------------------------
@@ -1289,6 +1407,8 @@ export class PracticeScreen {
       ...(mode === 'along' && this.performing && !loop ? { perform: true } : {}),
       ...(mode === 'along' ? { problems: this.problemsOf(report, this.player.speed) } : {}),
     };
+    this.recordResult(report);
+    if (show) this.endRecording();
     void (async () => {
       const before = sectionProgress(await this.library.sessions(piece.id), this.sections, run.hands);
       await this.library.record(piece.id, report, run);
@@ -1758,7 +1878,9 @@ export class PracticeScreen {
     const id = this.piece?.id;
     if (!id) return;
     window.clearTimeout(this.saveTimer);
-    const all = { ...this.settings, ...change };
+    // The band turned on for a step isn't the pupil's choice, so it isn't kept, unless they choose a backing themselves.
+    if (change.backing !== undefined) this.bandWas = null;
+    const all = { ...this.settings, ...(this.bandWas !== null ? { backing: this.bandWas } : {}), ...change };
     this.saveTimer = window.setTimeout(() => void this.library.saveSettings(id, all), 300);
   }
 

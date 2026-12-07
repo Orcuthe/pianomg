@@ -81,6 +81,16 @@ Ideas taken from an assessment of how Yousician teaches and measures piano playi
 
 Kept as it is: stars below full speed or in Learn the notes are capped at two, rather than none (kinder for young beginners). Also noted: Yousician doesn't follow a drifting pupil either; its test mode is strict, with a backing track to keep time against. That bears on how Show me and Perform should keep time (still to be thought through).
 
+### Timing in Show me and Perform (December 2026)
+
+A fixed timetable marks a pupil who drifts steadily off the beat wrong for every note after, so Show me and Perform weren't fair. For now:
+
+- **Recordings**: every marked run is recorded on the tablet (the notes due; each key pressed and released, when, how hard, and where the music was then). The last 20 are sent from Settings, Advanced, "Send practice recordings".
+- **Show me waits for the pupil** (as in Learn the notes), with no click and nothing said, and times each bar. A part is secured only with the right notes *and* roughly the beat (no more than half as long again as in time); right notes with long pauses are "Nearly there".
+- **Perform is stood down.** The trail ends with the whole piece at full speed with the band.
+
+Next: the proper fix, matching what was played to the music after the run (sequence alignment), designed and tested against the recordings. Its report: notes right, steadiness and drift, pauses and where, note lengths, restarts. Then Perform returns: the click off after a one-bar count-in, a pass on any steady speed within about 15–20% of the marked tempo, and a restart making it a rehearsal.
+
 ## Later
 
 1. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.

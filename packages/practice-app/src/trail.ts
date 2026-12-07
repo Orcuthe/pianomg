@@ -16,7 +16,8 @@ import { startLevels, type ShowMeResult, type Started } from './show-me.js';
  *   what went wrong decides the drop-back: wrong notes back to the notes on those bars, a hold-up at a barline to
  *   that join, anything else a little slower.
  * - The join onto the phrase before, clean twice at full speed.
- * - Then, for the whole piece: Shape it (a checklist), the whole piece at full speed, and Perform (no help).
+ * - Then, for the whole piece: Shape it (a checklist), then the whole piece at full speed with the band.
+ *   (Perform, with no help, is stood down until marking can allow for a pupil's own steady speed.)
  *
  * Show me (when the pupil had started it) moves each phrase on: secured chunks skip the learning, nearly-there
  * ones skip the copying.
@@ -195,7 +196,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
   }
   if (step) return { step, stages };
 
-  // The whole piece: shape it, up to speed, then perform.
+  // The whole piece: shape it, then up to speed with the band. Perform is stood down for now (see above).
   if (!input.shaped) return { step: { activity: 'shape', bars: null, speed: 1, why: 'Shape it: loud and soft, accents, as marked' }, stages };
   const whole = sessions
     .map((run, index) => ({ run, index }))
@@ -211,11 +212,9 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         if (!tidied) return { step: { activity: 'along', bars: [weakest.from, weakest.to], speed: 0.9, why: `${capital(barsWords(weakest.from, weakest.to, n))} slipped: tidy them, then the whole piece again`, goal: '“Great!” once, then the whole piece again.' }, stages };
       }
     }
-    return { step: { activity: 'through', bars: null, speed: 1, why: 'Up to speed: the whole piece at full speed', goal: '“Great!” at full speed, then Perform.' }, stages };
+    return { step: { activity: 'through', bars: null, speed: 1, band: true, why: 'Up to speed: the whole piece at full speed, with the band', goal: '“Great!” at full speed, and it’s learnt.' }, stages };
   }
-  const performed = sessions.some((r) => r.hands === hands && r.perform && r.overall >= GOOD);
-  if (!performed) return { step: { activity: 'perform', bars: null, speed: 1, why: 'Perform: the whole piece, no help' }, stages };
-  return { step: { activity: 'through', bars: null, speed: 1, why: 'Learnt! Play it through now and then to keep it fresh' }, stages };
+  return { step: { activity: 'through', bars: null, speed: 1, band: true, why: 'Learnt! Play it through now and then to keep it fresh' }, stages };
 }
 
 /** Problems found in a run that touch these bars. */

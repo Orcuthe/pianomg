@@ -22,6 +22,8 @@ export interface Step {
    * checklist, on the piece page.
    */
   activity: PracticeMode | 'through' | 'showme' | 'perform' | 'shape';
+  /** Play with the backing band, if it's off (just for this step). */
+  band?: boolean;
   /** The bars (0-based, inclusive) it works on; null for the whole piece. */
   bars: [number, number] | null;
   speed: number;
