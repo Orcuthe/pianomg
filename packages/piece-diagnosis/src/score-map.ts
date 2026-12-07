@@ -7,10 +7,11 @@ import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
  */
 
 /** Why a bar looks hard. */
-export type BarReason = 'quickNotes' | 'leaps' | 'wideChords' | 'handMoves' | 'accidentals';
+export type BarReason = 'quickNotes' | 'offBeat' | 'leaps' | 'wideChords' | 'handMoves' | 'accidentals';
 
 export const BAR_REASON_WORDS: Record<BarReason, string> = {
   quickNotes: 'lots of quick notes',
+  offBeat: 'off-beat rhythm',
   leaps: 'big leaps',
   wideChords: 'wide chords',
   handMoves: 'the hand moves to a new position',
@@ -27,7 +28,7 @@ export interface BarDifficulty {
   /** The main reasons, most important first (at most two). */
   reasons: BarReason[];
   /** The counts behind the score. */
-  counts: { onsetsPerBeat: number; leaps: number; wideChords: number; handMoves: number; accidentals: number };
+  counts: { onsetsPerBeat: number; offBeat: number; leaps: number; wideChords: number; handMoves: number; accidentals: number };
 }
 
 /** Where a hand sits for a while: a span it can cover without moving. */
@@ -46,6 +47,16 @@ export interface HandMap {
   positions: HandPosition[];
 }
 
+export interface TrickySpot {
+  /** First and last bar (0-based, played order, inclusive). */
+  from: number;
+  to: number;
+  /** The hardest bar in the spot. */
+  peak: BarDifficulty;
+  /** Why, from all the spot's bars, most important first (at most two). */
+  reasons: BarReason[];
+}
+
 export interface PieceMap {
   key: { fifths: number; name: string };
   time: { beats: number; beatType: number };
@@ -54,8 +65,13 @@ export interface PieceMap {
   bars: BarDifficulty[];
   /** The bar that probably needs most work, first time it is played; null if nothing is to be played. */
   hardest: BarDifficulty | null;
+  /**
+   * The tricky spots: runs of bars that stand out from the rest of the piece, hardest first. A longer piece can
+   * have several; each may need its own work. Repeats of the same printed bars are listed once.
+   */
+  tricky: TrickySpot[];
   hands: Record<Hand, HandMap>;
-  /** A rough difficulty, 1 (a first piece) to 8 (well beyond beginners), for sizing a quest. */
+  /** A rough difficulty, 1 (a first piece) to 10 (well beyond beginners), for sizing a quest. */
   difficulty: number;
 }
 
@@ -86,6 +102,8 @@ function keyAlters(fifths: number): Record<string, number> {
 /** One moment a hand plays: a single note or a chord. */
 interface Onset {
   start: number;
+  /** When its longest note ends. */
+  end: number;
   bar: number;
   midis: number[];
 }
@@ -95,8 +113,10 @@ function onsets(notes: readonly NoteEvent[], hand: Hand): Onset[] {
   for (const n of notes) {
     if (n.hand !== hand || n.grace) continue;
     const last = out.at(-1);
-    if (last && Math.abs(last.start - n.start) < 1e-6) last.midis.push(n.pitch.midi);
-    else out.push({ start: n.start, bar: n.measureIndex, midis: [n.pitch.midi] });
+    if (last && Math.abs(last.start - n.start) < 1e-6) {
+      last.midis.push(n.pitch.midi);
+      last.end = Math.max(last.end, n.start + n.duration);
+    } else out.push({ start: n.start, end: n.start + n.duration, bar: n.measureIndex, midis: [n.pitch.midi] });
   }
   for (const o of out) o.midis.sort((a, b) => a - b);
   return out;
@@ -165,10 +185,20 @@ export function mapPiece(score: Score): PieceMap {
       });
       handMoves += handInfo[h].movesInBar.get(m.index) ?? 0;
     }
+    // Off-beat: a moment that starts between beats and is held over the next beat (syncopation).
+    let offBeat = 0;
+    for (const h of hands) {
+      for (const o of handOnsets[h]) {
+        if (o.bar !== m.index) continue;
+        const inBeat = o.start - Math.floor(o.start + 1e-6);
+        if (inBeat > 1e-6 && o.end > Math.ceil(o.start) + 1e-6) offBeat++;
+      }
+    }
     const accidentals = score.notes.filter((n) => n.measureIndex === m.index && !n.grace && n.pitch.alter !== alters[n.pitch.step]).length;
     const onsetsPerBeat = m.duration > 0 ? onsetCount / m.duration : 0;
     const parts: Array<[BarReason, number]> = [
       ['quickNotes', Math.max(0, onsetsPerBeat - 1) * 1.5],
+      ['offBeat', offBeat * 0.9],
       ['leaps', leaps * 1.5],
       ['wideChords', wideChords * 0.8],
       ['handMoves', handMoves * 1.2],
@@ -180,7 +210,7 @@ export function mapPiece(score: Score): PieceMap {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2)
       .map(([r]) => r);
-    return { index: m.index, number: m.number, score: Math.round(score_ * 100) / 100, reasons, counts: { onsetsPerBeat: Math.round(onsetsPerBeat * 100) / 100, leaps, wideChords, handMoves, accidentals } };
+    return { index: m.index, number: m.number, score: Math.round(score_ * 100) / 100, reasons, counts: { onsetsPerBeat: Math.round(onsetsPerBeat * 100) / 100, offBeat, leaps, wideChords, handMoves, accidentals } };
   });
 
   // The hardest bar the first time it's played: a repeat of a printed bar is the same music.
@@ -195,6 +225,7 @@ export function mapPiece(score: Score): PieceMap {
 
   return {
     key,
+    tricky: trickySpots(score, bars),
     time: { beats: first?.timeSignature.beats ?? 4, beatType: first?.timeSignature.beatType ?? 4 },
     bpm: score.tempos[0]?.bpm ?? 100,
     bars,
@@ -205,7 +236,41 @@ export function mapPiece(score: Score): PieceMap {
 }
 
 /**
- * A rough difficulty, 1 to 8, from how busy the hardest quarter of the piece is (its bar scores, and notes per
+ * The tricky spots: bars clearly harder than the piece's usual bar (half as hard again, and at least 1.5 more),
+ * joined into runs, hardest first; at most one for every six bars. A piece that's even throughout has none
+ * beyond its hardest bar.
+ */
+function trickySpots(score: Score, bars: readonly BarDifficulty[]): TrickySpot[] {
+  const played = bars.filter((b) => b.score > 0);
+  if (!played.length) return [];
+  const sorted = played.map((b) => b.score).sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)]!;
+  const firstTime = new Set<number>();
+  const isTricky = (b: BarDifficulty) => {
+    const written = score.measures[b.index]?.written ?? b.index;
+    if (firstTime.has(written)) return false;
+    firstTime.add(written);
+    return b.score >= median * 1.5 && b.score >= median + 1.5;
+  };
+  const spots: TrickySpot[] = [];
+  for (const bar of bars) {
+    if (!isTricky(bar)) continue;
+    const last = spots.at(-1);
+    if (last && last.to === bar.index - 1) {
+      last.to = bar.index;
+      if (bar.score > last.peak.score) last.peak = bar;
+    } else spots.push({ from: bar.index, to: bar.index, peak: bar, reasons: [] });
+  }
+  for (const spot of spots) {
+    const tally = new Map<BarReason, number>();
+    for (const b of bars.slice(spot.from, spot.to + 1)) b.reasons.forEach((r, i) => tally.set(r, (tally.get(r) ?? 0) + (i === 0 ? 2 : 1)));
+    spot.reasons = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r]) => r);
+  }
+  return spots.sort((a, b) => b.peak.score - a.peak.score).slice(0, Math.max(1, Math.ceil(bars.length / 6)));
+}
+
+/**
+ * A rough difficulty, 1 to 10, from how busy the hardest quarter of the piece is (its bar scores, and notes per
  * second at the marked tempo), how often the hands leap or move, the range, and the hands mostly playing together.
  */
 function rateDifficulty(score: Score, bars: readonly BarDifficulty[], handOnsets: Record<Hand, Onset[]>): number {
@@ -221,16 +286,18 @@ function rateDifficulty(score: Score, bars: readonly BarDifficulty[], handOnsets
   const midis = score.notes.map((n) => n.pitch.midi);
   const range = Math.max(...midis) - Math.min(...midis);
   const moves = played.reduce((n, b) => n + b.counts.handMoves + b.counts.leaps, 0) / played.length;
-  // Calibrated so that Twinkle, Lightly Row and Ode to Joy are 1, and Berry's Smoothie (quick notes, wide
-  // chords, a left hand that moves about and reaches G1) is 4.
+  const offBeat = played.reduce((n, b) => n + b.counts.offBeat, 0) / played.length;
+  // Calibrated on real pieces: Twinkle, Lightly Row and Ode to Joy 1 (barely registering); Hip-hop (132 bpm,
+  // syncopated chords) 5; Berry's Smoothie (quick notes, wide chords, a left hand that roams down to G1) 6.
   const raw =
     1 +
-    Math.max(0, intensity - 2) * 0.2 +
-    Math.max(0, notesPerSecond - 2.5) * 0.35 +
-    Math.max(0, range - 24) / 24 +
-    moves * 0.8 +
+    Math.max(0, intensity - 2.5) * 0.25 +
+    Math.max(0, notesPerSecond - 2.5) * 0.5 +
+    Math.max(0, range - 24) / 16 +
+    moves +
+    offBeat * 1.2 +
     (together > 0.6 ? 0.5 : 0);
-  return Math.max(1, Math.min(8, Math.round(raw)));
+  return Math.max(1, Math.min(10, Math.round(raw)));
 }
 
 /**

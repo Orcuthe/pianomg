@@ -9,6 +9,7 @@ export {
   type BarReason,
   type HandMap,
   type HandPosition,
+  type TrickySpot,
 } from './score-map.js';
 export {
   diagnoseSection,

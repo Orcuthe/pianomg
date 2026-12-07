@@ -46,14 +46,16 @@ export function timeWords(score: Score, bars: [number, number]): string {
 /** What a step will do, in words: "Copy me, bars 3–4, right hand, at 70%". */
 const maps = new WeakMap<Score, PieceMap>();
 
-/** The piece at a glance: key, time, the probably-hardest bar and why (always a guess), and a rough difficulty. */
+/** The piece at a glance: key, time, the probably-hardest bar and why (always a guess), other tricky spots, and a rough difficulty. */
 export function mapWords(score: Score): string {
   let map = maps.get(score);
   if (!map) maps.set(score, (map = mapPiece(score)));
   const hardest = map.hardest
     ? `probably hardest: bar ${map.hardest.number} (${map.hardest.reasons.length ? map.hardest.reasons.map((r) => BAR_REASON_WORDS[r]).join(', ') : 'the busiest bar'})`
     : '';
-  return [map.key.name, `${map.time.beats}/${map.time.beatType}`, hardest, `difficulty ${map.difficulty} of 8`].filter(Boolean).join(' · ');
+  const others = map.tricky.filter((t) => t.peak !== map.hardest).sort((a, b) => a.from - b.from).map((t) => (t.from === t.to ? score.measures[t.from]?.number : `${score.measures[t.from]?.number}–${score.measures[t.to]?.number}`));
+  const more = others.length ? `also tricky: bar${others.length > 1 || others[0]?.includes('–') ? 's' : ''} ${others.join(', ')}` : '';
+  return [map.key.name, `${map.time.beats}/${map.time.beatType}`, hardest, more, `difficulty ${map.difficulty} of 10`].filter(Boolean).join(' · ');
 }
 
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {

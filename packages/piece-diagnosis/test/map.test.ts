@@ -7,11 +7,30 @@ import { score } from './build.js';
 const load = (name: string) => loadScore(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
 describe('reading a piece', () => {
-  it('rates first pieces 1 and Berry’s Smoothie higher', () => {
+  it('rates first pieces 1 out of 10, Hip-hop 5 and Berry’s Smoothie 6', () => {
     expect(mapPiece(load('twinkle.musicxml')).difficulty).toBe(1);
     expect(mapPiece(load('lightly-row.musicxml')).difficulty).toBe(1);
     expect(mapPiece(load('ode-to-joy.musicxml')).difficulty).toBe(1);
-    expect(mapPiece(load('berrys-smoothie.musicxml')).difficulty).toBe(4);
+    expect(mapPiece(load('hip-hop.musicxml')).difficulty).toBe(5);
+    expect(mapPiece(load('berrys-smoothie.musicxml')).difficulty).toBe(6);
+  });
+
+  it('finds several tricky spots in a longer piece, hardest first, and none in an even one', () => {
+    const hip = load('hip-hop.musicxml');
+    const spots = mapPiece(hip).tricky.map((t) => [hip.measures[t.from]!.number, t.reasons]);
+    expect(spots).toEqual([
+      ['19', ['quickNotes', 'offBeat']],
+      ['4', ['wideChords', 'offBeat']],
+      ['26', ['wideChords', 'offBeat']],
+      ['17', ['handMoves', 'leaps']],
+    ]);
+    expect(mapPiece(load('twinkle.musicxml')).tricky).toEqual([]);
+  });
+
+  it('counts off-beat (syncopated) notes', () => {
+    // An eighth on the off-beat held over beat 2, then one on the beat.
+    const m = mapPiece(score([[60, 0, undefined, 0.5], [62, 0.5, undefined, 1.5], [64, 2], [65, 3]]));
+    expect(m.bars[0]!.counts.offBeat).toBe(1);
   });
 
   it('names the key, time and tempo', () => {
