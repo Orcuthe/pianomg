@@ -34,6 +34,18 @@ What is built, what comes next, and ideas parked for later. The original design 
 - **Bluetooth for several tablets** (both apps): a Bluetooth check with a plain verdict, a watchdog that notices a lost link, "Forget" that really lets go, "Let go of the piano" for a clean handover to another tablet, and letting go after a minute in the background.
 - **PianOMG listening**: "I can't hear you" when nothing arrives (Play in time slows then stops; Copy me doesn't mark a silent turn), and notes that light up green, gold or grey as they're judged, with the word ("Perfect!", "A bit early") on the note.
 
+## First: a Bluetooth review (both apps)
+
+Put first by Sam on 7 December 2026, ahead of the rest of the one-app plan. Bluetooth keeps failing when the boys pass the FP-10 between tablets: on 7 December Morrie played, then left his tablet in standby without letting go; Woody's tablet then said "Connected: FP-10" but heard nothing. Its check found the app holding the piano for 7 s, Android saying the link had gone, no notes or bytes ever arrived, and the piano advertising itself as free. The review covers Bluetooth in the round, in both apps (and the merged one):
+
+- **Why it happened, as far as the code shows**:
+  - *Letting go in standby*: letting go after a minute in the background uses a delayed timer, which doesn't run while the tablet sleeps, so a tablet put into standby can hold the piano indefinitely.
+  - *"Connected" too soon*: the app says "connected" as soon as Android hands over the piano, before the link is confirmed or anything has arrived.
+  - *A slow watchdog*: it needs two "gone" answers five seconds apart, so a dead link shows as connected for at least 10 s.
+- **Checks when connecting**: "connected" only once Android confirms the link and the piano answers (asked for a reply where it can be, or the first note otherwise). A link that dies within seconds is retried once by itself, then the pupil is told plainly what to do. Faster detection of a dead link, and nothing marked while the link is in doubt.
+- **Letting go by itself**: at once when the screen goes off or the app is left (reconnecting by itself on return), not on a timer; when a practice ends; and where possible when another tablet asks for the piano. Also find out whether the FP-10 being paired in Android's own Bluetooth settings makes things worse.
+- **Better reports**: a Bluetooth log kept on each tablet (connects, drops, standby and return, retries, bytes, Android's link state, timings), shareable as one file from Settings. Each tablet is named, so logs from two tablets can be read side by side. The Bluetooth check's verdict always agrees with the status line above it.
+
 ## Next: one app, pieces into quests
 
 Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai/artifact/ErXE4mtGaGgx1yDk21MkXo) (7 December 2026), from Sam's Traditional learning path assessment and his KeyQuest evolution notes. Decided:
@@ -48,7 +60,7 @@ Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai
 - **Skipping in KeyQuest**: allowed, but a trial simply skipped pays nothing; one skipped by passing a benchmark or gate pays in full.
 - **Stories without AI**: templates steered by the title's words and the music's character (key, tempo, metre, range).
 
-Build order: one app; starting a piece; the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
+Build order: one app; starting a piece; (the Bluetooth review, above, comes next); the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
 
 ## Later
 
