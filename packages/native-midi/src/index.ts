@@ -152,8 +152,10 @@ export interface NativeMidiPlugin {
   openSettings(options: { which: 'bluetooth' | 'location' | 'app' }): Promise<void>;
   /** The Bluetooth check (see `PianoCheck`). */
   checkPiano(): Promise<PianoCheck>;
-  /** The status and a log of recent Bluetooth steps, for the compatibility report. */
+  /** The status and a log of recent Bluetooth steps (kept between runs, newest last), for the compatibility report. */
   report(): Promise<BluetoothStatus & { log: string[] }>;
+  /** Open Android's share sheet with this text (email, messages…), to send the Bluetooth check and log. */
+  shareText(options: { text: string; title?: string }): Promise<void>;
   addListener(event: 'message', listener: (m: { deviceId: string; data: number[] }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'devices', listener: (d: { devices: NativeMidiDevice[] }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'bluetooth', listener: (s: BluetoothStatus) => void): Promise<PluginListenerHandle>;
