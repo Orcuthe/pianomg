@@ -22,7 +22,7 @@ const TRAIL_WORDS = [
   '<b>Rhythm and chunks</b>: copy each bit, two bars at a time. Bits that repeat are learnt once; bits like an earlier one, just the new notes.',
   '<b>Hands together</b>: every note right, at your own pace, then each tricky spot on its own.',
   '<b>Up to speed</b>: in time, getting faster each time it goes well, then joining each phrase onto the one before.',
-  'Then the whole piece: <b>Shape it</b> (loud and soft, accents), up to full speed, and <b>Perform</b>.',
+  'Then the whole piece: <b>Shape it</b> (loud and soft, accents), then up to full speed with the band.',
 ];
 
 export function cardHtml(card: PieceCard, style: LearningStyle | undefined): string {

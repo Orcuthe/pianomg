@@ -41,6 +41,31 @@ describe('Show me: scoring', () => {
   });
 });
 
+describe('Show me: keeping to the beat', () => {
+  const steady = (from: number, to: number, ratio: number) => new Map(Array.from({ length: to - from + 1 }, (_, i) => [from + i, { seconds: 2 * ratio, expected: 2 }]));
+
+  it('secures right notes played roughly in time, but not right notes with long pauses', () => {
+    const played = bars([100, 100, 100, 100, 95, 95, 95, 95]);
+    const pace = new Map([...steady(0, 3, 1.2), ...steady(4, 7, 2.5)]);
+    expect(showMeScores(played, sections, 7, pace)).toEqual([
+      { index: 0, score: 100 },
+      { index: 1, score: 89, paused: true },
+      { index: 3, score: null },
+    ]);
+    expect(startLevel(89)).toBe('together');
+  });
+
+  it('judges a section by its time overall, so one hesitation in a steady section is allowed', () => {
+    const pace = steady(0, 3, 1);
+    pace.set(2, { seconds: 5, expected: 2 });
+    expect(showMeScores(bars([100, 100, 100, 100]), sections.slice(0, 1), 3, pace)).toEqual([{ index: 0, score: 100 }]);
+  });
+
+  it('leaves a section with wrong notes as it was, however steady', () => {
+    expect(showMeScores(bars([60, 60, 60, 60]), sections.slice(0, 1), 3, steady(0, 3, 3))).toEqual([{ index: 0, score: 60, paused: true }]);
+  });
+});
+
 describe('Show me: where Carry on starts', () => {
   const two = sections.slice(0, 2);
   const base = (more: Partial<NextStepInput> = {}): NextStepInput => ({ style: 'traditional', sections: two, sessions: [], hands: 'both', listened: [], ...more });

@@ -18,6 +18,8 @@ import {
   writeShared,
 } from '@pianomg/piano-connect';
 import { Capacitor } from '@capacitor/core';
+import { keptRuns, runsFile } from './run-log.js';
+import { shareFiles } from './share.js';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { clickTest, runMicCheck } from './mic-check.js';
 import odeToJoy from './pieces/ode-to-joy.musicxml';
@@ -232,6 +234,18 @@ async function start() {
   });
 
   let reportText = '';
+  $('sendRuns').addEventListener('click', async () => {
+    const runs = await keptRuns(store);
+    if (!runs.length) {
+      $('runsStatus').textContent = 'Nothing recorded yet: play a piece in Learn the notes, Play in time or Show me first.';
+      return;
+    }
+    try {
+      $('runsStatus').textContent = await shareFiles('PianOMG practice recordings', `${runs.length} recorded run${runs.length === 1 ? '' : 's'}.`, [runsFile(runs)]);
+    } catch {
+      $('runsStatus').textContent = 'Not sent.';
+    }
+  });
   $('makeReport').addEventListener('click', async () => {
     reportText = await compatibilityReport({
       app: 'PianOMG',
