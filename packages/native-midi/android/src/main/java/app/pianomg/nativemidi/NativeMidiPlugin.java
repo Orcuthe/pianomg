@@ -102,6 +102,8 @@ public class NativeMidiPlugin extends Plugin {
     private MidiDevice bleDevice = null; // held for as long as the piano should stay connected
     private String connectingAddress = null;
     private int failedConnects = 0;
+    /** Android has been seen listing our piano with a dead link (some app holding a handle on it). */
+    private boolean staleListing = false;
     private ScanCallback activeScan = null;
     private boolean scanIsSearch = false;
     private final Set<String> seenOthers = new HashSet<>();
@@ -709,7 +711,7 @@ public class NativeMidiPlugin extends Plugin {
         stopScan();
         if (startScan(false, address)) {
             note("Waiting for " + rememberedName() + " to be switched on…");
-            setState("waiting", null);
+            if (!retrying()) setState("waiting", null);
         }
     }
 
@@ -729,7 +731,7 @@ public class NativeMidiPlugin extends Plugin {
             return;
         }
         connectingAddress = address;
-        setState("connecting", null);
+        announceConnecting();
         note("Connecting to " + rememberedName() + "…");
         final long started = System.currentTimeMillis();
         try {
@@ -771,9 +773,19 @@ public class NativeMidiPlugin extends Plugin {
         if (!ensureManager() || bleDevice != null) return bleDevice != null;
         MidiDeviceInfo shared = sharedPiano(address);
         if (shared == null) return false;
+        // Android can go on listing a piano whose link has died, for as long as any app holds a handle on
+        // it. Sharing that dead listing is what kept a tablet failing for good on 7 December (two apps, each
+        // re-sharing the other's dead handle). So only share a link Android says is really up; otherwise
+        // connect afresh.
+        String link = linkState(address);
+        if (!"connected".equals(link) && !"unknown".equals(link)) {
+            staleListing = true;
+            note("Android lists " + rememberedName() + " for MIDI but its link is " + link + ": not sharing it; connecting afresh.");
+            return false;
+        }
         stopScan();
         connectingAddress = address;
-        setState("connecting", null);
+        announceConnecting();
         manager.openDevice(shared, midiDevice -> {
             if (!address.equals(connectingAddress)) {
                 if (midiDevice != null) closeQuietly(midiDevice);
@@ -808,6 +820,7 @@ public class NativeMidiPlugin extends Plugin {
             long bytes = bleBytes.get();
             if ("connected".equals(link) || "unknown".equals(link)) {
                 failedConnects = 0;
+                staleListing = false;
                 note("Link confirmed by Android (" + link + ")" + (bytes > 0 ? "; the piano answered (" + bytes + " bytes)." : "; no answer to hello yet (some pianos never answer)."));
                 setState("connected", null);
                 sendDevices();
@@ -862,12 +875,25 @@ public class NativeMidiPlugin extends Plugin {
     private void connectFailed(String why) {
         failedConnects++;
         note("Connection failed (" + failedConnects + "): " + why);
-        // Keep trying, but after a few failures tell the person what usually fixes it.
-        if (failedConnects >= 2) {
-            setState("waiting", "connectFailed");
-            if (wasPairedInSettings()) note("The piano is also paired in the tablet's Bluetooth settings; removing it there often helps.");
+        // Keep trying, but after a few failures say what usually fixes it, and try less often: every 2 s at
+        // first, then 5, 10, up to 30 s.
+        if (retrying()) {
+            boolean stale = staleListing && ensureManager() && rememberedAddress() != null && sharedPiano(rememberedAddress()) != null;
+            if (stale) note("Android still lists the piano with a dead link: another app on this tablet is holding on to it.");
+            else if (wasPairedInSettings()) note("The piano is also paired in the tablet's Bluetooth settings.");
+            setState("waiting", stale ? "heldElsewhere" : "connectFailed");
         }
-        handler.postDelayed(this::waitForPiano, 2000);
+        long wait = failedConnects < 2 ? 2000 : Math.min(30000, 5000L * (failedConnects - 1));
+        handler.postDelayed(this::waitForPiano, wait);
+    }
+
+    /** Two failures or more: keep retrying quietly, leaving the help on screen rather than flashing "connecting". */
+    private boolean retrying() {
+        return failedConnects >= 2;
+    }
+
+    private void announceConnecting() {
+        if (!retrying()) setState("connecting", null);
     }
 
     private boolean wasPairedInSettings() {

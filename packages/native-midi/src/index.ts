@@ -42,7 +42,7 @@ export interface MidiCapabilities {
 export type BluetoothState = 'off' | 'searching' | 'waiting' | 'connecting' | 'connected';
 
 /** What stands in the way, in the order the app checks: each has its own fix. */
-export type BluetoothProblem = 'unsupported' | 'permission' | 'bluetoothOff' | 'locationOff' | 'scanFailed' | 'connectFailed';
+export type BluetoothProblem = 'unsupported' | 'permission' | 'bluetoothOff' | 'locationOff' | 'scanFailed' | 'connectFailed' | 'heldElsewhere';
 
 export interface BluetoothStatus {
   state: BluetoothState;
