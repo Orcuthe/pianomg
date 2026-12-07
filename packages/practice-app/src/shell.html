@@ -158,6 +158,22 @@ body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySki
 .copyInfo b{font-size:16px;color:var(--ink)}
 .copySkip{min-height:40px;padding:0 12px;font-size:15px}
 .reportWhy{margin:.4em 0 0;padding:.5em .7em;border-radius:10px;background:color-mix(in srgb,var(--rh) 12%,var(--bg));font-weight:600}
+.cardBody h3{margin:16px 0 4px}
+.cardBody ul{margin:4px 0;padding-left:20px}
+.cardBody li{margin:3px 0}
+.cardFacts{margin:0;color:var(--muted)}
+.cardForm,.formStrip{list-style:none;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px}
+.cardForm li,.formStrip li{padding:4px 10px;border-radius:10px;background:var(--panel);display:flex;gap:6px;align-items:baseline}
+.formStrip li.now{background:color-mix(in srgb,var(--rh) 22%,var(--bg));font-weight:700}
+.cardTrail{padding-left:18px}
+.introWhy{font-weight:600;margin:.3em 0 0}
+#reportNext .why{display:block;font-size:13px;font-weight:500;opacity:.9}
+.shapeList{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.shapeList label{display:flex;gap:10px;align-items:center;font-size:17px;padding:8px 10px;border-radius:10px;background:var(--panel)}
+.shapeList input{width:22px;height:22px}
+.ppTrail{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.ppTrail li{display:flex;gap:6px;align-items:baseline}
+.ppTrail .now{font-weight:700}
 .ppMap{margin-top:.15em;font-size:14px}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
@@ -178,6 +194,7 @@ body[data-screen=practice] .kqLink{display:none}
 .addPupil .row{display:flex;gap:8px}
 /* A piece's own page */
 #pieceScreen{max-width:720px;margin:0 auto}
+.ppHeadButtons{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .ppHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .ppHead p{margin:2px 0 0}
 .ppCog{flex:none;margin-top:12px}
@@ -501,7 +518,10 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
       <a class="back" href="#/">← Your pieces</a>
       <div class="ppHead">
         <div><h1 id="ppTitle"></h1><p id="ppSub" class="muted"></p><p id="ppMap" class="muted ppMap"></p></div>
-        <button id="ppOptionsButton" type="button" class="ppCog" aria-haspopup="dialog" aria-controls="ppOptions"><span aria-hidden="true">⚙</span> Options</button>
+        <div class="ppHeadButtons">
+          <button id="ppCardButton" type="button" class="ppCog" aria-haspopup="dialog" aria-controls="cardSheet"><span aria-hidden="true">ⓘ</span> About this piece</button>
+          <button id="ppOptionsButton" type="button" class="ppCog" aria-haspopup="dialog" aria-controls="ppOptions"><span aria-hidden="true">⚙</span> Options</button>
+        </div>
       </div>
       <div id="ppProgress" class="ppProgress"></div>
       <div id="ppStyleAsk" class="ppStyleAsk" hidden>
@@ -536,6 +556,12 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <div class="ppHands"><button type="button" data-hands="right" aria-pressed="false">Right hand</button><button type="button" data-hands="left" aria-pressed="false">Left hand</button><button type="button" data-hands="both" aria-pressed="false">Both hands</button></div>
         <p class="muted">Stars and progress are kept for each style and each choice of hands.</p>
         <div class="reportButtons"><button type="button" data-close class="primary">Done</button></div>
+      </dialog>
+      <dialog id="shapeSheet" class="sheet" aria-labelledby="shapeTitle">
+        <h2 id="shapeTitle">Shape it</h2>
+        <p class="muted">Play it through, then tick each one you did. A grown-up can help decide.</p>
+        <ul id="shapeList" class="shapeList"></ul>
+        <div class="reportButtons"><button type="button" data-close>Not yet</button><button type="button" id="shapeDone" class="primary" disabled>All done ✓</button></div>
       </dialog>
     </section>
 
@@ -581,6 +607,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <button type="button" id="showMeStop" class="showMeStop">That’s as far as I’ve got</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
+          <ol id="formStrip" class="formStrip" aria-label="The parts of the piece" hidden></ol>
           <p id="goalLine" class="goalLine" hidden></p>
           <p id="feedback" aria-live="polite" data-tone=""></p>
           <div id="turnBanner" class="turnBanner" role="status" aria-live="assertive" hidden><span id="turnWho"></span><b id="turnCount" hidden></b></div>
@@ -627,6 +654,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <p id="introLine" class="introLine"></p>
           <p id="introGoal" class="introGoal" hidden></p>
           <p id="introDetail" class="muted introDetail" hidden></p>
+          <p id="introWhy" class="introWhy" hidden></p>
           <p id="introNoName" class="muted"><a href="#/who">Tell me your name ›</a></p>
           <div class="reportButtons"><button id="introBack" type="button">Another mode</button><button id="introStart" type="button" class="primary" data-middle-c>Start<small class="midC">tap here or press middle C</small></button></div>
         </div>
@@ -819,6 +847,10 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
     </section>
   </main>
 </div>
+<dialog id="cardSheet" class="sheet" aria-labelledby="cardTitle">
+  <div id="cardBody" class="cardBody"></div>
+  <div class="reportButtons"><button type="button" class="primary" data-close>Got it</button></div>
+</dialog>
 <script>/*BUNDLE*/</script>
 </body>
 </html>

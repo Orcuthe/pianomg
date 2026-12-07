@@ -16,8 +16,12 @@ export const STYLE_NAMES: Record<LearningStyle, { name: string; about: string }>
 
 /** What Carry on (or Play it through) does: an activity, on some bars, at a speed. */
 export interface Step {
-  /** `through` is Play it through: the whole piece in Play in time, marked. `showme` is Show me what you can do. */
-  activity: PracticeMode | 'through' | 'showme';
+  /**
+   * `through` is Play it through: the whole piece in Play in time, marked. `showme` is Show me what you can do.
+   * `perform` is the whole piece with no help (nothing marked or said while playing). `shape` is Shape it's
+   * checklist, on the piece page.
+   */
+  activity: PracticeMode | 'through' | 'showme' | 'perform' | 'shape';
   /** The bars (0-based, inclusive) it works on; null for the whole piece. */
   bars: [number, number] | null;
   speed: number;
@@ -25,6 +29,8 @@ export interface Step {
   section?: number;
   /** Why this step, in a few words, for the piece page. */
   why: string;
+  /** What passes it, for the goal line, when it differs from the activity's usual goal. */
+  goal?: string;
 }
 
 /** Where Copy me has got to, for these hands. */

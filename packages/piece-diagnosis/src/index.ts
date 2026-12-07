@@ -21,3 +21,5 @@ export {
   type Run,
   type SectionDiagnosis,
 } from './diagnose.js';
+export { findPhrases, findLikenesses, likeness, PHRASE_BARS, type Phrase, type Likeness } from './structure.js';
+export { pieceCard, type PieceCard } from './card.js';

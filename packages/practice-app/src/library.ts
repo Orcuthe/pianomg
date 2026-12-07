@@ -4,6 +4,7 @@ import { scoreSections, type Report, type Stars } from '@pianomg/performance-mat
 import type { MicCalibration } from '@pianomg/mic-input';
 import type { ShowMeResult, Started } from './show-me.js';
 import type { LowNotes } from './speakers.js';
+import type { ProblemKind } from '@pianomg/piece-diagnosis';
 import type { Store } from './store.js';
 
 /** A piece in the learner's library. The file itself is kept, so nothing is lost if the app changes how it reads files. */
@@ -129,6 +130,10 @@ export interface Session {
   loopBars: [number, number] | null;
   /** Who played it (a `Pupil` id). Runs from before pupils were added belong to the first pupil. */
   pupil?: string;
+  /** A Perform: the whole piece with no help. */
+  perform?: boolean;
+  /** What went wrong, from the diagnosis (Play in time): kinds and the bars they're about. */
+  problems?: Array<{ kind: ProblemKind; bars: [number, number] }>;
 }
 
 /** Someone who practises on this device, known by a first name or nickname. */
@@ -216,6 +221,10 @@ export interface PiecePlan {
   started?: Started;
   /** Traditional: what Show me what you can do found. */
   showMe?: ShowMeResult;
+  /** Traditional: Shape it's checklist, once ticked. */
+  shaped?: boolean;
+  /** The piece's info card has been seen (after the Preview's listen). */
+  cardSeen?: boolean;
 }
 
 /** A piece with what the library knows about practising it. */
@@ -417,7 +426,7 @@ export class Library {
   }
 
   /** Keep a run's report. */
-  async record(pieceId: string, report: Report, run: Pick<Session, 'mode' | 'hands' | 'listening' | 'speed' | 'loopBars'>): Promise<Session> {
+  async record(pieceId: string, report: Report, run: Pick<Session, 'mode' | 'hands' | 'listening' | 'speed' | 'loopBars' | 'perform' | 'problems'>): Promise<Session> {
     const session: Session = {
       id: newId('run'),
       pieceId,

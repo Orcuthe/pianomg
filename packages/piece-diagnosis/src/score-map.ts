@@ -245,11 +245,13 @@ function trickySpots(score: Score, bars: readonly BarDifficulty[]): TrickySpot[]
   if (!played.length) return [];
   const sorted = played.map((b) => b.score).sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!;
-  const firstTime = new Set<number>();
+  // A bar with exactly the same notes as an earlier one (a repeat, or written out again) is the same spot.
+  const firstTime = new Set<string>();
+  const content = barContents(score);
   const isTricky = (b: BarDifficulty) => {
-    const written = score.measures[b.index]?.written ?? b.index;
-    if (firstTime.has(written)) return false;
-    firstTime.add(written);
+    const key = content[b.index] || `bar${score.measures[b.index]?.written ?? b.index}`;
+    if (firstTime.has(key)) return false;
+    firstTime.add(key);
     return b.score >= median * 1.5 && b.score >= median + 1.5;
   };
   const spots: TrickySpot[] = [];
@@ -298,6 +300,16 @@ function rateDifficulty(score: Score, bars: readonly BarDifficulty[], handOnsets
     offBeat * 1.2 +
     (together > 0.6 ? 0.5 : 0);
   return Math.max(1, Math.min(10, Math.round(raw)));
+}
+
+/** Each bar's notes as text, the same for the same music. */
+function barContents(score: Score): string[] {
+  const out: string[][] = score.measures.map(() => []);
+  for (const n of score.notes) {
+    const m = score.measures[n.measureIndex];
+    if (m && !n.grace) out[n.measureIndex]!.push(`${n.hand[0]}${n.pitch.midi}@${Math.round((n.start - m.start) * 48)}:${Math.round(n.duration * 48)}`);
+  }
+  return out.map((x) => x.sort().join(' '));
 }
 
 /**

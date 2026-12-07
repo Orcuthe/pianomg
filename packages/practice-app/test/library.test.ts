@@ -142,9 +142,10 @@ describe('section stars', () => {
       s(4, { hands: 'both', mode: 'along', speed: 1, bars: bars(0, 11, 100) }),
     ];
     const right = sectionProgress(runs, sections, 'right');
-    expect(right.map((p) => [p.best, p.last, p.runs])).toEqual([[3, 100, 2], [1, 50, 2], [2, 85, 1]]);
+    // Twinkle's bars 9-12 are bars 1-4 again, so they count for section 1: two sections to learn.
+    expect(right.map((p) => [p.best, p.last, p.runs])).toEqual([[3, 100, 3], [1, 50, 2]]);
     expect(nextSection(right)?.section.index).toBe(1);
-    expect(sectionProgress(runs, sections, 'left').map((p) => p.best)).toEqual([0, 0, 0]);
+    expect(sectionProgress(runs, sections, 'left').map((p) => p.best)).toEqual([0, 0]);
     expect(nextSection(sectionProgress(runs, sections, 'left'))?.section.index).toBe(0);
     expect(nextSection(sectionProgress(runs, sections, 'both'))).toBeUndefined();
   });
@@ -155,7 +156,7 @@ describe('section stars', () => {
     await library.record('builtin-twinkle', report(90, [[0, 100], [1, 100], [2, 100], [3, 100], [4, 70]]), { ...run, mode: 'along', speed: 1 });
     const twinkle = (await library.list()).find((p) => p.piece.id === 'builtin-twinkle')!;
     // Section 1 three stars; section 2 one star (bars 6 to 8 have nothing for this hand in this made-up report).
-    expect(twinkle.stars).toEqual({ earned: 4, total: 9 });
+    expect(twinkle.stars).toEqual({ earned: 4, total: 6 });
   });
 });
 

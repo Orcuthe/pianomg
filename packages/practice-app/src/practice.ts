@@ -15,7 +15,9 @@ import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLi
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
-import { diagnoseSection } from '@pianomg/piece-diagnosis';
+import { diagnoseSection, type ProblemKind, type SectionDiagnosis } from '@pianomg/piece-diagnosis';
+import { copyMeSections } from './structure.js';
+import { cardFor, lightFormStrip, openCard, showFormStrip } from './card-view.js';
 import { LEVEL_WORDS, showMeScores, startLevel, type ShowMeResult } from './show-me.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
 import { carryOn, stepWords, timeWords } from './piece-page.js';
@@ -299,7 +301,7 @@ export class PracticeScreen {
     const player = this.player;
     const s = this.settings;
     if (!player || !s) return;
-    let mode: PracticeMode = step.activity === 'through' || step.activity === 'showme' ? 'along' : step.activity;
+    let mode: PracticeMode = step.activity === 'through' || step.activity === 'showme' || step.activity === 'perform' || step.activity === 'shape' ? 'along' : step.activity;
     if (MODES[mode].marked && !this.listening.judging) {
       mode = 'listen';
       if (!s.joinIn) this.setJoinIn(true);
@@ -314,15 +316,23 @@ export class PracticeScreen {
     this.setPractice(mode);
     const words = this.score ? stepWords(step, this.score, s.youPlay) : '';
     if (step.activity === 'showme' && mode === 'along') return this.startShowMe(words);
+    if (step.activity === 'perform' && mode === 'along') return this.startPerform(words);
     if (now) {
       // Straight on (Next, in the same activity): say what's happening and go, with the usual count-in.
-      this.say(`${words}. ${this.modeLine()}`, '');
+      this.say(`${words}. ${step.why ? `${step.why}. ` : ''}${this.modeLine()}`, '');
       this.togglePlay();
       return;
     }
     this.showIntro(words);
+    this.showWhy(step);
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
+  }
+
+  /** On the start card: why this step (a drop-back, a tricky spot, just the new bits…). */
+  private showWhy(step: Step) {
+    $('introWhy').textContent = step.why;
+    $('introWhy').hidden = !step.why;
   }
 
   /**
@@ -338,7 +348,7 @@ export class PracticeScreen {
     const { step } = await carryOn(this.library, piece, score, s.youPlay);
     if (piece !== this.piece) return;
     this.nextOffer = step;
-    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›<small class="midC">tap here or press middle C</small>`;
+    $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›${step.why ? `<span class="why">${esc(step.why)}</span>` : ''}<small class="midC">tap here or press middle C</small>`;
     if (big === undefined) return;
     this.lastReport = null;
     $('overall').textContent = big;
@@ -355,6 +365,7 @@ export class PracticeScreen {
   /** Leave the piece: stop playing and let go of everything. */
   close(): void {
     this.leaveShowMe();
+    this.leavePerform();
     this.player?.pause();
     for (const off of this.unhook) off();
     this.unhook = [];
@@ -394,6 +405,7 @@ export class PracticeScreen {
 
   setPractice(next: PracticeMode, save = true): void {
     this.leaveShowMe();
+    this.leavePerform();
     this.showMeEnd = null;
     for (const off of this.unhook) off();
     this.unhook = [];
@@ -521,7 +533,7 @@ export class PracticeScreen {
           if (!practised(r)) return;
           if (r.grade === 'missed') this.guard.missed();
           // Show me measures, it doesn't teach: no marks or words while playing.
-          if (this.showMe) return;
+          if (this.showMe || this.performing) return;
           this.markOnSheet(r);
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
@@ -755,7 +767,8 @@ export class PracticeScreen {
     const hands = s.youPlay;
     // Repeats of a section (the same printed bars again) are learnt with it, so Copy me leaves them out.
     const learnable = learnableSections(this.sections);
-    const sections = learnable.length ? learnable.map((sec) => ({ from: sec.from, to: sec.to })) : [{ from: 0, to: score.measures.length - 1 }];
+    // A chunk like an earlier one is learnt by its differences: Copy me works on just those bars.
+    const sections = learnable.length ? copyMeSections(score, this.sections) : [{ from: 0, to: score.measures.length - 1 }];
     // Starts slowly (60%) whatever the piece's own speed, and works up as bars are learnt.
     const coach = new CopyMeCoach({ sections });
     this.coach = coach;
@@ -849,10 +862,24 @@ export class PracticeScreen {
       if (!this.sections.length && a === 0) whole.push(0);
       if (!whole.length) return;
       await this.library.markListened(piece.id, whole);
-      // Carry on's Listen, heard to the end: that step is done, so offer the next.
-      if (this.step?.activity === 'listen' && this.mode === 'listen' && b === score.measures.length - 1) void this.offerNext('Well listened!', 'Now you know where you’re heading.');
+      // Carry on's Listen, heard to the end: that step is done, so offer the next. After the Preview's
+      // listen (the whole piece), the info card first: how it's built, what to watch out for.
+      if (this.step?.activity === 'listen' && this.mode === 'listen' && b === score.measures.length - 1) {
+        void this.offerNext('Well listened!', 'Now you know where you’re heading.');
+        if (!this.step.bars && a === 0) {
+          const plan = await this.library.plan(piece.id);
+          openCard(cardFor(score, this.sections), plan.style, () => void this.library.savePlan(piece.id, { cardSeen: true }));
+        }
+      }
     };
+    // The piece's parts, lit as they're heard, when listening to the whole piece.
+    const whole = !player.loop;
+    showFormStrip(whole && this.sections.length > 1 ? cardFor(score, this.sections) : null);
+    this.unhook.push(() => showFormStrip(null));
     this.unhook.push(
+      player.on('note', () => {
+        if (whole) lightFormStrip(barAt(player.position));
+      }),
       player.on('statechange', (state) => {
         if ((state === 'playing' || state === 'counting-in') && from === null) from = barAt(player.position);
         if (state === 'ended' && from !== null) void heard(from, score.measures.length - 1);
@@ -906,8 +933,21 @@ export class PracticeScreen {
     const mode = this.mode;
     if (this.showMe) return 'Keep going as far as you can, then tap “That’s as far as I’ve got”.';
     if (mode === 'copy') return this.coach?.finished ? '' : goalLine('copy', { copyNeeded: this.coach?.tries.needed ?? 2 });
+    // The trail's own pass rule for this step, while on it.
+    const step = this.step;
+    const onStep = step?.goal && (step.activity === mode || (mode === 'along' && (step.activity === 'through' || step.activity === 'perform'))) && this.onStepBars(step);
+    if (onStep) return step.goal!;
     if (mode === 'wait' || mode === 'along') return goalLine(mode, { target: this.player?.loop ? this.stepTarget(mode) : null });
     return '';
+  }
+
+  /** Whether the music is still on the step's bars (its loop, or the whole piece). */
+  private onStepBars(step: Step): boolean {
+    const loop = this.player?.loop;
+    if (!step.bars) return !loop;
+    if (!loop) return false;
+    const [from, to] = this.loopBars(loop);
+    return from === step.bars[0] && to === step.bars[1];
   }
 
   private showGoal() {
@@ -969,6 +1009,7 @@ export class PracticeScreen {
   private showIntro(detail: string) {
     $('introDetail').textContent = detail;
     $('introDetail').hidden = !detail;
+    $('introWhy').hidden = true;
     $('introIcon').textContent = MODES[this.mode].icon;
     $('introName').textContent = MODES[this.mode].name;
     $('introLine').textContent = this.modeLine();
@@ -1077,12 +1118,38 @@ export class PracticeScreen {
     this.showIntro(words);
     $('introGoal').textContent = this.goal();
     $('introGoal').hidden = false;
+    if (this.step) this.showWhy(this.step);
     $('introIcon').textContent = '🎹';
     $('introName').textContent = 'Show me what you can do';
     $('introLine').textContent = 'Play the whole piece, both hands, as well as you can. I’ll just listen: keep going, and don’t worry about slips.';
     this.showGoal();
     const dialog = $<HTMLDialogElement>('modes');
     if (!dialog.open) dialog.showModal();
+  }
+
+  /** Perform is running: nothing marked or said while playing; the run is recorded as a Perform. */
+  private performing = false;
+
+  /** Perform: the whole piece at full speed, no marks or words while playing, then the report. */
+  private startPerform(words: string) {
+    this.performing = true;
+    document.body.dataset.perform = 'true';
+    this.say('', '');
+    this.showIntro(words);
+    if (this.step) this.showWhy(this.step);
+    $('introIcon').textContent = '🎭';
+    $('introName').textContent = 'Perform';
+    $('introLine').textContent = 'The whole piece, as if for an audience: no help, no stopping. Keep going whatever happens.';
+    $('introGoal').textContent = 'To pass: “Great!” or better.';
+    $('introGoal').hidden = false;
+    const dialog = $<HTMLDialogElement>('modes');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  private leavePerform() {
+    if (!this.performing) return;
+    this.performing = false;
+    delete document.body.dataset.perform;
   }
 
   /** Show me is over, or left for something else: the click as it was, and the stop button gone. */
@@ -1134,11 +1201,16 @@ export class PracticeScreen {
   /** The latest Play in time run's note-by-note results, for saying why it went wrong. */
   private runResults: readonly NoteResult[] | null = null;
 
-  /** Why the run went wrong, in a sentence, for the section that went worst; empty when nothing stands out. */
-  private whyWords(report: Report, run: { mode: 'wait' | 'along'; speed: number }): string {
+  /** What the diagnosis found in a Play in time run, section by section, for the trail's drop-backs. */
+  private problemsOf(report: Report, speed: number): Array<{ kind: ProblemKind; bars: [number, number] }> {
+    return this.diagnoses(report, speed).flatMap((d) => d.problems.map((p) => ({ kind: p.kind, bars: p.bars })));
+  }
+
+  /** Each played section's diagnosis from the latest Play in time run. */
+  private diagnoses(report: Report, speed: number): SectionDiagnosis[] {
     const score = this.score;
     const results = this.runResults;
-    if (!score || !results || run.mode !== 'along' || report.overall >= 90 || !report.bars.length) return '';
+    if (!score || !results || !report.bars.length) return [];
     const played = report.bars.map((b) => b.measureIndex);
     const sections = this.sections.length
       ? this.sections.filter((s) => played.some((b) => b >= s.from && b <= s.to))
@@ -1147,8 +1219,13 @@ export class PracticeScreen {
     const hands: Hand[] = youPlay === 'both' ? ['right', 'left'] : [youPlay];
     const mode = this.listening.mode;
     const source = mode === 'piano' ? 'midi' : mode === 'mic' ? 'mic' : 'keys';
-    const worst = sections
-      .map((section) => diagnoseSection(score, section, [{ results, speed: run.speed, hands, source }]))
+    return sections.map((section) => diagnoseSection(score, section, [{ results, speed, hands, source }]));
+  }
+
+  /** Why the run went wrong, in a sentence, for the section that went worst; empty when nothing stands out. */
+  private whyWords(report: Report, run: { mode: 'wait' | 'along'; speed: number }): string {
+    if (run.mode !== 'along' || report.overall >= 90) return '';
+    const worst = this.diagnoses(report, run.speed)
       .filter((d) => d.problems.length)
       .sort((a, b) => a.score - b.score)[0];
     const problem = worst?.problems[0];
@@ -1165,6 +1242,8 @@ export class PracticeScreen {
       listening: this.listening.mode,
       speed: this.player.speed,
       loopBars: loop ? this.loopBars(loop) : null,
+      ...(mode === 'along' && this.performing && !loop ? { perform: true } : {}),
+      ...(mode === 'along' ? { problems: this.problemsOf(report, this.player.speed) } : {}),
     };
     void (async () => {
       const before = sectionProgress(await this.library.sessions(piece.id), this.sections, run.hands);
@@ -1748,6 +1827,11 @@ export class PracticeScreen {
       const next = this.nextOffer;
       this.nextOffer = null;
       // Straight on to what Carry on would do next: at once in the same activity, or with who-does-what for a new one.
+      // Shape it is a checklist on the piece page.
+      if (next?.activity === 'shape' && this.piece) {
+        location.hash = `#/piece/${this.piece.id}`;
+        return;
+      }
       if (next && this.step) {
         const same = (next.activity === 'through' ? 'along' : next.activity) === this.mode;
         this.step = next;
