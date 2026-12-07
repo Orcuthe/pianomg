@@ -26,6 +26,12 @@ describe('Show me: scoring', () => {
     ]);
   });
 
+  it('counts a section stopped in its last bar, from the bars played', () => {
+    // C (bars 12-15) played to bar 14: three of its four bars.
+    const played = bars([100, 100, 100, 100, 75, 75, 75, 75, 80, 80, 80, 80, 90, 90, 70]);
+    expect(showMeScores(played, sections, 14).at(-1)).toEqual({ index: 3, score: 83 });
+  });
+
   it('counts a section with its repeat unreached on its first pass alone', () => {
     expect(showMeScores(bars([60, 60, 60, 60, 100, 100, 100, 100]), sections, 7)).toEqual([
       { index: 0, score: 60 },

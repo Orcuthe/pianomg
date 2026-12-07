@@ -33,9 +33,10 @@ export function startLevel(score: number | null): StartLevel {
 }
 
 /**
- * Each section's score from a Show me run: the bars it reached (0-based, up to `reachedTo`), averaged over the
- * section. A section only counts if every bar of it was reached; the rest are "not reached", never failed. A
- * repeat of an earlier section is the same music, so its passes are credited together with that section.
+ * Each section's score from a Show me run: the bars it reached (0-based, up to `reachedTo`), averaged over them.
+ * A section counts once three quarters of its bars were reached (so stopping in its last bar still counts); the
+ * rest are "not reached", never failed. A repeat of an earlier section is the same music, so its passes are
+ * credited together with that section.
  */
 export function showMeScores(
   bars: ReadonlyArray<{ measureIndex: number; score: number }>,
@@ -46,8 +47,10 @@ export function showMeScores(
   for (const section of sections) {
     const owner = section.repeatOf !== undefined && sections[section.repeatOf] ? section.repeatOf : section.index;
     if (!passes.has(owner)) passes.set(owner, []);
-    if (section.to > reachedTo) continue;
-    const mine = bars.filter((b) => b.measureIndex >= section.from && b.measureIndex <= section.to);
+    const length = section.to - section.from + 1;
+    const reached = Math.min(section.to, reachedTo) - section.from + 1;
+    if (reached < Math.ceil(length * 0.75)) continue;
+    const mine = bars.filter((b) => b.measureIndex >= section.from && b.measureIndex <= Math.min(section.to, reachedTo));
     if (!mine.length) continue;
     passes.get(owner)!.push(mine.reduce((s, b) => s + b.score, 0) / mine.length);
   }
