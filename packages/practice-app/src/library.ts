@@ -2,6 +2,7 @@ import type { DeviceTimings } from './device-timing.js';
 import { findSections, loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
 import { scoreSections, type Report, type Stars } from '@pianomg/performance-matcher';
 import type { MicCalibration } from '@pianomg/mic-input';
+import type { ShowMeResult, Started } from './show-me.js';
 import type { Store } from './store.js';
 
 /** A piece in the learner's library. The file itself is kept, so nothing is lost if the app changes how it reads files. */
@@ -204,6 +205,10 @@ export interface PiecePlan {
   style?: 'traditional' | 'casual';
   /** Sections (by index) listened to all the way through, for Carry on. */
   listened: number[];
+  /** Traditional: "Have you started learning this?", once answered. */
+  started?: Started;
+  /** Traditional: what Show me what you can do found. */
+  showMe?: ShowMeResult;
 }
 
 /** A piece with what the library knows about practising it. */
