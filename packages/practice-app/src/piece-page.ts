@@ -50,6 +50,8 @@ export function timeWords(score: Score, bars: [number, number]): string {
 /** A phrase's place on the trail, in a word or two. */
 const STAGE_WORDS: Record<PhraseStage, string> = {
   copy: 'now: Rhythm and chunks',
+  right: 'now: Right hand alone',
+  left: 'now: Left hand alone',
   rhythm: 'now: Tap the rhythm',
   notes: 'now: Hands together',
   tricky: 'now: a tricky spot',
@@ -87,6 +89,8 @@ export function mapWords(score: Score): string {
 }
 
 export function stepWords(step: Step, score: Score, hands: HandChoice): string {
+  // A step for one hand (the trail's hands separately) says so, whatever the part being learnt.
+  hands = step.hands ?? hands;
   if (step.activity === 'showme') return `Show me what you can do: ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
   if (step.activity === 'shape') return 'Shape it: a short checklist';
   if (step.activity === 'rhythm') return `Tap the rhythm, ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
@@ -104,18 +108,31 @@ export function stepWords(step: Step, score: Score, hands: HandChoice): string {
  * screen uses it to go straight on to the next step once one is done.
  */
 export async function carryOn(library: Library, piece: PieceRecord, score: Score, hands: HandChoice) {
-  const [sessions, copyState, plan] = await Promise.all([library.sessions(piece.id), library.copyState<CopyMeState>(piece.id, hands), library.plan(piece.id)]);
+  const [sessions, copyState, plan, rightCopy, leftCopy] = await Promise.all([
+    library.sessions(piece.id),
+    library.copyState<CopyMeState>(piece.id, hands),
+    library.plan(piece.id),
+    library.copyState<CopyMeState>(piece.id, 'right'),
+    library.copyState<CopyMeState>(piece.id, 'left'),
+  ]);
   const own = library.sections(piece);
   const sections = own.length ? own : [{ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' }];
   // Copy me learns each section once: a repeat of an earlier one is left out, as in the practice screen.
   const learnable = sections.filter((s) => s.repeatOf === undefined);
   const coachSections = learnable.length ? copyMeSections(score, sections) : sections.map((s) => ({ from: s.from, to: s.to }));
   const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
+  const progressOf = (state: CopyMeState | undefined) => {
+    if (!state) return undefined;
+    const c = new CopyMeCoach({ sections: coachSections }, state);
+    return { from: c.chunk.from, to: c.chunk.to, speed: c.speed, finished: c.finished };
+  };
   const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
+  // Each hand's own Copy me, for learning the hands separately (when the part is both hands).
+  const handCopy = hands === 'both' ? { right: progressOf(rightCopy), left: progressOf(leftCopy) } : undefined;
   const style = plan.style ?? 'traditional';
   const trail: TrailInput | null =
     style === 'traditional'
-      ? { sections, ...pieceStructure(score, sections), sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe, shaped: plan.shaped, rhythm: plan.rhythm, barNumber: (i) => score.measures[i]?.number ?? String(i + 1) }
+      ? { sections, ...pieceStructure(score, sections), sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe, shaped: plan.shaped, rhythm: plan.rhythm, ...(handCopy ? { handCopy } : {}), barNumber: (i) => score.measures[i]?.number ?? String(i + 1) }
       : null;
   const step = trail ? trailStep(trail) : nextStep({ style, sections, sessions, hands, listened: plan.listened, copy, started: plan.started, showMe: plan.showMe });
   const stages = trail ? trailStages(trail) : null;
@@ -187,7 +204,7 @@ export class PiecePage {
     this.sections = this.library.sections(piece);
     const [settings, plan] = await Promise.all([this.library.settings(piece.id), this.library.plan(piece.id)]);
     if (id !== this.loadId) return;
-    this.hands = settings.youPlay;
+    this.hands = settings.part ?? 'both';
     this.plan = plan;
     await this.render();
   }
@@ -289,7 +306,7 @@ export class PiecePage {
     this.plan = await this.library.savePlan(this.piece.id, { started });
     if (started !== 'no' && this.hands !== 'both') {
       this.hands = 'both';
-      await this.library.saveSettings(this.piece.id, { youPlay: 'both' });
+      await this.library.saveSettings(this.piece.id, { part: 'both', youPlay: 'both' });
     }
     await this.render();
   }
@@ -297,7 +314,7 @@ export class PiecePage {
   private async chooseHands(hands: HandChoice) {
     if (!this.piece) return;
     this.hands = hands;
-    await this.library.saveSettings(this.piece.id, { youPlay: hands });
+    await this.library.saveSettings(this.piece.id, { part: hands, youPlay: hands });
     this.showOptions();
     await this.render();
   }

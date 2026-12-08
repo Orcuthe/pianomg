@@ -83,8 +83,13 @@ export interface PieceSettings {
   /** Before the modes were reworked (December 2026), the hands left out in Hear it. No longer used. */
   mutedHands?: Hand[];
   practice: PracticeMode;
-  /** The learner's part: the hands they play, in every mode. */
+  /** The hands played in the exercise now (the hand boxes). The trail sets them step by step. */
   youPlay: HandChoice;
+  /**
+   * The part being learnt: both hands (the trail takes each hand on its own where it has a part, then both
+   * together), or one hand only, for a pupil who only ever plays that hand. Both when unset.
+   */
+  part?: HandChoice;
   /** In Listen, leave the learner's part out so they can play it with the music (unmarked). */
   joinIn: boolean;
   /** In Play in time, play the pupil's own part quietly as a guide (not while the microphone could hear it). */
@@ -133,7 +138,7 @@ export interface Session {
   /** A Perform: the whole piece with no help. */
   perform?: boolean;
   /** What went wrong, from the diagnosis (Play in time): kinds and the bars they're about. */
-  problems?: Array<{ kind: ProblemKind; bars: [number, number] }>;
+  problems?: Array<{ kind: ProblemKind; bars: [number, number]; hand?: Hand }>;
 }
 
 /** Someone who practises on this device, known by a first name or nickname. */
