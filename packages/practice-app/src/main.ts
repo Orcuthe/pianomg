@@ -441,7 +441,7 @@ async function start() {
     practice.setPrefs(prefs);
   });
   $<HTMLSelectElement>('wrongNotes').addEventListener('change', async (e) => {
-    prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'] });
+    prefs = await library.savePrefs({ wrongNotes: (e.target as HTMLSelectElement).value as Prefs['wrongNotes'], wrongNotesChosen: true });
     practice.setPrefs(prefs);
   });
   /** Suggesting missing fingers only means something while finger numbers are shown. */

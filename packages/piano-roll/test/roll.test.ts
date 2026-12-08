@@ -1,5 +1,5 @@
 import { parseMusicXml } from '@pianomg/score-model';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_COLORS, PianoRoll, fitRange, isBlackKey, keyboardLayout, notesInWindow, soundingKeys, type DrawingContext } from '../src/index.js';
 
 // Bar 1: right hand C5 D5 E5 F5 (fingers 1 2 3 4), left hand C3 whole. Bar 2: right G5, left E3.
@@ -183,6 +183,33 @@ describe('drawing', () => {
     new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, loop: { start: 0, end: 4 }, pressed: [60] });
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.loop && r.h > 100)).toBe(true);
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(true);
+  });
+
+  it('swells the notes of the sounding hands for a moment as they start, and only those', () => {
+    const now = vi.spyOn(performance, 'now');
+    const { context, rects } = recorder();
+    const roll = new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84] });
+    const widthOf = (fill: string) => Math.max(...rects.filter((r) => r.fill === fill && r.y < 300).map((r) => r.w));
+    now.mockReturnValue(1000);
+    roll.render({ beat: 0, sounding: ['left'] });
+    rects.length = 0;
+    roll.render({ beat: 0, sounding: [] });
+    const left = widthOf(DEFAULT_COLORS.leftHand);
+    const right = widthOf(DEFAULT_COLORS.rightHand);
+    rects.length = 0;
+    // The left hand's C3 started sounding at 1000 ms; 150 ms later it is at its widest.
+    roll.render({ beat: 0, sounding: ['left'] });
+    now.mockReturnValue(1150);
+    rects.length = 0;
+    roll.render({ beat: 0.05, sounding: ['left'] });
+    expect(widthOf(DEFAULT_COLORS.leftHand)).toBeGreaterThan(left * 1.1);
+    expect(widthOf(DEFAULT_COLORS.rightHand)).toBeCloseTo(right, 5);
+    // Then back to its size.
+    now.mockReturnValue(1400);
+    rects.length = 0;
+    roll.render({ beat: 0.1, sounding: ['left'] });
+    expect(widthOf(DEFAULT_COLORS.leftHand)).toBeCloseTo(left, 5);
+    now.mockRestore();
   });
 
   it('shows a wrong key in red with its name, instead of as pressed', () => {

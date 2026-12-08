@@ -476,19 +476,19 @@ export class PracticeScreen {
       /** The learner finished the loop, and the music is playing on to its end before going round. */
       let wrapping = false;
       let rounds = 0;
-      /** Steps where a wrong key came first: green once found (it's the right note), but with the smaller swell. */
+      /** Steps where a wrong key came first: green once found (it's the right note); right first time is gold. */
       const stumbled = new Set<number>();
       // Show me: nothing marked or said while playing, just a count of notes heard; the marks go on at the end.
       let quietHeard = 0;
-      const quietMarks: Array<[number, number, 'hit' | 'close']> = [];
+      const quietMarks: Array<[number, number, 'perfect' | 'hit']> = [];
       this.heardQuietly(0);
       this.unhook.push(
         wait.on('correct', (e) => {
           if (this.showMe) {
-            quietMarks.push([e.step.beat, e.midi, stumbled.has(e.step.index) ? 'close' : 'hit']);
+            quietMarks.push([e.step.beat, e.midi, stumbled.has(e.step.index) ? 'hit' : 'perfect']);
             return this.heardQuietly(++quietHeard);
           }
-          this.sheet?.markNote(e.step.beat, e.midi, stumbled.has(e.step.index) ? 'close' : 'hit');
+          this.sheet?.markNote(e.step.beat, e.midi, stumbled.has(e.step.index) ? 'hit' : 'perfect');
           this.clearWrong();
           if (e.remaining.length) this.say(`Yes! And ${e.remaining.map(noteName).join(' and ')}.`, 'good');
         }),
@@ -732,7 +732,7 @@ export class PracticeScreen {
    * Show which wrong note was played, if the setting allows it in this mode: the key turns pink
    * with its name, and in Wait for me the note is drawn in pink on the music beside the one due.
    */
-  private showWrong(note: WrongNote, mode: 'wait' | 'along') {
+  private showWrong(note: WrongNote, mode: 'wait' | 'along' | 'copy') {
     if (!showsWrongNotes(this.prefs.wrongNotes, mode)) return;
     this.wrongNote = { note, until: performance.now() + WRONG_NOTE_SECONDS[mode] * 1000 };
     // In Play along the music moves on, so the mark would land in the wrong place: the key is enough.
@@ -894,7 +894,11 @@ export class PracticeScreen {
       },
       show: () => this.showCopy(),
       ready: () => this.layoutReady(),
-      result: (r) => this.markOnSheet(r),
+      result: (r) => {
+        this.markOnSheet(r);
+        // A wrong key shows pink with its name, as in Play in time.
+        if (r.grade === 'wrong' && this.score) this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), this.score.measures[r.measureIndex]?.keyFifths), 'copy');
+      },
       newTry: () => this.sheet?.clearNoteMarks(),
       silent: (stopped) => {
         if (stopped) this.showCantHear(true);
@@ -1186,6 +1190,18 @@ export class PracticeScreen {
     return (['right', 'left'] as const).filter((h) => !learner.includes(h));
   }
 
+  /**
+   * Hands whose notes swell as the app plays them. Not the pupil's own part: those notes react when the pupil
+   * plays them (gold, green, grey). In Listen, the hands heard; in Copy me, every hand while PianOMG plays.
+   */
+  private soundingHands(): Hand[] {
+    const s = this.settings;
+    if (!s || !this.player?.isPlaying) return [];
+    if (this.mode === 'listen') return handsFor(s.hear ?? 'both');
+    if (this.copy && !this.copy.trying) return ['right', 'left'];
+    return (['right', 'left'] as const).filter((h) => !handsFor(s.youPlay).includes(h));
+  }
+
   /** Who the music and falling notes follow: the player, or Wait mode. */
   private follow() {
     for (const stop of this.stopFollowing) stop();
@@ -1194,8 +1210,8 @@ export class PracticeScreen {
     const where = () => this.musicPosition();
     const target = wait ? { get position() { return where(); }, get settings() { return wait.settings; } } : this.player;
     if (!target) return;
-    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands() })));
-    if (this.sheet) this.stopFollowing.push(this.sheet.follow(target));
+    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands(), sounding: this.soundingHands() })));
+    if (this.sheet) this.stopFollowing.push(this.sheet.follow(target, () => ({ sounding: this.soundingHands() })));
   }
 
   // ---- Show me what you can do ------------------------------------------------------
@@ -1268,7 +1284,7 @@ export class PracticeScreen {
   }
 
   /** Show me ended: keep each section's score, and say where each one starts. */
-  private finishShowMe(bars: Report['bars'], reachedTo: number, waited?: { pace: Map<number, BarPace>; right: number; wrong: number; marks: Array<[number, number, 'hit' | 'close']> }) {
+  private finishShowMe(bars: Report['bars'], reachedTo: number, waited?: { pace: Map<number, BarPace>; right: number; wrong: number; marks: Array<[number, number, 'perfect' | 'hit']> }) {
     const piece = this.piece;
     const score = this.score;
     const player = this.player;

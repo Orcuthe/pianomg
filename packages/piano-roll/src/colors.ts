@@ -31,7 +31,7 @@ export const DEFAULT_COLORS: RollColors = {
   blackKey: '#1d1d24',
   keyEdge: '#b9b9c6',
   loop: 'rgba(255, 214, 10, 0.18)',
-  pressed: '#1d7a46',
+  pressed: '#4a4a57',
   wrong: '#c2187a',
 };
 
@@ -46,7 +46,7 @@ export const DARK_COLORS: RollColors = {
   blackKey: '#1d1d24',
   keyEdge: '#55556a',
   loop: 'rgba(255, 214, 10, 0.12)',
-  pressed: '#5fd393',
+  pressed: '#55556a',
   wrong: '#ff6ec7',
 };
 

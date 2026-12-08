@@ -55,6 +55,8 @@ export interface RollFrame {
    * such as "E" or "F♯" on it, so the learner sees which key they played.
    */
   wrong?: ReadonlyArray<{ midi: number; label?: string }>;
+  /** Hands whose notes swell a little as they start sounding (the app's notes), as on the sheet music. */
+  sounding?: readonly Hand[];
 }
 
 /** The part of a `PracticePlayer` the roll needs, so this package doesn't depend on it. */
@@ -129,6 +131,8 @@ function restruck(notes: readonly NoteEvent[], i: number, end: number): boolean 
 
 /** How long, in seconds, a key goes dark when a new note takes it over with no gap, as in Wait mode. */
 const RETRIGGER_BLINK = 0.1;
+/** A falling note swells this much, for this many seconds, as it starts sounding. */
+const SOUNDING_SWELL = { scale: 1.15, seconds: 0.3 };
 
 /**
  * Falling notes onto a piano keyboard, drawn on a canvas from a `@pianomg/score-model` score.
@@ -144,6 +148,8 @@ export class PianoRoll {
   /** The note each key was lit for last frame, and when a key was last taken over by a new note. */
   private litNotes = new Map<number, string>();
   private retriggered = new Map<number, number>();
+  /** Notes of the sounding hands now sounding, and when each began (the page clock, in seconds). */
+  private soundingSince = new Map<string, number>();
 
   /**
    * @param target A canvas, or for tests any drawing context together with its size.
@@ -265,6 +271,7 @@ export class PianoRoll {
         ? this.repeated(this.score.notes, repeat, pos, windowEnd).map(([n, at]) => ({ ...n, start: at, duration: Math.min(n.duration, repeat.end - n.start) }))
         : notesInWindow(this.score.notes, pos, windowEnd);
       visible.sort((a, b) => Number(isBlack(byMidi, a)) - Number(isBlack(byMidi, b)));
+      this.trackSounding(visible, pos, f.sounding);
       for (const n of visible) {
         const key = byMidi.get(n.pitch.midi);
         if (!key) continue;
@@ -276,7 +283,8 @@ export class PianoRoll {
         const w = Math.max(2, key.width - inset * 2);
         g.globalAlpha = muted.has(n.hand) ? 0.25 : 1;
         g.fillStyle = n.hand === 'right' ? c.rightHand : c.leftHand;
-        roundRect(g, x, bottom - h, w, h, Math.min(4, w / 3, h / 2));
+        const grow = (this.swellOf(n.id) - 1) * w;
+        roundRect(g, x - grow / 2, bottom - h, w + grow, h, Math.min(4, w / 3, h / 2));
         g.fill();
         const suggested = o.showFingering && n.fingering[0] === undefined ? o.suggestedFingering?.get(n.id) : undefined;
         const label = noteLabel(n, o.showFingering, o.showNoteNames, suggested);
@@ -379,6 +387,29 @@ export class PianoRoll {
     };
   }
 
+  /** When each sounding note of the `sounding` hands began to sound, for its swell. Notes no longer sounding drop out. */
+  private trackSounding(notes: readonly NoteEvent[], pos: number, hands: readonly Hand[] | undefined): void {
+    const now = clock();
+    const still = new Map<string, number>();
+    if (hands?.length && !reducedMotion()) {
+      for (const n of notes) {
+        if (!hands.includes(n.hand) || n.start > pos + 1e-9 || n.start + n.duration <= pos) continue;
+        // A note already under way when first seen (after a jump) doesn't swell.
+        const since = this.soundingSince.get(n.id) ?? (pos - n.start < 0.25 ? now : -Infinity);
+        still.set(n.id, since);
+      }
+    }
+    this.soundingSince = still;
+  }
+
+  /** How wide a falling note is drawn now, as a multiple of its width: a quick swell as it starts sounding. */
+  private swellOf(id: string): number {
+    const since = this.soundingSince.get(id);
+    if (since === undefined) return 1;
+    const t = (clock() - since) / SOUNDING_SWELL.seconds;
+    return t >= 1 || t < 0 ? 1 : 1 + (SOUNDING_SWELL.scale - 1) * Math.sin(Math.PI * t);
+  }
+
   /**
    * When a key goes straight from one note to the next on the same key (in Wait mode the position
    * jumps from step to step), leave it dark for a moment so the new press can be seen.
@@ -406,10 +437,14 @@ export class PianoRoll {
       g.globalAlpha = 1;
     }
     if (pressed) {
+      // A neutral dot with a light ring, readable on white, black and lit keys: green is kept for "right".
       g.fillStyle = c.pressed;
       const d = Math.min(k.width * 0.7, 14);
       roundRect(g, k.x + (k.width - d) / 2, top + h - d - (k.black ? 4 : 18), d, d, d / 2);
       g.fill();
+      g.strokeStyle = c.whiteKey;
+      g.lineWidth = 1.5;
+      g.stroke();
     }
   }
 
@@ -445,6 +480,10 @@ export class PianoRoll {
     }
     return { width, height, ratio };
   }
+}
+
+function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function clock(): number {
