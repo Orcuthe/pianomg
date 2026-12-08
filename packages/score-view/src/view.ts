@@ -500,14 +500,14 @@ export class ScoreView {
       text.setAttribute('text-anchor', 'middle');
       text.setAttribute('font-size', String(size));
       text.setAttribute('font-family', 'system-ui, sans-serif');
-      text.setAttribute('font-weight', '700');
+      // Semi-bold and level, with a thin outline in the page's own colour: crisper than bold, tilted text with a
+      // thick white halo, which looked soft (and glowed on the dark theme).
+      text.setAttribute('font-weight', '600');
       text.setAttribute('fill', wordColour);
-      // A pale outline, so the word reads over the stave lines.
-      text.setAttribute('stroke', 'rgba(255,255,255,0.9)');
-      text.setAttribute('stroke-width', String(size * 0.22));
+      text.style.stroke = 'var(--pianomg-background, #ffffff)';
+      text.setAttribute('stroke-width', String(size * 0.14));
       text.setAttribute('paint-order', 'stroke');
       text.setAttribute('stroke-linejoin', 'round');
-      text.setAttribute('transform', `rotate(-14 ${x} ${y})`);
       text.textContent = label;
       const holder = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
       holder.appendChild(text);
@@ -878,7 +878,9 @@ export class ScoreView {
     // bar before, rather than jumped.
     const x = left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left) + this.offset;
     const scale = UNIT * this.osmd.Zoom;
-    const shift = Math.round((this.container.clientWidth * this.options.playLine - x * scale) * 10) / 10;
+    // To whole device pixels, so the moving music stays sharp rather than being drawn between pixels.
+    const ratio = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+    const shift = Math.round((this.container.clientWidth * this.options.playLine - x * scale) * ratio) / ratio;
     if (shift === this.shift) return;
     this.shift = shift;
     svg.style.transform = `translateX(${shift}px)`;
