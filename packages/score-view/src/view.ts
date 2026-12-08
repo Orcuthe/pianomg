@@ -504,7 +504,8 @@ export class ScoreView {
       // which looked soft (and glowed on the dark theme). Tilted a little, for life.
       text.setAttribute('font-weight', '600');
       text.setAttribute('fill', wordColour);
-      text.style.stroke = 'var(--pianomg-background, #ffffff)';
+      // The colour actually behind the music, read from the page: dark on the dark theme.
+      text.setAttribute('stroke', backgroundOf(this.container));
       text.setAttribute('stroke-width', String(size * 0.14));
       text.setAttribute('paint-order', 'stroke');
       text.setAttribute('stroke-linejoin', 'round');
