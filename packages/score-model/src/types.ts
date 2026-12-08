@@ -155,4 +155,10 @@ export interface Score {
   issues: ValidationIssue[];
   /** Length of the piece in quarter-note beats. */
   duration: number;
+  /** Words written over or under the music ("Joyfully", "rit."), by printed bar (0-based, as written). */
+  words?: Array<{ writtenMeasure: number; text: string }>;
+  /** Hairpins: getting louder or softer, by printed bar (0-based, as written). */
+  hairpins?: Array<{ writtenMeasure: number; type: 'crescendo' | 'diminuendo' }>;
+  /** A note about the piece that came with the score (MusicXML's "program-note"), for the pupil. */
+  programNote?: string;
 }

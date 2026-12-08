@@ -81,6 +81,7 @@ export function findSections(score: Score, options: SectionOptions = {}): Sectio
     return content.some(Boolean) ? content.join('|') : `printed:${ms.slice(p.from, p.to + 1).map((m) => m.written ?? m.index).join(',')}`;
   };
   const firstWith = new Map<string, number>();
+  const labels: string[] = [];
   let count = 0;
   return pieces.map((p, index) => {
     const earlier = firstWith.get(key(p));
@@ -88,10 +89,12 @@ export function findSections(score: Score, options: SectionOptions = {}): Sectio
       firstWith.set(key(p), index);
       count++;
     }
+    // A repeat keeps the name of the section it repeats.
+    const label = p.mark ? (p.parts > 1 ? `${p.mark}${p.part + 1}` : p.mark) : earlier === undefined ? String(count) : labels[earlier]!;
+    labels.push(label);
     return {
       index,
-      // A repeat keeps the name of the section it repeats.
-      label: p.mark ? (p.parts > 1 ? `${p.mark}${p.part + 1}` : p.mark) : String(earlier === undefined ? count : earlier + 1),
+      label,
       from: p.from,
       to: p.to,
       firstNumber: ms[p.from]!.number,

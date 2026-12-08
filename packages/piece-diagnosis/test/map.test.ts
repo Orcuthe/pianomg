@@ -19,7 +19,7 @@ describe('reading a piece', () => {
     const hip = load('hip-hop.musicxml');
     const spots = mapPiece(hip).tricky.map((t) => [hip.measures[t.from]!.number, t.reasons]);
     expect(spots).toEqual([
-      ['19', ['quickNotes', 'offBeat']],
+      ['19', ['busyHands', 'offBeat']],
       ['4', ['wideChords', 'offBeat']],
       ['17', ['handMoves', 'leaps']],
     ]);
@@ -42,7 +42,7 @@ describe('reading a piece', () => {
   it('finds the probably-hardest bar, with reasons', () => {
     const m = mapPiece(load('berrys-smoothie.musicxml'));
     expect(m.hardest?.number).toBe('5');
-    expect(m.hardest?.reasons).toEqual(['quickNotes', 'wideChords']);
+    expect(m.hardest?.reasons).toEqual(['wideChords', 'busyHands']);
   });
 
   it('follows a hand moving position', () => {

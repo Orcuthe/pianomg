@@ -39,3 +39,16 @@ describe('how a piece is put together', () => {
     expect(findPhrases(twinkle, s).map((p) => p.repeatOf)).toEqual([undefined, undefined]);
   });
 });
+
+describe('a 2nd-time ending', () => {
+  it('keeps the second time through with its section, learnt by the bar that differs', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { findSections, loadScore } = await import('@pianomg/score-model');
+    const { findLikenesses } = await import('../src/index.js');
+    const minuet = loadScore(readFileSync(new URL('./fixtures/minuet-endings.musicxml', import.meta.url), 'utf8'));
+    const sections = findSections(minuet);
+    expect(sections.map((s) => [s.from, s.to, s.repeatOf ?? null])).toEqual([[0, 3, null], [4, 7, 0], [8, 11, null], [12, 15, null]]);
+    // Bars 5-7 and 9: like bars 5-8, with bar 9 (index 15) new.
+    expect(findLikenesses(minuet, sections).get(3)).toMatchObject({ of: 2, differ: [15] });
+  });
+});
