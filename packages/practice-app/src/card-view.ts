@@ -19,8 +19,8 @@ export function cardFor(score: Score, sections: readonly Section[]): PieceCard {
 /** How the Traditional trail goes, in a few lines. */
 const TRAIL_WORDS = [
   'Phrase by phrase, about eight bars at a time:',
-  '<b>Rhythm and chunks</b>: copy each bit, two bars at a time. Bits that repeat are learnt once; bits like an earlier one, just the new notes. Then <b>tap the rhythm</b> of the phrase on any key, where it’s tricky.',
-  '<b>Hands together</b>: every note right, at your own pace, then each tricky spot on its own.',
+  '<b>Each hand on its own</b>, where it has a part to learn: copy it, two bars at a time, then every note right at your own pace. Bits that repeat are learnt once; bits like an earlier one, just the new notes.',
+  '<b>Hands together</b>: <b>tap the rhythm</b> where it’s tricky, every note right at your own pace, then each tricky spot on its own.',
   '<b>Up to speed</b>: in time, getting faster each time it goes well, then joining each phrase onto the one before.',
   'Then the whole piece: <b>Shape it</b> (loud and soft, accents), then up to full speed with the band.',
 ];
@@ -30,8 +30,9 @@ export function cardHtml(card: PieceCard, style: LearningStyle | undefined): str
   const parts = [
     `<h2 id="cardTitle">${esc(card.title)}</h2>`,
     `<p class="cardFacts">${esc(card.facts)}</p>`,
+    card.about ? `<h3>About this piece</h3><p>${esc(card.about)}</p>` : '',
     `<h3>How it’s built</h3>`,
-    `<ol class="cardForm" aria-label="The parts of the piece">${card.form.map((f) => `<li data-from="${f.phrase.from}" data-to="${f.phrase.to}"><b>${esc(f.letter)}</b><span>bars ${esc(f.bars)}</span></li>`).join('')}</ol>`,
+    `<ol class="cardForm" aria-label="The parts of the piece">${card.form.map((f) => `<li data-from="${f.phrase.from}" data-to="${f.phrase.to}"><b>${esc(f.letter)}</b><span>${/^\d+$/.test(f.bars) ? 'bar' : 'bars'} ${esc(f.bars)}</span></li>`).join('')}</ol>`,
     card.built.length ? list(card.built) : '',
   ];
   if (card.watch.length) parts.push('<h3>Watch out for</h3>', `<ul>${card.watch.map((w) => `<li><b>${esc(w.bars)}</b>: ${esc(w.why)}</li>`).join('')}</ul>`);

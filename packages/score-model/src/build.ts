@@ -46,6 +46,8 @@ export interface RawMeasure {
   handForStaff?: (staff: number) => Hand;
   mark?: string;
   sectionEnd?: boolean;
+  /** Under a 1st- or 2nd-time bracket. */
+  ending?: boolean;
 }
 
 export interface BuildInput {
@@ -88,8 +90,11 @@ export function buildScore(input: BuildInput): Score {
         keyFifths: m.keyFifths,
         implicit: m.implicit,
         ...(m.mark ? { mark: m.mark } : {}),
-        // Where the music jumps, a section ends too.
-        ...(m.sectionEnd || (unrolled && order[index + 1] !== undefined && order[index + 1] !== w + 1) ? { sectionEnd: true } : {}),
+        // Where the music jumps, a section ends too; but not a jump over a 1st-time ending to the 2nd, which
+        // only changes the section's last bars.
+        ...(m.sectionEnd || (unrolled && order[index + 1] !== undefined && order[index + 1] !== w + 1 && !(order[index + 1]! > w && layout[order[index + 1]!]?.ending))
+          ? { sectionEnd: true }
+          : {}),
         ...(unrolled ? { written: w, pass } : {}),
       });
       cursor += m.duration;

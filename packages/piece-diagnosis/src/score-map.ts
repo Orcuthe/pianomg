@@ -7,10 +7,11 @@ import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
  */
 
 /** Why a bar looks hard. */
-export type BarReason = 'quickNotes' | 'offBeat' | 'leaps' | 'wideChords' | 'handMoves' | 'accidentals';
+export type BarReason = 'quickNotes' | 'busyHands' | 'offBeat' | 'leaps' | 'wideChords' | 'handMoves' | 'accidentals';
 
 export const BAR_REASON_WORDS: Record<BarReason, string> = {
   quickNotes: 'lots of quick notes',
+  busyHands: 'both hands busy at once',
   offBeat: 'off-beat rhythm',
   leaps: 'big leaps',
   wideChords: 'wide chords',
@@ -28,7 +29,8 @@ export interface BarDifficulty {
   /** The main reasons, most important first (at most two). */
   reasons: BarReason[];
   /** The counts behind the score. */
-  counts: { onsetsPerBeat: number; offBeat: number; leaps: number; wideChords: number; handMoves: number; accidentals: number };
+  /** onsetsPerBeat: notes a beat, each hand's counted; momentsPerBeat: moments a beat when something is played. */
+  counts: { onsetsPerBeat: number; momentsPerBeat: number; offBeat: number; leaps: number; wideChords: number; handMoves: number; accidentals: number };
 }
 
 /** Where a hand sits for a while: a span it can cover without moving. */
@@ -155,19 +157,28 @@ export function mapPiece(score: Score): PieceMap {
   const alters = keyAlters(key.fifths);
   const first = score.measures[0];
   const hands: Hand[] = ['right', 'left'];
+  // Printed bars played the first time: a later pass of one of these is a repeat. (A 2nd-time ending is
+  // printed bars of its own, played only once, so it counts.)
+  const firstPassWritten = new Set(score.measures.filter((m) => (m.pass ?? 1) === 1).map((m) => m.written ?? m.index));
+  const firstPassHas = (bar: number) => firstPassWritten.has(score.measures[bar]?.written ?? bar);
   const handOnsets = Object.fromEntries(hands.map((h) => [h, onsets(score.notes, h)])) as Record<Hand, Onset[]>;
   const handInfo = Object.fromEntries(
     hands.map((h) => {
       const list = handOnsets[h];
       const all = list.flatMap((o) => o.midis);
-      const { positions, movesInBar } = handPositions(list);
+      const { movesInBar } = handPositions(list);
+      // Positions for the hand's map once through the printed music: a repeat doesn't add new positions.
+      const { positions } = handPositions(list.filter((o) => (score.measures[o.bar]?.pass ?? 1) === 1 || !firstPassHas(o.bar)));
       return [h, { map: { low: all.length ? Math.min(...all) : null, high: all.length ? Math.max(...all) : null, positions }, movesInBar }];
     }),
   ) as Record<Hand, { map: HandMap; movesInBar: Map<number, number> }>;
 
   /** Each bar's difficulty for these hands: both for the piece, one for a hand on its own. */
   const barsFor = (hands: readonly Hand[]): BarDifficulty[] => score.measures.map((m) => {
+    // Notes played, hand by hand (both hands busy is more to do), and the moments something is played (how
+    // quick the music is: both hands together count once).
     let onsetCount = 0;
+    const moments = new Set<number>();
     let leaps = 0;
     let wideChords = 0;
     let handMoves = 0;
@@ -176,6 +187,7 @@ export function mapPiece(score: Score): PieceMap {
       list.forEach((o, i) => {
         if (o.bar !== m.index) return;
         onsetCount++;
+        moments.add(Math.round(o.start * 1000));
         if (o.midis.at(-1)! - o.midis[0]! >= WIDE) wideChords++;
         const prev = list[i - 1];
         if (prev) {
@@ -199,8 +211,11 @@ export function mapPiece(score: Score): PieceMap {
     }
     const accidentals = score.notes.filter((n) => n.measureIndex === m.index && !n.grace && hands.includes(n.hand) && n.pitch.alter !== alters[n.pitch.step]).length;
     const onsetsPerBeat = m.duration > 0 ? onsetCount / m.duration : 0;
+    const momentsPerBeat = m.duration > 0 ? moments.size / m.duration : 0;
+    // More than a note a beat counts; split between quick notes and both hands being busy at once.
     const parts: Array<[BarReason, number]> = [
-      ['quickNotes', Math.max(0, onsetsPerBeat - 1) * 1.5],
+      ['quickNotes', Math.max(0, momentsPerBeat - 1) * 1.5],
+      ['busyHands', Math.max(0, onsetsPerBeat - Math.max(1, momentsPerBeat)) * 1.5],
       ['offBeat', offBeat * 0.9],
       ['leaps', leaps * 1.5],
       ['wideChords', wideChords * 0.8],
@@ -213,7 +228,7 @@ export function mapPiece(score: Score): PieceMap {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2)
       .map(([r]) => r);
-    return { index: m.index, number: m.number, score: Math.round(score_ * 100) / 100, reasons, counts: { onsetsPerBeat: Math.round(onsetsPerBeat * 100) / 100, offBeat, leaps, wideChords, handMoves, accidentals } };
+    return { index: m.index, number: m.number, score: Math.round(score_ * 100) / 100, reasons, counts: { onsetsPerBeat: Math.round(onsetsPerBeat * 100) / 100, momentsPerBeat: Math.round(momentsPerBeat * 100) / 100, offBeat, leaps, wideChords, handMoves, accidentals } };
   });
   const bars = barsFor(hands);
   const byHand = { right: barsFor(['right']), left: barsFor(['left']) };

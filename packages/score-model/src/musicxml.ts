@@ -58,6 +58,8 @@ export function parseMusicXml(xml: string): Score {
   const dynamics: Array<Omit<DynamicMark, 'start'> & { beatInMeasure: number }> = [];
   const issues: ValidationIssue[] = [];
   const measuresByPart: RawMeasure[][] = [];
+  const words: NonNullable<Score['words']> = [];
+  const hairpins: NonNullable<Score['hairpins']> = [];
   let order: number[] | undefined;
 
   children(root, 'part').forEach((partEl, partIndex) => {
@@ -67,12 +69,19 @@ export function parseMusicXml(xml: string): Score {
     rawNotes.push(...parsed.notes);
     tempos.push(...parsed.tempos);
     dynamics.push(...parsed.dynamics);
+    words.push(...parsed.words);
+    hairpins.push(...parsed.hairpins);
     measuresByPart.push(parsed.measures);
     // The first part's repeats and jumps set the order the bars are played in.
     if (partIndex === 0 && parsed.hasRepeats) order = playOrder(parsed.nav);
   });
 
-  return buildScore({
+  const programNote = identification
+    ? children(child(identification, 'miscellaneous') ?? identification, 'miscellaneous-field')
+        .find((f) => f.getAttribute('name') === 'program-note')
+        ?.textContent?.trim()
+    : undefined;
+  const score = buildScore({
     title: title || undefined,
     composer: composer || undefined,
     source: 'musicxml',
@@ -84,6 +93,7 @@ export function parseMusicXml(xml: string): Score {
     issues,
     ...(order ? { order } : {}),
   });
+  return { ...score, ...(words.length ? { words } : {}), ...(hairpins.length ? { hairpins } : {}), ...(programNote ? { programNote } : {}) };
 }
 
 interface ParsedPart {
@@ -92,6 +102,8 @@ interface ParsedPart {
   measures: RawMeasure[];
   tempos: Array<{ bpm: number; measureIndex: number; beatInMeasure: number }>;
   dynamics: Array<Omit<DynamicMark, 'start'> & { beatInMeasure: number }>;
+  words: NonNullable<Score['words']>;
+  hairpins: NonNullable<Score['hairpins']>;
   /** True when any bar has a repeat, an ending or a jump. */
   hasRepeats: boolean;
   /** Each bar's repeats, endings and jumps. */
@@ -111,6 +123,8 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
   const measures: RawMeasure[] = [];
   const tempos: ParsedPart['tempos'] = [];
   const dynamics: ParsedPart['dynamics'] = [];
+  const words: ParsedPart['words'] = [];
+  const hairpins: ParsedPart['hairpins'] = [];
   const nav: BarNav[] = [];
   /** The ending bracket open at the end of the last bar, if any. */
   let openEnding: number[] | null = null;
@@ -197,6 +211,12 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
           for (const dt of children(el, 'direction-type')) {
             if (child(dt, 'segno') && bar.segno === undefined) bar.segno = 'segno';
             if (child(dt, 'coda') && bar.coda === undefined) bar.coda = 'coda';
+            for (const w of children(dt, 'words')) {
+              const said = (w.textContent ?? '').trim();
+              if (said) words.push({ writtenMeasure: measureIndex, text: said });
+            }
+            const wedge = child(dt, 'wedge')?.getAttribute('type');
+            if (wedge === 'crescendo' || wedge === 'diminuendo') hairpins.push({ writtenMeasure: measureIndex, type: wedge });
             for (const words of children(dt, 'words')) {
               // Written-out jumps, for scores without playback marks: the marks, where present, win.
               for (const [key, value] of Object.entries(jumpWords(words.textContent ?? ''))) {
@@ -348,6 +368,7 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
       voiceTotals: [...voiceTotals.values()].map((v) => ({ ...v, total: beatOf(v.total) })),
       ...(mark ? { mark } : {}),
       ...(sectionEnd ? { sectionEnd } : {}),
+      ...(bar.ending ? { ending: true } : {}),
       handForStaff: (s: number) => (staves >= 2 ? (s === 1 ? 'right' : 'left') : clefs.get(s) === 'F' ? 'left' : 'right'),
     });
   });
@@ -359,5 +380,5 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
     while (j + 1 < nav.length && nav[j + 1]!.ending && !nav[j + 1]!.endingStart) j++;
     if (!nav[j + 1]?.endingStart) b.endingLast = true;
   });
-  return { staves, notes, measures, tempos, dynamics, hasRepeats, nav };
+  return { staves, notes, measures, tempos, dynamics, words, hairpins, hasRepeats, nav };
 }
