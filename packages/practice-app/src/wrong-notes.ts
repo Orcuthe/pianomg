@@ -13,18 +13,18 @@ export interface WrongNote {
 }
 
 /**
- * Whether to show wrong notes in a practice mode. Wait for me stops on each note, so there is
- * time to look; in Play along the music has moved on, so only a brief flash of the key, and only
- * if asked for. Listen judges nothing, so there are no wrong notes to show.
+ * Whether to show wrong notes in a practice mode. Learn the notes stops on each note, so there is
+ * time to look; in Play in time and Copy me the music has moved on, so only a brief flash of the key
+ * (with "both", the default). Listen judges nothing, so there are no wrong notes to show.
  */
 export function showsWrongNotes(setting: WrongNotes, mode: PracticeMode): boolean {
   if (mode === 'wait') return setting !== 'off';
-  if (mode === 'along') return setting === 'both';
+  if (mode === 'along' || mode === 'copy') return setting === 'both';
   return false;
 }
 
 /** How long a wrong key stays pink, in seconds. Wait for me also clears it on the next right note. */
-export const WRONG_NOTE_SECONDS = { wait: 3, along: 0.8 } as const;
+export const WRONG_NOTE_SECONDS = { wait: 3, along: 0.8, copy: 0.8 } as const;
 
 /**
  * Spell a played key next to the note(s) that were due: the nearest due note sets the staff and,

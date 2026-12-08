@@ -99,6 +99,16 @@ describe('defaults and the keyboard sound', () => {
   });
 });
 
+describe('wrong notes', () => {
+  it('shows wrong keys whenever the pupil is marked, unless they chose Learn the notes only', async () => {
+    const store = new MemoryStore();
+    await store.put('prefs', 'app', { wrongNotes: 'wait' });
+    expect((await new Library(store, []).prefs()).wrongNotes).toBe('both');
+    await store.put('prefs', 'app', { wrongNotes: 'wait', wrongNotesChosen: true });
+    expect((await new Library(store, []).prefs()).wrongNotes).toBe('wait');
+  });
+});
+
 describe('barProgress', () => {
   it('averages each bar over recent runs and shows which way it is going', () => {
     const s = (overall: number, bars: Array<[number, number]>, at: number): Session => ({

@@ -173,6 +173,8 @@ export interface Prefs {
   lowNotes: LowNotes;
   /** Bars of clicks before the music starts after Play: 0 (off), 1 or 2. */
   countIn: number;
+  /** True once wrong notes have been chosen in Options, so a later change of default leaves it alone. */
+  wrongNotesChosen?: boolean;
   /** True once the count-in has been chosen in Options, so a later change of default leaves it alone. */
   countInChosen?: boolean;
   /** Who practises on this device, in the order they were added. */
@@ -203,7 +205,7 @@ export const DEFAULT_PREFS: Prefs = {
   deviceTimings: {},
   timingDeclined: [],
   look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false, pinClefs: false },
-  wrongNotes: 'wait',
+  wrongNotes: 'both',
   sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',
@@ -422,6 +424,8 @@ export class Library {
     const saved = await this.store.get<Partial<Prefs>>('prefs', 'app');
     // Before December 2026 the count-in defaulted to 1 bar, too short to get ready in 2/4 or 3/4: move up to 2.
     if (saved && saved.countIn === 1 && !saved.countInChosen) saved.countIn = 2;
+    // Before December 2026 wrong keys showed only in Learn the notes: now in every marked mode, unless chosen.
+    if (saved && saved.wrongNotes === 'wait' && !saved.wrongNotesChosen) saved.wrongNotes = 'both';
     const prefs = { ...DEFAULT_PREFS, ...saved, latency: { ...DEFAULT_PREFS.latency, ...saved?.latency }, look: { ...DEFAULT_PREFS.look, ...saved?.look } };
     // A pupil who was removed elsewhere is not left chosen.
     if (!prefs.pupils.some((p) => p.id === prefs.pupil)) prefs.pupil = prefs.pupils[0]?.id ?? null;

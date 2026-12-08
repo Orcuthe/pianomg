@@ -7,6 +7,8 @@ describe('wrong notes', () => {
     expect(showsWrongNotes('wait', 'wait')).toBe(true);
     expect(showsWrongNotes('wait', 'along')).toBe(false);
     expect(showsWrongNotes('both', 'along')).toBe(true);
+    expect(showsWrongNotes('both', 'copy')).toBe(true);
+    expect(showsWrongNotes('wait', 'copy')).toBe(false);
     expect(showsWrongNotes('both', 'listen')).toBe(false);
     expect(showsWrongNotes('off', 'wait')).toBe(false);
   });

@@ -43,7 +43,7 @@ export interface ScoreViewColors {
   leftHand: string;
   /** Notes when colour by hand is off, and all other symbols. */
   ink: string;
-  /** The moving cursor. */
+  /** The place marker: the moving cursor of the `page` layout, and the still block of the `line` layout. */
   cursor: string;
   /** Shading behind looped bars. */
   loop: string;
@@ -53,8 +53,6 @@ export interface ScoreViewColors {
   wrong: string;
   /** Suggested finger numbers, written slanted so they read differently from the score's own. */
   suggested: string;
-  /** The fixed play line of the `line` layout. */
-  playLine: string;
   /** A note played right and dead on time: gold, the success colour. */
   perfect: string;
   /** A note played right and in time. */
@@ -89,11 +87,11 @@ export interface ScoreViewOptions {
   zoom?: number;
   /**
    * `page` (the default): lines of music down the screen, like a printed copy, with a cursor that moves note to note.
-   * `line`: the whole piece on one line that slides from right to left past a fixed play line, each note reaching
-   * the line as it is due. Bars are drawn the same width, so the music moves at a steady speed.
+   * `line`: the whole piece on one line that slides from right to left under a still place marker (the same
+   * translucent block as the page's cursor), each note reaching it as it is due. Bars are drawn the same width, so the music moves at a steady speed.
    */
   layout?: 'page' | 'line';
-  /** Where the play line of the `line` layout sits, as a fraction of the width from the left. Default 0.25. */
+  /** Where the place marker of the `line` layout sits, as a fraction of the width from the left. Default 0.25. */
   playLine?: number;
   /**
    * Keep the clefs, key signature and time signature in view at the left of the `line` layout, with the music sliding
@@ -118,7 +116,6 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   noteName: '#5d5d6b',
   wrong: '#c2187a',
   suggested: '#6b6b7b',
-  playLine: 'rgba(242, 84, 45, 0.85)',
   perfect: '#e0a800',
   hit: '#17a34a',
   close: '#17a34a',
@@ -135,6 +132,15 @@ const SWELL: Record<Exclude<NoteMark, 'missed'>, { scale: number; ms: number }> 
   hit: { scale: 1.55, ms: 380 },
   close: { scale: 1.3, ms: 300 },
 };
+
+/** How much a note swells as the app plays it: small, so it reads as "now", not as a mark on the pupil's playing. */
+const SOUNDING_SWELL = { scale: 1.15, ms: 300 };
+
+/** What `follow` asks for each frame besides the position. */
+export interface FollowFrame {
+  /** Hands whose notes swell as they sound (the app's notes): the pupil's own notes react when they play them. */
+  sounding?: readonly Hand[];
+}
 
 /** Options for `showLoop`. */
 export interface LoopLayoutOptions {
@@ -184,6 +190,9 @@ type Listener = (measureIndex: number) => void;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const UNIT = 10; // OpenSheetMusicDisplay draws 10 pixels per unit at zoom 1.
+/** The line layout's place marker, in pixels at zoom 1: as wide as the page's cursor over a note, and how far it starts before the note. */
+const MARKER_WIDTH = 24;
+const MARKER_LEAD = 6;
 const NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 
 /**
@@ -241,14 +250,21 @@ export class ScoreView {
   private pending: Promise<void> = Promise.resolve();
   /** The bar of the score (as played) the cursor is in. */
   private playedNow = 0;
-  /** Noteheads coloured by `markNote`, with the colour each had, to put back. */
+  /** Noteheads, stems and flags coloured by `markNote`, with the colour each had, to put back. */
   private marked: Array<{ el: Element; fill: string | null; stroke: string | null }> = [];
+  /** A stem shared by a chord takes its colour once every note of the chord has been marked. */
+  private stemMarks = new Map<Element, { notes: number; marks: Map<number, NoteMark> }>();
+  /** The notes in order of start, for finding those that began sounding since the last frame. */
+  private byStart: Score['notes'] = [];
+  /** The beat the sounding swells were last brought up to. */
+  private soundedTo = Number.NaN;
 
   private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions, xml: string) {
     this.container = container;
     this.xml = xml;
     this.score = score;
     this.osmd = osmd;
+    this.byStart = score.notes.filter((n) => !n.grace).sort((a, b) => a.start - b.start);
     this.options = {
       colorByHand: options.colorByHand ?? true,
       fingering: options.fingering ?? true,
@@ -379,21 +395,72 @@ export class ScoreView {
    * at a slant just above the note, and drifts up and fades, with a faint copy of the notehead.
    */
   markNote(beat: number, midi: number, mark: NoteMark, label?: string): void {
-    const heads = this.noteheadsAt(beat, midi);
-    if (heads.length === 0) return;
+    const drawn = this.drawnNoteAt(beat, midi);
+    if (!drawn) return;
+    const { heads } = drawn;
     const colour = this.options.colors[mark];
     if (mark !== 'missed') this.floatUp(heads[0]!, colour, label, mark === 'close' ? this.options.colors.timing : colour);
     for (const el of heads) {
-      this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke') });
-      el.setAttribute('fill', colour);
-      el.setAttribute('stroke', colour);
-      const html = el as unknown as HTMLElement;
-      if (mark !== 'missed' && typeof html.animate === 'function') {
-        html.style.transformBox = 'fill-box';
-        html.style.transformOrigin = 'center';
-        const swell = SWELL[mark];
-        html.animate([{ transform: 'scale(1)' }, { transform: `scale(${swell.scale})`, offset: 0.35 }, { transform: 'scale(1)' }], { duration: swell.ms, easing: 'ease-out' });
-      }
+      this.colour(el, colour);
+      if (mark !== 'missed') swell(el, SWELL[mark]);
+    }
+    this.markStem(drawn, midi, mark);
+  }
+
+  /**
+   * The stem, flag and dots take the colour of their note. A chord shares one stem, so it waits until every note of the
+   * chord is marked, then takes the least good of them: grey if any was missed, green unless all were perfect.
+   */
+  private markStem(drawn: DrawnNote, midi: number, mark: NoteMark): void {
+    let stem: Element | null = null;
+    let flag: Element | null = null;
+    let dots: Element[] = [];
+    try {
+      stem = drawn.note.getStemSVG?.() ?? null;
+      flag = drawn.note.getFlagSVG?.() ?? null;
+      // A note's modifiers: its dots, and any sharp or flat.
+      // Each is a group whose shapes have colours of their own: colour the shapes.
+      dots = ((drawn.note.getModifierSVGs?.() ?? []).filter(Boolean) as Element[]).flatMap((g) => [g, ...g.querySelectorAll('path, rect, text')]);
+    } catch {
+      return;
+    }
+    const key = stem ?? flag ?? dots[0];
+    if (!key) return;
+    const entry = this.stemMarks.get(key) ?? { notes: drawn.chord, marks: new Map<number, NoteMark>() };
+    this.stemMarks.set(key, entry);
+    entry.marks.set(midi, mark);
+    if (entry.marks.size < entry.notes) return;
+    const worst = (['missed', 'close', 'hit', 'perfect'] as const).find((m) => [...entry.marks.values()].includes(m))!;
+    for (const el of [stem, flag, ...dots]) if (el) this.colour(el, this.options.colors[worst]);
+  }
+
+  /** Colour a drawn element, remembering its colour for `clearNoteMarks`. */
+  private colour(el: Element, colour: string): void {
+    if (!this.marked.some((m) => m.el === el)) this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke') });
+    el.setAttribute('fill', colour);
+    el.setAttribute('stroke', colour);
+  }
+
+  /**
+   * Swell the notes of `hands` that began sounding since the last call, up to `beat`: the app's notes, so every note
+   * shows when it is played. Nothing when the music jumps (a seek, a loop going round) or when motion is reduced.
+   */
+  private sound(beat: number, hands: readonly Hand[] | undefined): void {
+    const from = this.soundedTo;
+    this.soundedTo = beat;
+    if (!hands?.length || !(beat > from) || beat - from > 2 || reducedMotion()) return;
+    const notes = this.byStart;
+    let lo = 0;
+    let hi = notes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (notes[mid]!.start <= from + 1e-9) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < notes.length && notes[i]!.start <= beat + 1e-9; i++) {
+      const n = notes[i]!;
+      if (!hands.includes(n.hand)) continue;
+      for (const el of this.noteheadsAt(n.start, n.pitch.midi)) swell(el, SOUNDING_SWELL);
     }
   }
 
@@ -479,21 +546,27 @@ export class ScoreView {
       else m.el.setAttribute('stroke', m.stroke);
     }
     this.marked = [];
+    this.stemMarks.clear();
   }
 
   /** The drawn noteheads for a score note: in the drawn bar the cursor is in (or last passed) for its bar. */
   private noteheadsAt(beat: number, midi: number): Element[] {
+    return this.drawnNoteAt(beat, midi)?.heads ?? [];
+  }
+
+  /** A score note as drawn: its heads, the note itself, and how many notes share its stem. */
+  private drawnNoteAt(beat: number, midi: number): DrawnNote | null {
     const measures = this.score.measures;
     const played = this.playedAt(beat);
     const measure = measures[played];
-    if (!measure || this.drawn.length === 0) return [];
+    if (!measure || this.drawn.length === 0) return null;
     let drawnIndex: number;
     if (!this.bars) drawnIndex = this.writtenOf(played);
     else {
       // A written-out loop draws its bars several times: take the copy the cursor is in or has just left.
       const now = this.map[this.current]?.beat ?? 0;
       const copies = this.drawn.map((d, i) => ({ d, i })).filter(({ d }) => d.source === played);
-      if (copies.length === 0) return [];
+      if (copies.length === 0) return null;
       const passed = copies.filter(({ d }) => d.start <= now + 0.01);
       drawnIndex = (passed.length ? passed[passed.length - 1]! : copies[0]!).i;
     }
@@ -520,11 +593,13 @@ export class ScoreView {
             const rank = order.indexOf(note.sourceNote.halfTone ?? 0);
             if (heads.length === order.length && rank >= 0) heads = [heads[rank]!];
           }
-          if (heads.length) return heads;
+          // Notes sharing the stem that are played (not held over from a tie).
+          const chord = notes.filter((n) => !n.sourceNote.isRest() && !isTiedOver(n)).length;
+          if (heads.length) return { heads, note, chord: Math.max(1, chord) };
         }
       }
     }
-    return [];
+    return null;
   }
 
   /** The bar the cursor is in, 0-based. */
@@ -606,14 +681,19 @@ export class ScoreView {
     return () => this.listeners.delete(listener);
   }
 
-  /** Move the cursor and loop shading every animation frame from a player. Returns a function that stops it. */
-  follow(source: PositionSource): () => void {
+  /**
+   * Move the cursor and loop shading every animation frame from a player, and swell each note of `extra().sounding`'s
+   * hands as it starts. Returns a function that stops it.
+   */
+  follow(source: PositionSource, extra?: () => FollowFrame): () => void {
     let handle = 0;
     let running = true;
+    this.soundedTo = Number.NaN;
     const frame = () => {
       if (!running) return;
       const lead = this.options.layout === 'line' ? (source.countIn?.beatsLeft ?? 0) : 0;
       this.moveTo(source.position - lead);
+      this.sound(source.position - lead, extra?.().sounding);
       if (source.settings) this.setLoop(source.settings.loop);
       handle = requestAnimationFrame(frame);
     };
@@ -841,7 +921,10 @@ export class ScoreView {
     this.offset = gaps[Math.floor(gaps.length / 2)] ?? 0;
   }
 
-  /** The line layout's play line, drawn over the music where it stays still. */
+  /**
+   * The line layout's place marker, drawn over the music where it stays still: the same translucent block as the
+   * page's cursor, so the note being played looks the same in both layouts.
+   */
   private placePlayLine(): void {
     const line = this.options.layout === 'line';
     if (!line) {
@@ -863,10 +946,10 @@ export class ScoreView {
       top: '0',
       bottom: '0',
       left: `${this.options.playLine * 100}%`,
-      width: '3px',
-      marginLeft: '-1px',
-      borderRadius: '2px',
-      background: this.options.colors.playLine,
+      width: `${MARKER_WIDTH * this.osmd.Zoom}px`,
+      // A note reaches the marker at its left edge: the block covers it, as the page's cursor does.
+      marginLeft: `${-MARKER_LEAD * this.osmd.Zoom}px`,
+      background: this.options.colors.cursor,
       pointerEvents: 'none',
       zIndex: '1',
     });
@@ -1339,6 +1422,35 @@ interface GraphicalNoteLike {
 }
 interface MarkableNoteLike extends GraphicalNoteLike {
   getNoteheadSVGs?(): Array<Element | null | undefined>;
+  getStemSVG?(): Element | null | undefined;
+  getFlagSVG?(): Element | null | undefined;
+  getModifierSVGs?(): Array<Element | null | undefined>;
+}
+interface DrawnNote {
+  heads: Element[];
+  note: MarkableNoteLike;
+  /** How many played notes share the note's stem: 1 for a single note. */
+  chord: number;
+}
+
+/** A note continuing a tie from an earlier one: drawn, but not played again. */
+function isTiedOver(note: GraphicalNoteLike): boolean {
+  const source = note.sourceNote as unknown as { NoteTie?: { StartNote?: unknown } };
+  return !!source.NoteTie && source.NoteTie.StartNote !== source;
+}
+
+/** Whether the person has asked their device for less motion. */
+function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Swell an element for a moment and back. */
+function swell(el: Element, size: { scale: number; ms: number }): void {
+  const html = el as unknown as HTMLElement;
+  if (typeof html.animate !== 'function') return;
+  html.style.transformBox = 'fill-box';
+  html.style.transformOrigin = 'center';
+  html.animate([{ transform: 'scale(1)' }, { transform: `scale(${size.scale})`, offset: 0.35 }, { transform: 'scale(1)' }], { duration: size.ms, easing: 'ease-out' });
 }
 interface CursorNoteLike extends GraphicalNoteLike {
   parentVoiceEntry?: { parentStaffEntry?: { parentMeasure?: GraphicalMeasureLike } };
