@@ -500,14 +500,15 @@ export class ScoreView {
       text.setAttribute('text-anchor', 'middle');
       text.setAttribute('font-size', String(size));
       text.setAttribute('font-family', 'system-ui, sans-serif');
-      // Semi-bold and level, with a thin outline in the page's own colour: crisper than bold, tilted text with a
-      // thick white halo, which looked soft (and glowed on the dark theme).
+      // Semi-bold, with a thin outline in the page's own colour: crisper than bold text with a thick white halo,
+      // which looked soft (and glowed on the dark theme). Tilted a little, for life.
       text.setAttribute('font-weight', '600');
       text.setAttribute('fill', wordColour);
       text.style.stroke = 'var(--pianomg-background, #ffffff)';
       text.setAttribute('stroke-width', String(size * 0.14));
       text.setAttribute('paint-order', 'stroke');
       text.setAttribute('stroke-linejoin', 'round');
+      text.setAttribute('transform', `rotate(-14 ${x} ${y})`);
       text.textContent = label;
       const holder = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
       holder.appendChild(text);
