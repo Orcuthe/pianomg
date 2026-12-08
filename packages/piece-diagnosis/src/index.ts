@@ -1,5 +1,7 @@
 export {
   mapPiece,
+  handPart,
+  type HandPart,
   keyName,
   tieSafeStart,
   HAND_SPAN,
