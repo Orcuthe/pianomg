@@ -19,7 +19,7 @@ import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
 import { diagnoseSection, type ProblemKind, type SectionDiagnosis } from '@pianomg/piece-diagnosis';
-import { copyMeSections } from './structure.js';
+import { copyMeSections, silentBars } from './structure.js';
 import { cardFor, lightFormStrip, openCard, showFormStrip } from './card-view.js';
 import { barSeconds, LEVEL_WORDS, SECURED, showMeScores, startLevel, STEADY_ENOUGH, TOGETHER, type BarPace, type ShowMeResult } from './show-me.js';
 import { perfectLine, percentNote, scoreTone, scoreWord } from './score-words.js';
@@ -39,6 +39,9 @@ const barsText = (s: Section) => (s.firstNumber === s.lastNumber ? `bar ${esc(s.
 const wholePiece = (score: Score): Section => ({ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' });
 const sectionName = (s: Section) => (/^\d+$/.test(s.label) ? `Section ${esc(s.label)}` : esc(s.label));
 const HANDS_NAMES: Record<HandChoice, string> = { right: 'Right hand', left: 'Left hand', both: 'Both hands' };
+
+/** How far, in beats, Learn the notes lets the music run on past a note not yet played, slowing as it goes. */
+const WAIT_SLACK = 0.5;
 
 const handsFor = (choice: HandChoice): Hand[] => (choice === 'both' ? ['right', 'left'] : [choice]);
 
@@ -276,6 +279,7 @@ export class PracticeScreen {
         const view = await ScoreView.create($('sheet'), piece.data, { ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
         if (id !== this.loadId) return view.dispose();
         this.sheet = view;
+        this.labelLayoutToggle();
         this.follow();
         view.onBarClick((bar) => {
           if (this.loopPick !== null) return this.pickLoopBar(bar);
@@ -788,7 +792,13 @@ export class PracticeScreen {
     const player = this.player;
     if (!wait || !player) return;
     if (jump && player.isPlaying) player.seek(wait.position);
-    player.holdAt(wait.finished ? null : wait.position);
+    if (wait.finished) return player.holdAt(null);
+    // A little slack past each note: the music runs on, slowing, for up to half a beat (less where the next
+    // note comes sooner), so a note played a little late meets music still moving, not one stopped dead.
+    const at = wait.position;
+    const next = wait.allSteps.find((st) => st.beat > at + 1e-6)?.beat;
+    const buffer = Math.max(0, Math.min(WAIT_SLACK, next === undefined ? WAIT_SLACK : (next - at) * 0.6));
+    player.holdAt(at, buffer);
   }
 
   /** Where the music is: in Wait for me, the music's place while it plays, or else the note waited for. */
@@ -853,7 +863,9 @@ export class PracticeScreen {
     // A chunk like an earlier one is learnt by its differences: Copy me works on just those bars.
     const sections = learnable.length ? copyMeSections(score, this.sections) : [{ from: 0, to: score.measures.length - 1 }];
     // Starts slowly (60%) whatever the piece's own speed, and works up as bars are learnt.
-    const coach = new CopyMeCoach({ sections });
+    // Bars where the hands copied have nothing to play (a left-hand introduction, say) are left out.
+    const silent = silentBars(score, learner);
+    const coach = new CopyMeCoach({ sections, silent });
     this.coach = coach;
     const screen = this;
     const session = new CopyMeSession({
@@ -917,7 +929,7 @@ export class PracticeScreen {
     this.copySectionWanted = undefined;
     void this.library.copyState<CopyMeState>(piece.id, hands).then((saved) => {
       if (this.coach !== coach || session.active) return;
-      if (saved) this.coach = new CopyMeCoach({ sections }, saved);
+      if (saved) this.coach = new CopyMeCoach({ sections, silent }, saved);
       // Started on a section from the piece page: go there, unless Copy me is already in it.
       const place = wanted !== undefined ? this.coachIndex(wanted) : -1;
       const sec = place >= 0 ? sections[place] : undefined;
@@ -1660,6 +1672,7 @@ export class PracticeScreen {
       views.dataset[part] = String(shown[part]);
       const hide = views.querySelector<HTMLElement>(`.fold[data-part=${part}]`)!;
       hide.hidden = !shown[part];
+      if (part === 'sheet') $('sheetLayoutToggle').hidden = !shown.sheet;
       const show = views.querySelector<HTMLElement>(`.show[data-part=${part}]`)!;
       show.hidden = shown[part] || (part === 'sheet' && this.isMidi);
     }
@@ -1696,7 +1709,23 @@ export class PracticeScreen {
   restyle(): void {
     const look = this.prefs.look;
     this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, suggestedFingering: this.suggested('all'), showNoteNames: look.noteNames });
+    this.labelLayoutToggle();
     void this.sheet?.setOptions({ ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
+  }
+
+  /** The on-screen switch names the other view: the one a tap moves to. */
+  private labelLayoutToggle() {
+    $('sheetLayoutToggle').textContent = this.sheetLayout() === 'page' ? 'Scrolling music' : 'Sheet music';
+  }
+
+  /** Swap between the page and the scrolling line, and remember the choice, as Options does. */
+  private async toggleSheetLayout() {
+    const sheetLayout = this.sheetLayout() === 'page' ? 'line' : 'page';
+    this.setPrefs(await this.library.savePrefs({ sheetLayout }));
+    for (const id of ['sheetLayout', 'set-sheetLayout']) {
+      const select = document.getElementById(id) as HTMLSelectElement | null;
+      if (select) select.value = sheetLayout;
+    }
   }
 
   /** Page or scrolling line: as chosen, or as the piece's learning style suggests. */
@@ -2143,6 +2172,7 @@ export class PracticeScreen {
     $('showMeStop').addEventListener('click', () => this.showMe?.end(false));
     $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
+    $('sheetLayoutToggle').addEventListener('click', () => void this.toggleSheetLayout());
     for (const fold of document.querySelectorAll<HTMLElement>('#views .fold, #views .show')) {
       fold.addEventListener('click', () => {
         const part = fold.dataset.part as keyof Shown;

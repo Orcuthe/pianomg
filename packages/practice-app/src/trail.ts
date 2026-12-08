@@ -138,6 +138,9 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     // Rhythm and chunks: Copy me each chunk still to learn (the differences only, for one like an earlier chunk),
     // with these hands' Copy me progress.
     const copyStep = (copy: CopyProgress | undefined, hand?: Hand): Step | null => {
+      // Bars where the hands copied have nothing to play (a left-hand introduction, say) are skipped.
+      const copied: Hand[] = hand ? [hand] : hands === 'both' ? ['right', 'left'] : [hands];
+      const silent = (b: number) => !!input.part && copied.every((h) => input.part!(h, b, b) === 'none');
       let copying: Step | null = null;
       for (const i of mine) {
         const sec = sections[i]!;
@@ -147,8 +150,10 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         const like = input.likenesses.get(i);
         // On its own, a hand that plays the same as in the earlier chunk has nothing new to copy.
         if (hand && like?.sameHands.includes(hand)) continue;
-        const from = like?.differ.length ? Math.min(...like.differ) : sec.from;
+        let from = like?.differ.length ? Math.min(...like.differ) : sec.from;
         const to = like?.differ.length ? Math.max(...like.differ) : sec.to;
+        while (from <= to && silent(from)) from++;
+        if (from > to) continue;
         const on = copy && copy.to >= from && copy.from <= to;
         // Music skipped just before this chunk because it repeats something already learnt: say so.
         const skipped = sections.filter((x) => x.repeatOf !== undefined && x.to < sec.from && x.from > (sections.filter((y) => y.repeatOf === undefined && y.to < sec.from).at(-1)?.to ?? -1));

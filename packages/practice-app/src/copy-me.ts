@@ -499,7 +499,12 @@ export class CopyMeSession {
     box.dataset.who = who;
     const words = document.getElementById('turnWho')!;
     const num = document.getElementById('turnCount')!;
-    if (words.textContent !== text) words.textContent = text;
+    if (words.textContent !== text) {
+      // "PianOMG" in the logo's two colours.
+      if (text.startsWith('PianOMG')) {
+        words.replaceChildren('Pian', Object.assign(document.createElement('span'), { className: 'omg', textContent: 'OMG' }), text.slice('PianOMG'.length));
+      } else words.textContent = text;
+    }
     if (num.textContent !== count) num.textContent = count;
     num.hidden = !count;
   }
