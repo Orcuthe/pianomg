@@ -70,6 +70,13 @@ Build order: one app; starting a piece; (the Bluetooth review, above, comes next
 
 Ideas taken from an assessment of how Yousician teaches and measures piano playing. It reads as a second-hand summary, so details are to be checked as we go.
 
+**Casual is the Yousician-style path.** Of the two learning styles, Traditional follows the teacher's method; Casual is meant to be as close to Yousician as the app can make it (play along a section at a time, in time, getting faster as it goes well, with scrolling music). Proposed to get it there (December 2026, not yet agreed):
+- points that build with a run of right notes (Casual only);
+- backing on by default;
+- finer speed changes, in smaller steps, closer to Yousician's automatic speed;
+- a clear split between practice runs and a full-speed run for stars;
+- note names and finger numbers on by default.
+
 1. **Holding notes for their length.** Judge when a note is let go, not only when it starts: a minim played as a crotchet isn't right. On the falling notes, a held note's bar fills as it's held; let go early and the fill stops there, the rest grey if a little short, red if cut off very early (and it counts for less). The digital piano already reports releases; the microphone can only roughly.
 2. **Seeing each hit.** Colour says whether the note was right, the word says the timing. On the sheet this is built (December 2026): perfect gold, right green, early or late green with a smaller swell and the word in amber, missed grey. Still to do:
    - On the falling notes, a hit bar turns green (gold if perfect) with the same brief swell, and fills while held (item 1); a missed one greys. Played early, the key lights and the fill starts just ahead of the play line; played late, the bar's front edge greys until the note comes, then the rest fills green from the play line.
