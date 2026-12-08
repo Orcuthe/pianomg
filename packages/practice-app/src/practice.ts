@@ -297,8 +297,8 @@ export class PracticeScreen {
 
   /**
    * Set up a step the piece page chose (Carry on, Play it through, or an activity): its bars, speed and
-   * mode, then say who does what, with one tap to begin. Without listening, a marked step becomes Listen
-   * with Join in, so the pupil still plays along (unmarked).
+   * mode, then say who does what, with one tap to begin. Without listening, a marked step becomes Listen:
+   * the pupil can still play along on their own piano, unmarked.
    */
   private startStep(step: Step, now = false) {
     const player = this.player;
@@ -306,9 +306,11 @@ export class PracticeScreen {
     if (!player || !s) return;
     // Show me waits for the pupil for now (see show-me.ts), so drifting off the beat can't wreck it.
     let mode: PracticeMode = step.activity === 'showme' ? 'wait' : step.activity === 'through' || step.activity === 'perform' || step.activity === 'shape' || step.activity === 'rhythm' ? 'along' : step.activity;
-    if (MODES[mode].marked && !this.listening.judging) {
-      mode = 'listen';
-      if (!s.joinIn) this.setJoinIn(true);
+    if (MODES[mode].marked && !this.listening.judging) mode = 'listen';
+    // Listen, from a step, starts with both hands heard.
+    if (mode === 'listen' && (s.hear ?? 'both') !== 'both') {
+      s.hear = 'both';
+      this.save({ hear: 'both' });
     }
     player.pause();
     // Let go of the mode before first: leaving Copy me puts back the piece's own loop and speed, which
@@ -1039,7 +1041,7 @@ export class PracticeScreen {
 
   /** What the app says when this mode starts: who does what. */
   private modeLine(): string {
-    return modeLine(this.mode, this.pupilName, !!this.settings?.joinIn);
+    return modeLine(this.mode, this.pupilName);
   }
 
   /** The "who does what" line gives way to the first prompt. */
@@ -1068,7 +1070,7 @@ export class PracticeScreen {
       return `<li><button type="button" class="modeCard" data-mode="${mode}" aria-pressed="${mode === this.mode}"${off ? ' disabled' : ''}>
         <span class="modeIcon" aria-hidden="true">${info.icon}</span>
         <span class="modeText"><b>${esc(info.name)}</b> <small class="muted">${info.was ? `(was ${esc(info.was)})` : '(new)'}</small>
-        <span class="modeSays">“${esc(modeLine(mode, this.pupilName, mode === 'listen' && !!this.settings?.joinIn))}”</span>
+        <span class="modeSays">“${esc(modeLine(mode, this.pupilName))}”</span>
         <span class="muted">${esc(info.about)}</span></span>
       </button></li>`;
     }).join('');
@@ -1167,7 +1169,8 @@ export class PracticeScreen {
     const s = this.settings;
     if (!s) return [];
     const learner = handsFor(s.youPlay);
-    if (this.mode === 'listen') return s.joinIn ? learner : [];
+    // In Listen, the hands not heard; otherwise the hands that aren't the pupil's.
+    if (this.mode === 'listen') return (['right', 'left'] as const).filter((h) => !handsFor(s.hear ?? 'both').includes(h));
     return (['right', 'left'] as const).filter((h) => !learner.includes(h));
   }
 
@@ -1744,8 +1747,10 @@ export class PracticeScreen {
   private showHands() {
     const s = this.settings;
     if (!s) return;
-    const value = s.youPlay;
-    $<HTMLInputElement>('joinIn').checked = s.joinIn;
+    const value = this.mode === 'listen' ? (s.hear ?? 'both') : s.youPlay;
+    // Listen: the boxes are the hands heard. Otherwise: the pupil's part, the hands they play.
+    const listen = this.mode === 'listen';
+    $('handsLabel').textContent = listen ? 'You hear' : 'Your part';
     const guide = $<HTMLInputElement>('guideNotes');
     guide.checked = s.guideNotes;
     // The microphone would hear the app playing the pupil's notes and mark them as the pupil's.
@@ -1769,6 +1774,14 @@ export class PracticeScreen {
   /** The pupil's part: the hands they play, in every mode. */
   private chooseHands(choice: HandChoice) {
     if (!this.settings) return;
+    // In Listen the boxes choose the hands heard; nothing else changes.
+    if (this.mode === 'listen') {
+      this.settings.hear = choice;
+      this.save({ hear: choice });
+      this.applyHands();
+      this.summarise();
+      return;
+    }
     this.settings.youPlay = choice;
     this.save({ youPlay: choice });
     this.setPractice(this.mode);
@@ -2017,7 +2030,7 @@ export class PracticeScreen {
     const learner = handsFor(s.youPlay);
     // Hear my notes, in Play in time: the pupil's part plays quietly as a guide, unless the microphone could hear it.
     const guide = this.mode === 'along' && s.guideNotes && !this.listening.micHearsApp;
-    const muted = (this.mode === 'listen' && !s.joinIn) || guide ? [] : learner;
+    const muted = this.mode === 'listen' ? (['right', 'left'] as const).filter((h) => !handsFor(s.hear ?? 'both').includes(h)) : guide ? [] : learner;
     for (const hand of ['right', 'left'] as const) player.setHandMuted(hand, muted.includes(hand));
     audio.quietHands = guide ? learner : [];
   }
@@ -2029,18 +2042,6 @@ export class PracticeScreen {
     this.save({ guideNotes: on });
     this.applyHands();
     this.say(on ? 'Your notes play quietly, to guide you.' : 'Your notes are left for you to play.', '');
-  }
-
-  /** Join in, in Listen: the app leaves out the pupil's part, for them to play with the music. */
-  setJoinIn(on: boolean): void {
-    if (!this.settings) return;
-    this.settings.joinIn = on;
-    this.save({ joinIn: on });
-    this.applyHands();
-    if (this.mode === 'listen') {
-      this.intro = true;
-      this.say(this.modeLine(), '');
-    }
   }
 
   // ---- backing band ----------------------------------------------------------------
@@ -2101,7 +2102,7 @@ export class PracticeScreen {
       requestAnimationFrame(chordLoop);
     };
     requestAnimationFrame(chordLoop);
-    $('joinIn').addEventListener('change', (e) => this.setJoinIn((e.target as HTMLInputElement).checked));
+
     $('guideNotes').addEventListener('change', (e) => this.setGuideNotes((e.target as HTMLInputElement).checked));
     $('modeButton').addEventListener('click', () => this.openModes());
     $('modeList').addEventListener('click', (e) => {

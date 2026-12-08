@@ -90,8 +90,10 @@ export interface PieceSettings {
    * together), or one hand only, for a pupil who only ever plays that hand. Both when unset.
    */
   part?: HandChoice;
-  /** In Listen, leave the learner's part out so they can play it with the music (unmarked). */
+  /** No longer used: Listen plays the hands ticked (`hear`); to play along, Play in time. Kept for old saves. */
   joinIn: boolean;
+  /** In Listen, the hands heard (the hand boxes there). Both when unset. */
+  hear?: HandChoice;
   /** In Play in time, play the pupil's own part quietly as a guide (not while the microphone could hear it). */
   guideNotes: boolean;
   /** The older choice of view, kept to read pieces saved before `shown`. */
