@@ -16,9 +16,11 @@ function run(mode: Session['mode'], from: number, to: number, score: number, spe
   const whole = from === 0 && to === hip.measures.length - 1;
   return { id: `r${at}`, pieceId: 'p', at: at++, mode, hands: 'both', listening: 'piano', speed, overall: score, bars, loopBars: whole ? null : [from, to], ...more };
 }
+/** The trail with the hands always together (each hand's part taken as simple); hands separately below. */
 const input = (more: Partial<TrailInput> = {}): TrailInput => ({
   sections,
   ...structure,
+  part: () => 'simple',
   sessions: [],
   hands: 'both',
   listened: [0],
@@ -123,5 +125,50 @@ describe('the Traditional trail, on Hip-hop', () => {
     expect(trailStep({ ...base, shaped: true })).toMatchObject({ activity: 'through', band: true, why: expect.stringMatching(/Up to speed/) });
     const whole = run('along', 0, 29, 95, 1);
     expect(trailStep({ ...base, shaped: true, sessions: [...all, whole] })).toMatchObject({ activity: 'through', band: true, why: expect.stringMatching(/Learnt!/) });
+  });
+});
+
+describe('the Traditional trail: each hand on its own, then together', () => {
+  const real = (more: Partial<TrailInput> = {}) => input({ part: structure.part, ...more });
+  const handRun = (hands: Session['hands'], mode: Session['mode'], from: number, to: number, score: number) => ({ ...run(mode, from, to, score), hands });
+  const copied = { from: 29, to: 29, speed: 1, finished: true };
+
+  it('copies the right hand alone first, where both hands have real parts', () => {
+    expect(trailStep(real())).toMatchObject({ activity: 'copy', hands: 'right', bars: [0, 1] });
+    expect(trailStep(real()).why).toMatch(/^Right hand alone: /);
+    expect(trailStages(real())[0]).toBe('right');
+  });
+
+  it('then the right hand’s notes, then the left hand the same way, then together', () => {
+    const rightCopied = real({ handCopy: { right: copied } });
+    expect(trailStep(rightCopied)).toMatchObject({ activity: 'wait', hands: 'right', bars: [0, 7] });
+    const rightDone = real({ handCopy: { right: copied }, sessions: [handRun('right', 'wait', 0, 7, 95)] });
+    expect(trailStep(rightDone)).toMatchObject({ activity: 'copy', hands: 'left' });
+    expect(trailStages(rightDone)[0]).toBe('left');
+    const leftCopied = real({ handCopy: { right: copied, left: copied }, sessions: [handRun('right', 'wait', 0, 7, 95)] });
+    expect(trailStep(leftCopied)).toMatchObject({ activity: 'wait', hands: 'left' });
+    // Both hands learnt: no Copy me together; the rhythm, then the notes hands together.
+    const both = real({ handCopy: { right: copied, left: copied }, sessions: [handRun('right', 'wait', 0, 7, 95), handRun('left', 'wait', 0, 7, 92)] });
+    expect(trailStep(both)).toMatchObject({ activity: 'rhythm', bars: [0, 7] });
+    const step = trailStep({ ...both, rhythm: { [rhythmKey('both', 0, 7)]: 95 } });
+    expect(step).toMatchObject({ activity: 'wait', bars: [0, 7] });
+    expect(step.hands).toBeUndefined();
+  });
+
+  it('learns only the real part alone where the other hand has long notes, and goes straight in where it has none', () => {
+    const simpleLeft = real({ part: (h) => (h === 'right' ? 'real' : 'simple') });
+    expect(trailStep(simpleLeft).hands).toBe('right');
+    const rightDone = { ...simpleLeft, handCopy: { right: copied }, sessions: [handRun('right', 'wait', 0, 7, 95)] };
+    expect(trailStep(rightDone).hands).toBeUndefined();
+    expect(trailStep(real({ part: (h) => (h === 'right' ? 'real' : 'none') })).hands).toBeUndefined();
+  });
+
+  it('only learns hands separately when the part is both hands', () => {
+    expect(trailStep(real({ hands: 'right' })).hands).toBeUndefined();
+  });
+
+  it('sends a weak hand back to its notes on its own', () => {
+    const sessions = [...firstPhrase().slice(0, 2), run('along', 0, 7, 60, 0.7, { problems: [{ kind: 'weakHand', bars: [4, 5], hand: 'left' }] })];
+    expect(trailStep(input({ copy: done, sessions }))).toMatchObject({ activity: 'wait', hands: 'left', bars: [4, 5] });
   });
 });

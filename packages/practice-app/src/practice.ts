@@ -316,6 +316,13 @@ export class PracticeScreen {
     for (const off of this.unhook) off();
     this.unhook = [];
     this.step = step;
+    // The hands for this step: one hand on its own, or the part being learnt. The hand boxes show it.
+    const hands = step.hands ?? s.part ?? 'both';
+    if (hands !== s.youPlay) {
+      s.youPlay = hands;
+      this.save({ youPlay: hands });
+      this.showHands();
+    }
     if (step.bars) player.setLoopBars(step.bars[0], step.bars[1]);
     else player.clearLoop();
     player.seekToBar(step.bars?.[0] ?? 0);
@@ -364,7 +371,7 @@ export class PracticeScreen {
     const score = this.score;
     const s = this.settings;
     if (!piece || !score || !s || !this.step) return;
-    const { step } = await carryOn(this.library, piece, score, s.youPlay);
+    const { step } = await carryOn(this.library, piece, score, s.part ?? 'both');
     if (piece !== this.piece) return;
     this.nextOffer = step;
     $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›${step.why ? `<span class="why">${esc(step.why)}</span>` : ''}<small class="midC">tap here or press middle C</small>`;
@@ -1478,7 +1485,7 @@ export class PracticeScreen {
 
   /** What the diagnosis found in a Play in time run, section by section, for the trail's drop-backs. */
   private problemsOf(report: Report, speed: number): Array<{ kind: ProblemKind; bars: [number, number] }> {
-    return this.diagnoses(report, speed).flatMap((d) => d.problems.map((p) => ({ kind: p.kind, bars: p.bars })));
+    return this.diagnoses(report, speed).flatMap((d) => d.problems.map((p) => ({ kind: p.kind, bars: p.bars, ...(p.hand ? { hand: p.hand } : {}) })));
   }
 
   /** Each played section's diagnosis from the latest Play in time run. */
