@@ -1,5 +1,5 @@
-import type { Score, Section } from '@pianomg/score-model';
-import { findLikenesses, findPhrases, mapPiece, tieSafeStart, type Likeness, type Phrase } from '@pianomg/piece-diagnosis';
+import type { Hand, Score, Section } from '@pianomg/score-model';
+import { findLikenesses, findPhrases, handPart, mapPiece, tieSafeStart, type HandPart, type Likeness, type Phrase } from '@pianomg/piece-diagnosis';
 
 /** What the trail needs to know about how a piece is put together, worked out once per score and sections. */
 export interface PieceStructure {
@@ -7,6 +7,8 @@ export interface PieceStructure {
   likenesses: Map<number, Likeness>;
   /** Tricky spots, each with the bar a loop should start on so it never cuts a held note. */
   tricky: Array<{ from: number; to: number; start: number }>;
+  /** What a hand has to play in some bars: nothing, a simple part, or a real one. */
+  part: (hand: Hand, from: number, to: number) => HandPart;
   /** Bars with a rhythm worth tapping first: a note off the beat, or a dotted one. */
   rhythmic: Set<number>;
 }
@@ -36,6 +38,7 @@ export function pieceStructure(score: Score, sections: readonly Section[]): Piec
       .map((t) => ({ from: t.from, to: t.to, start: Math.min(t.from, tieSafeStart(score, t.from).bar) }))
       .sort((a, b) => a.from - b.from),
     rhythmic: rhythmicBars(score),
+    part: (hand, from, to) => handPart(map, hand, from, to),
   };
   cache.set(score, { sections, structure });
   return structure;

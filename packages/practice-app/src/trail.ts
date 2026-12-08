@@ -1,5 +1,5 @@
-import type { Section } from '@pianomg/score-model';
-import type { Likeness, Phrase, ProblemKind } from '@pianomg/piece-diagnosis';
+import type { Hand, Section } from '@pianomg/score-model';
+import type { HandPart, Likeness, Phrase, ProblemKind } from '@pianomg/piece-diagnosis';
 import type { HandChoice, Session } from './library.js';
 import type { CopyProgress, Step } from './next-step.js';
 import { startLevels, type ShowMeResult, type Started } from './show-me.js';
@@ -28,6 +28,10 @@ export interface TrailInput {
   phrases: readonly Phrase[];
   /** Chunks like an earlier one, by section index. */
   likenesses: ReadonlyMap<number, Likeness>;
+  /** What each hand has to play in some bars, for learning hands separately (see `handPart`). */
+  part?: (hand: Hand, from: number, to: number) => HandPart;
+  /** Copy me's progress for each hand on its own. */
+  handCopy?: Partial<Record<Hand, CopyProgress>>;
   /** Bars with a rhythm worth tapping before the notes. */
   rhythmic?: ReadonlySet<number>;
   /** Tap the rhythm: best scores, by `rhythmKey`. */
@@ -48,7 +52,7 @@ export interface TrailInput {
 }
 
 /** Where a phrase stands on the trail, for the piece page. */
-export type PhraseStage = 'copy' | 'rhythm' | 'notes' | 'tricky' | 'inTime' | 'join' | 'done';
+export type PhraseStage = 'copy' | 'right' | 'left' | 'rhythm' | 'notes' | 'tricky' | 'inTime' | 'join' | 'done';
 
 export const GOOD = 90;
 
@@ -131,8 +135,9 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     const along = runsOn(sessions, hands, 'along', p.from, p.to);
     const lastAlong = along.at(-1);
 
-    // Rhythm and chunks: Copy me each chunk still to learn (the differences only, for one like an earlier chunk).
-    if (!along.length && !noneFromScratch) {
+    // Rhythm and chunks: Copy me each chunk still to learn (the differences only, for one like an earlier chunk),
+    // with these hands' Copy me progress.
+    const copyStep = (copy: CopyProgress | undefined, hand?: Hand): Step | null => {
       let copying: Step | null = null;
       for (const i of mine) {
         const sec = sections[i]!;
@@ -140,6 +145,8 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         const copied = copy && (copy.finished || copy.to > sec.to);
         if (copied) continue;
         const like = input.likenesses.get(i);
+        // On its own, a hand that plays the same as in the earlier chunk has nothing new to copy.
+        if (hand && like?.sameHands.includes(hand)) continue;
         const from = like?.differ.length ? Math.min(...like.differ) : sec.from;
         const to = like?.differ.length ? Math.max(...like.differ) : sec.to;
         const on = copy && copy.to >= from && copy.from <= to;
@@ -156,6 +163,30 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         copying = { activity: 'copy', bars: on ? [copy.from, copy.to] : [from, Math.min(to, from + 1)], speed: on ? copy.speed : (input.copyStart ?? SLOWEST), section: i, why };
         break;
       }
+      return copying;
+    };
+
+    // Each hand on its own first, where both hands play and a hand has a real part: Copy me, then the notes.
+    const separate = !along.length && !noneFromScratch ? separateHands(input, p) : [];
+    let alone: Step | null = null;
+    for (const h of separate) {
+      const word = h === 'right' ? 'Right hand' : 'Left hand';
+      const copying = copyStep(input.handCopy?.[h], h);
+      if (copying) {
+        alone = { ...copying, hands: h, why: `${word} alone: ${copying.why[0]!.toLowerCase()}${copying.why.slice(1)}` };
+      } else if (!runsOn(sessions, h, 'wait', p.from, p.to).some((r) => r.score >= GOOD)) {
+        alone = { activity: 'wait', bars: [p.from, p.to], speed: 1, hands: h, section: mine[0], why: `${word} alone: every note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' };
+      }
+      if (alone) {
+        take(alone, p.index, h);
+        break;
+      }
+    }
+    if (alone) continue;
+
+    // Copy me with the whole part (hands that were learnt on their own aren't copied again together).
+    if (!along.length && !noneFromScratch && !separate.length) {
+      const copying = copyStep(copy);
       if (copying) {
         take(copying, p.index, 'copy');
         continue;
@@ -172,7 +203,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
 
     // Hands together: the notes over the whole phrase, at the pupil's own pace.
     if (!along.length && !noneFromScratch && !notes.some((r) => r.score >= GOOD)) {
-      take({ activity: 'wait', bars: [p.from, p.to], speed: 1, section: mine[0], why: `Hands together: every note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' }, p.index, 'notes');
+      take({ activity: 'wait', bars: [p.from, p.to], speed: 1, section: mine[0], why: `${hands === 'both' ? 'Hands together: e' : 'E'}very note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' }, p.index, 'notes');
       continue;
     }
 
@@ -231,8 +262,19 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
   return { step: { activity: 'through', bars: null, speed: 1, band: true, why: 'Learnt! Play it through now and then to keep it fresh' }, stages };
 }
 
+/**
+ * The hands to learn on their own in a phrase, right first: only when the whole part is both hands, both hands
+ * play in it, and a hand has a real part (not just long notes on the beat, which go straight in together).
+ */
+function separateHands(input: TrailInput, p: Phrase): Hand[] {
+  if (input.hands !== 'both' || !input.part) return [];
+  const parts = (['right', 'left'] as const).map((h) => [h, input.part!(h, p.from, p.to)] as const);
+  if (parts.some(([, part]) => part === 'none')) return [];
+  return parts.filter(([, part]) => part === 'real').map(([h]) => h);
+}
+
 /** Problems found in a run that touch these bars. */
-function problemsIn(run: Session, from: number, to: number): Array<{ kind: ProblemKind; bars: [number, number] }> {
+function problemsIn(run: Session, from: number, to: number): Array<{ kind: ProblemKind; bars: [number, number]; hand?: Hand }> {
   return (run.problems ?? []).filter((p) => p.bars[1] >= from && p.bars[0] <= to);
 }
 
@@ -252,12 +294,17 @@ function ladder(input: TrailInput, p: Phrase, last: RunOn | undefined, start: nu
   if (last.score >= OK) return { activity: 'along', bars, speed, section, why: 'Again, at the same speed', goal: goal(speed) };
 
   // A bad run: drop back by what went wrong, unless that has been worked on since.
-  const since = (mode: Session['mode'], from: number, to: number) =>
-    runsOn(input.sessions, input.hands, mode, from, to).some((r) => r.index > last.index && r.score >= GOOD);
+  const since = (mode: Session['mode'], from: number, to: number, hands: HandChoice = input.hands) =>
+    runsOn(input.sessions, hands, mode, from, to).some((r) => r.index > last.index && r.score >= GOOD);
   for (const problem of problemsIn(last.run, p.from, p.to)) {
     const [from, to] = [Math.max(p.from, problem.bars[0]), Math.min(p.to, problem.bars[1])];
     if (problem.kind === 'notes' && !since('wait', from, to)) {
       return { activity: 'wait', bars: [from, to], speed: 1, section, why: `${capital(barsWords(from, to, n))} had wrong notes: back to the notes`, goal: 'Every note right: 90% or more, then back to playing in time.' };
+    }
+    // One hand found it harder: that hand's notes on its own, where both hands are being learnt.
+    if (problem.kind === 'weakHand' && problem.hand && input.hands === 'both' && !since('wait', from, to, problem.hand)) {
+      const word = problem.hand === 'right' ? 'right' : 'left';
+      return { activity: 'wait', bars: [from, to], speed: 1, hands: problem.hand, section, why: `The ${word} hand found ${barsWords(from, to, n)} harder: that hand on its own`, goal: 'Every note right: 90% or more, then both hands in time again.' };
     }
     if (problem.kind === 'join' && !since('along', from, to)) {
       return { activity: 'along', bars: [from, to], speed, section, why: `A hold-up going into bar ${n(to)}: join the two bars`, goal: '“Great!” once over the join, then the phrase again.' };
