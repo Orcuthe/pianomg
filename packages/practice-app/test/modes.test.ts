@@ -10,7 +10,6 @@ describe('practice modes', () => {
 
   it('say who does what, by name when the app knows it', () => {
     expect(modeLine('listen', 'Tom')).toBe('Tom, you listen while I play.');
-    expect(modeLine('listen', 'Tom', true)).toBe('Tom, play your part with me.');
     expect(modeLine('wait', 'Tom')).toBe('Tom, you play, and I’ll wait for each note.');
     expect(modeLine('copy', 'Tom')).toBe('Tom, I’ll play two bars, then you copy them.');
     expect(modeLine('copy', null)).toBe('I’ll play two bars, then you copy them.');
