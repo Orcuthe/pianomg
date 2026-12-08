@@ -1081,7 +1081,7 @@ export class PracticeScreen {
 
   /** The "who does what" card, with what this go is (bars, hands, speed) when the piece page chose it. */
   private showIntro(detail: string) {
-    $('introDetail').textContent = detail;
+    $('introDetailText').textContent = detail;
     $('introDetail').hidden = !detail;
     $('introWhy').hidden = true;
     $('introIcon').textContent = MODES[this.mode].icon;
@@ -1338,6 +1338,56 @@ export class PracticeScreen {
     this.bandWas = null;
     this.settings.backing = was;
     this.setBacking(was, false);
+  }
+
+  // ---- Changing the exercise ---------------------------------------------------------
+
+  /** After Change: the next change of bars, hands or speed lights up Play. */
+  private changing = false;
+
+  /** Pulse a control amber, as "look here". */
+  private lookHere(...els: Array<Element | null>) {
+    for (const el of els) {
+      if (!el) continue;
+      el.classList.remove('lookHere');
+      void (el as HTMLElement).offsetWidth;
+      el.classList.add('lookHere');
+      el.addEventListener('animationend', () => el.classList.remove('lookHere'), { once: true });
+    }
+  }
+
+  /** Show where this mode's exercise is set: the hands, and the speed and loop, or in Copy me where to copy. */
+  private pointAtSettings() {
+    const copy = this.mode === 'copy';
+    this.lookHere(...document.querySelectorAll('.handsStrip .handTick'), ...(copy ? [$('copyInfo')] : [document.querySelector('.handsStrip .speeds'), $('loopToggle')]));
+    this.say(copy ? 'Choose your hand, or tap the bars to pick where to copy. Then press Play.' : 'Change the hands, speed or loop, then press Play.', '');
+    this.changing = true;
+  }
+
+  /** Something about the exercise changed: if the pupil came here to change it, Play is next. */
+  private changed() {
+    if (!this.changing) return;
+    this.changing = false;
+    this.lookHere($('playButton'));
+  }
+
+  /** Copy me: pick a section to copy. */
+  private openCopyBars() {
+    const coach = this.coach;
+    if (!coach) return;
+    const learnable = learnableSections(this.sections);
+    const at = coach.chunk;
+    $('copyBarsList').innerHTML = learnable
+      .map((sec) => `<li><button type="button" data-section="${sec.index}" aria-current="${at.from >= sec.from && at.from <= sec.to}"><b>${sectionName(sec)}</b> <span class="muted">${barsText(sec)}</span></button></li>`)
+      .join('');
+    for (const b of $('copyBarsList').querySelectorAll<HTMLButtonElement>('button')) {
+      b.addEventListener('click', () => {
+        $<HTMLDialogElement>('copyBarsSheet').close();
+        this.copySection(Number(b.dataset.section));
+        this.changed();
+      });
+    }
+    $<HTMLDialogElement>('copyBarsSheet').showModal();
   }
 
   // ---- Tap the rhythm ------------------------------------------------------------
@@ -1942,6 +1992,7 @@ export class PracticeScreen {
     const id = this.piece?.id;
     if (!id) return;
     window.clearTimeout(this.saveTimer);
+    this.changed();
     // The band turned on for a step isn't the pupil's choice, so it isn't kept, unless they choose a backing themselves.
     if (change.backing !== undefined) this.bandWas = null;
     const all = { ...this.settings, ...(this.bandWas !== null ? { backing: this.bandWas } : {}), ...change };
@@ -2055,6 +2106,13 @@ export class PracticeScreen {
       if (!this.player?.isPlaying) this.togglePlay();
     });
     $('introBack').addEventListener('click', () => this.openModes());
+    $('introClose').addEventListener('click', () => $<HTMLDialogElement>('modes').close());
+    // Change, on the start card: close it and show where the bars, hands and speed are set.
+    $('introDetail').addEventListener('click', () => {
+      $<HTMLDialogElement>('modes').close();
+      this.pointAtSettings();
+    });
+    $('copyInfo').addEventListener('click', () => this.openCopyBars());
     // After a run: back to the piece page, where Carry on says what's next.
     $('reportNext').addEventListener('click', () => {
       $<HTMLDialogElement>('reportSheet').close();

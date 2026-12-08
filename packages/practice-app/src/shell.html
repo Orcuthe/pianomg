@@ -130,7 +130,17 @@ dialog.sheet.small{max-width:520px}
 .modeText small{font-size:13px;font-weight:500}
 .modeSays{font-size:16px;font-weight:600;color:var(--ink);margin:2px 0}
 .modesOff{margin:0 0 10px;padding:10px 14px;border-radius:12px;border:1px solid var(--warn);color:var(--warn);font-size:15px}
-.modeIntro{text-align:center;padding:16px 4px 4px}
+.modeIntro{position:relative;text-align:center;padding:16px 4px 4px}
+.introClose{position:absolute;top:4px;right:0;min-width:44px;min-height:44px;border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer}
+.introDetail{display:inline-block;margin:0 0 10px;padding:6px 12px;border:1px dashed var(--edge);border-radius:10px;background:none;font:inherit;font-size:15px;color:var(--muted);cursor:pointer}
+.introDetail .change{color:var(--accent,#3b48d1);font-weight:700;white-space:nowrap}
+button.copyInfo{border:1px dashed var(--edge);border-radius:10px;background:none;font:inherit;color:inherit;padding:2px 10px;cursor:pointer;text-align:left}
+.copyBarsList{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.copyBarsList button{width:100%;min-height:48px;text-align:left;padding:8px 14px;border:1px solid var(--edge);border-radius:12px;background:var(--panel);font:inherit;color:inherit;cursor:pointer}
+.copyBarsList button[aria-current=true]{border-color:var(--warn);font-weight:700}
+/* "Look here": the controls that set an exercise, after Change on the start card. Amber, not gold (gold is success). */
+.lookHere{animation:lookHere .8s ease-in-out 3;border-radius:10px}
+@keyframes lookHere{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px var(--warn)}}
 .introIcon{font-size:52px;line-height:1}
 .modeIntro h2{margin:6px 0 4px}
 .introLine{font-size:clamp(22px,3.4vw,28px);font-weight:700;line-height:1.3;margin:8px 0 12px}
@@ -607,7 +617,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <button type="button" id="speedMore" class="speed" aria-haspopup="dialog" aria-controls="speedSheet" aria-pressed="false" title="Other speeds">…</button>
           </div>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
-          <span id="copyInfo" class="copyInfo" aria-live="polite"></span>
+          <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Choose where to copy"></button>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
           <span id="quietHeard" class="quietHeard" aria-live="polite"></span>
           <button type="button" id="showMeStop" class="showMeStop">That’s as far as I’ve got</button>
@@ -655,15 +665,22 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <ul id="modeList" class="modeList"></ul>
         </div>
         <div id="modeIntro" class="modeIntro" hidden>
+          <button type="button" id="introClose" class="introClose" aria-label="Close">✕</button>
           <span id="introIcon" class="introIcon" aria-hidden="true"></span>
           <h2 id="introName"></h2>
           <p id="introLine" class="introLine"></p>
           <p id="introGoal" class="introGoal" hidden></p>
-          <p id="introDetail" class="muted introDetail" hidden></p>
+          <button type="button" id="introDetail" class="introDetail" hidden><span id="introDetailText"></span> <span class="change">✎ Change</span></button>
           <p id="introWhy" class="introWhy" hidden></p>
           <p id="introNoName" class="muted"><a href="#/who">Tell me your name ›</a></p>
           <div class="reportButtons"><button id="introBack" type="button">Another mode</button><button id="introStart" type="button" class="primary" data-middle-c>Start<small class="midC">tap here or press middle C</small></button></div>
         </div>
+      </dialog>
+
+      <!-- Copy me: where to copy, by section. -->
+      <dialog id="copyBarsSheet" class="sheet small" aria-labelledby="copyBarsTitle">
+        <div class="sheetTop"><h2 id="copyBarsTitle">Where shall we copy?</h2><button type="button" data-close>Done</button></div>
+        <ul id="copyBarsList" class="copyBarsList"></ul>
       </dialog>
 
       <!-- Other speeds: the slider, for anything besides 75% and 100%. -->
