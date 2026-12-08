@@ -381,6 +381,13 @@ export class PracticeScreen {
     if (piece !== this.piece) return;
     this.nextOffer = step;
     $('reportNext').innerHTML = `Next: ${esc(stepWords(step, score, s.youPlay))} ›${step.why ? `<span class="why">${esc(step.why)}</span>` : ''}<small class="midC">tap here or press middle C</small>`;
+    // Casual: a tricky section (or Copy me on it) to choose instead, in place of "Loop those bars".
+    const offer = step.offer;
+    $('reportOffer').hidden = !offer;
+    if (offer) {
+      $('reportOffer').innerHTML = `${esc(offer.why)}<span class="why">${esc(stepWords(offer, score, s.youPlay))}</span>`;
+      $('tryLoop').hidden = true;
+    }
     if (big === undefined) return;
     this.lastReport = null;
     $('overall').textContent = big;
@@ -1361,6 +1368,7 @@ export class PracticeScreen {
       $('starHint').textContent = '';
       $('tryLoop').hidden = true;
       $('reportNext').innerHTML = 'Next step ›<small class="midC">tap here or press middle C</small>';
+      $('reportOffer').hidden = true;
       const sheet = $<HTMLDialogElement>('reportSheet');
       if (!sheet.open) sheet.showModal();
       void this.offerNext();
@@ -1568,6 +1576,7 @@ export class PracticeScreen {
       if (show) {
         this.nextOffer = null;
         $('reportNext').innerHTML = 'Next step ›<small class="midC">tap here or press middle C</small>';
+        $('reportOffer').hidden = true;
         this.showReport(report, run, before);
         void this.offerNext();
       }
@@ -2167,6 +2176,14 @@ export class PracticeScreen {
     });
     $('copyInfo').addEventListener('click', () => this.openCopyBars());
     // After a run: back to the piece page, where Carry on says what's next.
+    $('reportOffer').addEventListener('click', () => {
+      const offer = this.nextOffer?.offer;
+      if (!offer) return;
+      $<HTMLDialogElement>('reportSheet').close();
+      this.nextOffer = null;
+      this.step = offer;
+      void this.startStep(offer, (offer.activity === 'through' ? 'along' : offer.activity) === this.mode);
+    });
     $('reportNext').addEventListener('click', () => {
       $<HTMLDialogElement>('reportSheet').close();
       const next = this.nextOffer;

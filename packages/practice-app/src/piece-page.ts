@@ -156,6 +156,7 @@ export class PiecePage {
   constructor(private readonly host: PiecePageHost) {
     $('ppCarry').addEventListener('click', () => this.go(this.next));
     $('ppThrough').addEventListener('click', () => this.go(playThrough()));
+    $('ppOffer').addEventListener('click', () => this.go(this.next?.offer ?? null));
     $('ppCards').addEventListener('click', (e) => {
       const card = (e.target as Element).closest<HTMLButtonElement>('button[data-mode]');
       if (card) this.go(this.activityStep(card.dataset.mode as PracticeMode));
@@ -238,6 +239,11 @@ export class PiecePage {
     $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
     $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
     $('ppWhy').textContent = this.next.why;
+    // Casual: a tricky section (or Copy me on it), for the pupil to choose.
+    const offer = this.next.offer;
+    $('ppOffer').hidden = !offer || $('ppCarry').hidden;
+    $('ppOfferWhy').textContent = offer?.why ?? '';
+    $('ppOfferWhat').textContent = offer ? stepWords(offer, score, this.hands) : '';
     const marked = this.next.activity !== 'listen';
     $('ppNotMarked').hidden = !marked || this.host.judging();
 

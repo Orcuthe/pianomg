@@ -83,16 +83,43 @@ describe('Carry on, Traditional', () => {
 
 describe('Carry on, Casual', () => {
   const casual = (sessions: Session[] = []) => base({ style: 'casual', sessions });
+  /** A whole-piece run, section by section. */
+  const whole = (speed: number, first: number, second = first): Session => {
+    const r = run('along', speed, Math.round((first + second) / 2), null);
+    r.bars = r.bars.map((b) => ({ ...b, score: b.measureIndex < 4 ? first : second }));
+    return r;
+  };
 
-  it('plays in time from 75%, a section at a time, faster at 80% or more', () => {
-    expect(nextStep(casual())).toMatchObject({ activity: 'along', bars: [0, 3], speed: 0.75 });
-    expect(nextStep(casual([run('along', 0.75, 85)]))).toMatchObject({ activity: 'along', speed: 0.85 });
-    expect(nextStep(casual([run('along', 0.75, 70)]))).toMatchObject({ activity: 'along', speed: 0.75 });
+  it('plays the whole piece in time from 75%, faster at 80% or more, slower under 60%', () => {
+    expect(nextStep(casual())).toMatchObject({ activity: 'through', bars: null, speed: 0.75 });
+    expect(nextStep(casual([whole(0.75, 85)]))).toMatchObject({ activity: 'through', speed: 0.85 });
+    expect(nextStep(casual([whole(0.75, 70)]))).toMatchObject({ activity: 'through', speed: 0.75 });
+    expect(nextStep(casual([whole(0.75, 50)]))).toMatchObject({ activity: 'through', speed: 0.65 });
+    expect(nextStep(casual([whole(0.95, 90)]))).toMatchObject({ activity: 'through', speed: 1, why: 'Full speed: play for stars' });
   });
 
-  it('slows down after a poor go, and offers Copy me after two', () => {
-    expect(nextStep(casual([run('along', 0.75, 50)]))).toMatchObject({ activity: 'along', speed: 0.65 });
-    expect(nextStep(casual([run('along', 0.75, 50), run('along', 0.65, 40)]))).toMatchObject({ activity: 'copy', section: 0 });
+  it('offers the weakest section on its own, for the pupil to choose', () => {
+    const step = nextStep(casual([whole(0.75, 95, 55)]));
+    expect(step).toMatchObject({ activity: 'through', speed: 0.75 });
+    expect(step.offer).toMatchObject({ activity: 'along', bars: [4, 7], speed: 0.75, section: 1, why: 'Bars 5–8 were tricky: practise just those?' });
+    // Nothing to offer when every section went well.
+    expect(nextStep(casual([whole(0.75, 90, 85)])).offer).toBeUndefined();
+  });
+
+  it('stops offering a section once it has gone well on its own', () => {
+    const first = whole(0.75, 95, 55);
+    const practised = run('along', 0.75, 90, [4, 7]);
+    expect(nextStep(casual([first, practised])).offer).toBeUndefined();
+  });
+
+  it('after two poor runs, offers Copy me on the weakest section instead, never switching to it', () => {
+    const step = nextStep(casual([whole(0.75, 50, 40), whole(0.65, 50, 30)]));
+    expect(step).toMatchObject({ activity: 'through', speed: 0.55 });
+    expect(step.offer).toMatchObject({ activity: 'copy', bars: [4, 5], section: 1, why: 'Bars 5–8 are tricky: want me to show you?' });
+  });
+
+  it('keeps going at full speed once it has gone well, for three stars', () => {
+    expect(nextStep(casual([whole(1, 92)]))).toMatchObject({ activity: 'through', speed: 1 });
   });
 });
 

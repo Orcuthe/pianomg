@@ -4,14 +4,15 @@ import { SHOW_ME_SPEED, startLevels, type ShowMeResult, type Started } from './s
 
 /**
  * How a pupil learns a piece. Traditional follows the teacher's method: hear the whole piece once,
- * then a section at a time copy, learn the notes, then play in time up to full speed. Casual is lighter: play
- * along a section at a time, getting faster as it goes well.
+ * then a section at a time copy, learn the notes, then play in time up to full speed. Casual is modelled on
+ * Yousician: the whole piece in Play in time, getting faster as it goes well, with a tricky section (or Copy me
+ * on it) suggested for the pupil to choose. Casual uses only what Traditional has.
  */
 export type LearningStyle = 'traditional' | 'casual';
 
 export const STYLE_NAMES: Record<LearningStyle, { name: string; about: string }> = {
   traditional: { name: 'Traditional', about: 'Step by step, like your lessons: hear it once, then copy, learn the notes, and play in time.' },
-  casual: { name: 'Casual', about: 'Play along a section at a time, getting faster as it goes well.' },
+  casual: { name: 'Casual', about: 'Play the whole piece in time with the music, getting faster as it goes well.' },
 };
 
 /** What Carry on (or Play it through) does: an activity, on some bars, at a speed. */
@@ -35,6 +36,8 @@ export interface Step {
   why: string;
   /** What passes it, for the goal line, when it differs from the activity's usual goal. */
   goal?: string;
+  /** Casual: something the pupil may choose instead (a tricky section, or Copy me on it), never chosen for them. */
+  offer?: Step;
 }
 
 /** Where Copy me has got to, for these hands. */
@@ -108,6 +111,7 @@ export function nextStep(input: NextStepInput): Step {
   if (style === 'traditional' && toLearn && !listened.length && !copy && !sessions.some((run) => run.hands === hands)) {
     return { activity: 'listen', bars: null, speed: 1, why: 'Hear the whole piece first, once through' };
   }
+  if (style === 'casual') return casualStep(input, all);
   // A repeat of an earlier section is the same music: it is learnt with that one.
   for (const sec of all.filter((s) => s.repeatOf === undefined)) {
     const bars: [number, number] = [sec.from, sec.to];
@@ -137,17 +141,54 @@ export function nextStep(input: NextStepInput): Step {
       }
       return { activity: 'along', bars, speed, section: sec.index, why: speed > last!.speed ? 'Well done: a little faster' : 'Again, at the same speed' };
     }
-    // Casual
-    const speed = nextSpeed(last, CASUAL_START, 80, 60);
-    if (speed === null) continue;
-    if (speed === 'slower') {
-      const before = along.at(-2);
-      if (before && before.score < 60) return { activity: 'copy', bars, speed: input.copyStart ?? SLOWEST, section: sec.index, why: 'Tricky bit: let me show you' };
-      return { activity: 'along', bars, speed: round(Math.max(0.5, last!.speed - 0.1)), section: sec.index, why: 'A little slower' };
-    }
-    return { activity: 'along', bars, speed, section: sec.index, why: !last ? 'Play along with the music' : speed > last.speed ? 'Well done: a little faster' : 'Again, at the same speed' };
   }
   return playThrough(1, 'Every section done: now the whole piece');
+}
+
+/** Casual goes faster at this score or more, stays at 60 or more, and slows down below. */
+const CASUAL_GOOD = 80;
+const CASUAL_OK = 60;
+const CASUAL_SLOWEST = 0.5;
+
+/**
+ * Casual, as Yousician does it: the whole piece in Play in time from 75%, faster after a good run, slower after a
+ * poor one, until it goes well at full speed (the run that earns full stars). Each run is marked section by section,
+ * and the weakest section, if it went badly, is offered on its own: after two poor runs in a row, Copy me on it
+ * instead. The pupil chooses; Carry on stays with the whole piece.
+ */
+function casualStep(input: NextStepInput, sections: readonly Section[]): Step {
+  const { sessions, hands } = input;
+  const mine = sessions.filter((run) => run.hands === hands && run.mode === 'along' && !run.perform);
+  const whole = mine.filter((run) => run.loopBars === null);
+  const last = whole.at(-1);
+  if (!last) return playThrough(CASUAL_START, 'The whole piece, in time with the music');
+  const speed = nextSpeed({ score: last.overall, speed: last.speed }, CASUAL_START, CASUAL_GOOD, CASUAL_OK);
+  const before = whole.at(-2);
+  const offer = casualOffer(input, sections, last, speed === 'slower' && !!before && before.overall < CASUAL_OK);
+  const step =
+    speed === null
+      ? playThrough(1, 'Well played! Go again for three stars in every section')
+      : speed === 'slower'
+        ? playThrough(round(Math.max(CASUAL_SLOWEST, last.speed - 0.1)), 'A little slower')
+        : playThrough(speed, speed >= 0.995 && last.speed < 0.995 ? 'Full speed: play for stars' : speed > last.speed ? 'Well done: a little faster' : 'Again, at the same speed');
+  return offer ? { ...step, offer } : step;
+}
+
+/**
+ * The section of the last whole run that went worst, to offer on its own, if it scored under 80 and hasn't been
+ * practised well on its own since. After two poor runs in a row, Copy me on it ("let me show you") instead.
+ */
+function casualOffer(input: NextStepInput, sections: readonly Section[], last: Session, struggling: boolean): Step | undefined {
+  const marked = runSections(last, sections).filter((r) => r.section.repeatOf === undefined);
+  const since = input.sessions.filter((run) => run.at > last.at && run.hands === input.hands && run.mode === 'along' && run.loopBars !== null);
+  const practised = (sec: Section) => since.some((run) => runSections(run, sections).some((r) => r.section.index === sec.index && r.score >= CASUAL_GOOD));
+  const weakest = marked.filter((r) => r.score < CASUAL_GOOD && !practised(r.section)).sort((a, b) => a.score - b.score)[0];
+  if (!weakest) return undefined;
+  const sec = weakest.section;
+  const one = sec.firstNumber === sec.lastNumber;
+  const bars = one ? `Bar ${sec.firstNumber}` : `Bars ${sec.firstNumber}–${sec.lastNumber}`;
+  if (struggling) return { activity: 'copy', bars: [sec.from, Math.min(sec.to, sec.from + 1)], speed: input.copyStart ?? SLOWEST, section: sec.index, why: `${bars} ${one ? 'is' : 'are'} tricky: want me to show you?` };
+  return { activity: 'along', bars: [sec.from, sec.to], speed: last.speed, section: sec.index, why: `${bars} ${one ? 'was' : 'were'} tricky: practise ${one ? 'just that' : 'just those'}?` };
 }
 
 /** Show me what you can do: the whole piece at 80%, to see where to start. */

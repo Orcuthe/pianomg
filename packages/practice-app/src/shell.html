@@ -227,6 +227,7 @@ body[data-screen=practice] .kqLink{display:none}
 .ppNote{margin:8px 0 0;font-size:15px;color:var(--warn)}
 .ppThrough{width:100%;flex-direction:column;gap:2px;min-height:68px;margin-top:14px;padding:10px 16px;border-radius:16px}
 .ppThrough b{font-size:18px}
+.ppOffer{margin-top:10px;border-color:var(--lh)}
 .ppTry{margin:24px 0 10px;font-size:18px}
 .ppCards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
 .ppCard{width:100%;min-height:72px;justify-content:flex-start;gap:12px;padding:10px 14px;text-align:left;font-weight:400}
@@ -362,7 +363,7 @@ pianomg-view-mode::part(choice){box-shadow:inset 0 0 0 1px var(--edge)}
 .chips{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}
 .chips li,.barGrid li{display:flex;gap:8px;padding:8px 12px;border-radius:10px;background:var(--panel);font-size:15px}
 .ok span,.score.ok{color:var(--ok)}.meh span,.score.meh{color:var(--warn)}.bad span,.score.bad{color:var(--err)}
-#tryLoop{background:var(--lh);border-color:var(--lh);color:#fff}
+#tryLoop,#reportOffer{background:var(--lh);border-color:var(--lh);color:#fff}
 .historyBox{padding:0}
 .runs{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .runs li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:15px}
@@ -561,6 +562,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         </div>
       </div>
       <button id="ppCarry" type="button" class="ppCarry" hidden data-middle-c><span id="ppCarryName" class="ppCarryName">▶ Carry on</span><span id="ppCarryNext"></span><small id="ppWhy"></small><small class="midC">tap here or press middle C</small></button>
+      <button id="ppOffer" type="button" class="ppThrough ppOffer" hidden><b id="ppOfferWhy"></b><span id="ppOfferWhat" class="muted"></span></button>
       <p id="ppNotMarked" class="ppNote" hidden>I can’t hear you yet, so I won’t mark this. <a href="#/settings">Connect a piano or microphone ›</a></p>
       <button id="ppThrough" type="button" class="ppThrough"><b>Play it through</b><span class="muted">The whole piece, stars for every section, then what to practise</span></button>
       <h2 class="ppTry">Try something else</h2>
@@ -703,7 +705,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <ul id="sectionStars" class="sectionStars"></ul>
           <p id="starHint" class="muted"></p>
           <ul id="bars" class="chips"></ul>
-          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button type="button" data-close>Stay here</button><button id="reportNext" type="button" class="primary" data-middle-c>Next step ›<small class="midC">tap here or press middle C</small></button></div>
+          <div class="reportButtons"><button id="tryLoop" type="button">Loop those bars</button><button id="reportOffer" type="button" hidden></button><button type="button" data-close>Stay here</button><button id="reportNext" type="button" class="primary" data-middle-c>Next step ›<small class="midC">tap here or press middle C</small></button></div>
         </section>
       </dialog>
 
