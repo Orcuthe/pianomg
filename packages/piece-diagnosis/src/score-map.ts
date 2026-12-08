@@ -71,6 +71,8 @@ export interface PieceMap {
    */
   tricky: TrickySpot[];
   hands: Record<Hand, HandMap>;
+  /** Each bar's difficulty for each hand on its own, scored as `bars` are. */
+  handBars: Record<Hand, BarDifficulty[]>;
   /** A rough difficulty, 1 (a first piece) to 10 (well beyond beginners), for sizing a quest. */
   difficulty: number;
 }
@@ -163,7 +165,8 @@ export function mapPiece(score: Score): PieceMap {
     }),
   ) as Record<Hand, { map: HandMap; movesInBar: Map<number, number> }>;
 
-  const bars: BarDifficulty[] = score.measures.map((m) => {
+  /** Each bar's difficulty for these hands: both for the piece, one for a hand on its own. */
+  const barsFor = (hands: readonly Hand[]): BarDifficulty[] => score.measures.map((m) => {
     let onsetCount = 0;
     let leaps = 0;
     let wideChords = 0;
@@ -194,7 +197,7 @@ export function mapPiece(score: Score): PieceMap {
         if (inBeat > 1e-6 && o.end > Math.ceil(o.start) + 1e-6) offBeat++;
       }
     }
-    const accidentals = score.notes.filter((n) => n.measureIndex === m.index && !n.grace && n.pitch.alter !== alters[n.pitch.step]).length;
+    const accidentals = score.notes.filter((n) => n.measureIndex === m.index && !n.grace && hands.includes(n.hand) && n.pitch.alter !== alters[n.pitch.step]).length;
     const onsetsPerBeat = m.duration > 0 ? onsetCount / m.duration : 0;
     const parts: Array<[BarReason, number]> = [
       ['quickNotes', Math.max(0, onsetsPerBeat - 1) * 1.5],
@@ -212,6 +215,8 @@ export function mapPiece(score: Score): PieceMap {
       .map(([r]) => r);
     return { index: m.index, number: m.number, score: Math.round(score_ * 100) / 100, reasons, counts: { onsetsPerBeat: Math.round(onsetsPerBeat * 100) / 100, offBeat, leaps, wideChords, handMoves, accidentals } };
   });
+  const bars = barsFor(hands);
+  const byHand = { right: barsFor(['right']), left: barsFor(['left']) };
 
   // The hardest bar the first time it's played: a repeat of a printed bar is the same music.
   const seen = new Set<number>();
@@ -231,6 +236,7 @@ export function mapPiece(score: Score): PieceMap {
     bars,
     hardest,
     hands: { right: handInfo.right.map, left: handInfo.left.map },
+    handBars: byHand,
     difficulty: rateDifficulty(score, bars, handOnsets),
   };
 }
@@ -329,4 +335,22 @@ export function tieSafeStart(score: Score, bar: number): { bar: number; beat: nu
     }
   }
   return { bar: startBar, beat };
+}
+
+/**
+ * What a hand has to do in some bars (0-based, inclusive), for deciding whether it needs practising on its own:
+ * - none: nothing to play;
+ * - simple: long notes (a minim or longer, on average) on the beat: a held bass or chord, say. At that pace a
+ *   move to another position has time to happen, so it doesn't make the part harder;
+ * - real: anything more, which is worth learning on its own before the hands go together.
+ */
+export type HandPart = 'none' | 'simple' | 'real';
+
+export function handPart(map: PieceMap, hand: Hand, from: number, to: number): HandPart {
+  const bars = map.handBars[hand].filter((b) => b.index >= from && b.index <= to);
+  const playing = bars.filter((b) => b.score > 0);
+  if (!playing.length) return 'none';
+  const perBeat = playing.reduce((s, b) => s + b.counts.onsetsPerBeat, 0) / playing.length;
+  const busy = playing.some((b) => b.counts.offBeat > 0);
+  return perBeat <= 0.5 + 1e-6 && !busy ? 'simple' : 'real';
 }
