@@ -16,9 +16,15 @@ import {
   handedBack,
   readShared,
   writeShared,
+  writeSpellbooks,
+  spellName,
+  backToTower,
+  KEYQUEST_PAGE,
 } from '@pianomg/piano-connect';
 import { Capacitor } from '@capacitor/core';
 import { keptRuns, runsFile } from './run-log.js';
+import { allSpellbooks, CAST_SPEED } from './spells.js';
+import type { SpellRun } from './practice.js';
 import { shareFiles } from './share.js';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { clickTest, runMicCheck } from './mic-check.js';
@@ -80,7 +86,33 @@ async function start() {
   practice.pupilName = prefs.pupils.find((p) => p.id === prefs.pupil)?.name ?? null;
   const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
   /** The step the piece page asked for, taken up when the practice screen opens. */
-  let launch: { pieceId: string; step: Step } | null = null;
+  let launch: { pieceId: string; step: Step; spell?: SpellRun } | null = null;
+
+  /** Back to KeyQuest's Mage's Tower, with every pupil's spellbooks as they now stand. */
+  async function toKeyquest(tower: boolean) {
+    writeSpellbooks(await allSpellbooks(library, prefs.pupils));
+    writeShared({ pupils: prefs.pupils.map((p) => ({ id: p.id, name: p.name })), current: prefs.pupil, input: prefs.listening });
+    if (tower) backToTower();
+    location.href = KEYQUEST_PAGE;
+  }
+  practice.onTower = () => void toKeyquest(true);
+
+  /** A spell from the Tower: Learn it (Copy me on its section) or Cast it (Play in time, "Great!" at 70%). */
+  async function openSpell(pieceId: string, what: string) {
+    const piece = await library.piece(pieceId);
+    const m = what.match(/^(\d+)-(learn|cast)$/);
+    const section = piece && m ? library.sections(piece).find((x) => x.index === Number(m[1])) : undefined;
+    if (!piece || !m || !section) return go('library');
+    const action = m[2] as SpellRun['action'];
+    const name = spellName(piece.id, section.index);
+    const bars: [number, number] = [section.from, section.to];
+    const step: Step =
+      action === 'learn'
+        ? { activity: 'copy', bars, speed: 0.6, section: section.index, why: `Learn ${name}: copy it, two bars at a time` }
+        : { activity: 'along', bars, speed: CAST_SPEED, section: section.index, why: `Cast ${name}: play it in time`, goal: '“Great!” once, and the spell is cast.' };
+    launch = { pieceId: piece.id, step, spell: { section: section.index, action, name } };
+    go('practice', piece.id);
+  }
   const piecePage = new PiecePage({
     library,
     start: (piece, step) => {
@@ -290,9 +322,11 @@ async function start() {
     if (screen === 'piece') return piecePage.open(piece);
     const bar = extra?.match(/^(listen|show)-(\d+)$/);
     const step = launch?.pieceId === piece.id ? launch.step : undefined;
+    const spell = launch?.pieceId === piece.id ? launch.spell : undefined;
     launch = null;
-    $<HTMLAnchorElement>('pieceBack').href = `#/piece/${piece.id}`;
-    await practice.open(piece, bar ? { action: bar[1] as BarRequest['action'], measureIndex: Number(bar[2]) } : undefined, step);
+    // From the Tower, Back goes back there.
+    $<HTMLAnchorElement>('pieceBack').href = spell ? '#/tower' : `#/piece/${piece.id}`;
+    await practice.open(piece, bar ? { action: bar[1] as BarRequest['action'], measureIndex: Number(bar[2]) } : undefined, step, spell);
   }
 
   function go(screen: Screen, id?: string, extra?: string) {
@@ -304,6 +338,8 @@ async function start() {
 
   function route() {
     const [, screen = '', id, extra] = location.hash.split('/');
+    if (screen === 'spell' && id && extra) return void openSpell(id, extra);
+    if (screen === 'tower') return void toKeyquest(true);
     const known: Record<string, Screen> = { '': 'library', piece: 'piece', play: 'practice', check: 'check', settings: 'settings', shared: 'shared', who: 'who' };
     void show(known[screen] ?? 'library', id, extra);
   }
@@ -427,8 +463,9 @@ async function start() {
     $('toKeyquest').hidden = !prefs.keyquest;
   }
   showKeyquestLink();
-  $('toKeyquest').addEventListener('click', () => {
-    writeShared({ pupils: prefs.pupils.map((p) => ({ id: p.id, name: p.name })), current: prefs.pupil, input: prefs.listening });
+  $('toKeyquest').addEventListener('click', (e) => {
+    e.preventDefault();
+    void toKeyquest(false);
   });
   $<HTMLInputElement>('set-keyquest').checked = prefs.keyquest;
   $<HTMLInputElement>('set-keyquest').addEventListener('change', async (e) => {

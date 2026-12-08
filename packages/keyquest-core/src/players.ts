@@ -42,6 +42,8 @@ export interface Player {
   journeys: Record<string, JourneyProgress>;
   /** The Crystal Caves: the rhythm stage and tempo reached. */
   caves?: RhythmProgress;
+  /** Spells cast from the Mage's Tower and rewarded, as "pieceId:section". */
+  spells?: string[];
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -201,6 +203,7 @@ export function parseSave(data: unknown): Save {
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
       journeys: parseJourneys(p.journeys),
       ...(parseRhythmProgress(p.caves) ? { caves: parseRhythmProgress(p.caves)! } : {}),
+      ...(Array.isArray(p.spells) ? { spells: p.spells.filter((x: unknown): x is string => typeof x === 'string') } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
       ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),

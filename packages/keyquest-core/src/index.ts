@@ -12,3 +12,4 @@ export * from './rhythm.js';
 export * from './smithing.js';
 export * from './goals.js';
 export * from './linking.js';
+export * from './spells.js';

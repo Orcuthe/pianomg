@@ -55,6 +55,7 @@ import {
   journeyProgress,
   makeTune,
   makeRhythm,
+  collectSpells,
   recordRhythm,
   rhythmGold,
   rhythmProgress,
@@ -143,7 +144,7 @@ import { shareFiles } from './share.js';
 import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
-import { handBack } from '@pianomg/piano-connect';
+import { handBack, leaveTower, openTower, readSpellbooks, spellHash } from '@pianomg/piano-connect';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
@@ -168,7 +169,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'caves' | 'cavesdone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'caves' | 'cavesdone' | 'tower' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -239,6 +240,7 @@ function show(screen: Screen) {
   if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'travel') renderTravel();
   if (screen === 'caves') renderCaves();
+  if (screen === 'tower') renderTower();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -317,6 +319,13 @@ function renderHome() {
   $('travelSummary').textContent = best.some((st) => st > 1)
     ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
     : 'Journey across the land to music: play the gold notes in time.';
+  const books = store.pianomg ? readSpellbooks()[player.pupil ?? 'anyone'] ?? [] : [];
+  $('toTower').hidden = !store.pianomg;
+  const cast = books.reduce((n, b) => n + b.spells.filter((sp) => sp.state === 'cast').length, 0);
+  const ready = books.reduce((n, b) => n + b.spells.filter((sp) => sp.state === 'known').length, 0);
+  $('towerSummary').textContent = !books.length
+    ? 'Start a piece in PianOMG and it becomes a spellbook here.'
+    : `${cast} ${cast === 1 ? 'spell' : 'spells'} cast${ready ? `, ${ready} ready to cast` : ''}. Learn spells from your pieces, then cast them.`;
   const cave = rhythmProgress(player);
   $('cavesSummary').textContent =
     cave.stage > 1 || cave.best ? `Stage ${cave.stage} of 4: ${RHYTHM_STAGES[cave.stage].toLowerCase()}, at ${cave.tempo} beats a minute.` : 'Tap the rhythm on any key to light the crystals.';
@@ -1712,6 +1721,66 @@ async function startTravel() {
 }
 $('toTravel').addEventListener('click', () => show('travel'));
 
+// ---- The Mage's Tower ----
+/** Spells newly cast, said on the Tower once. */
+let towerNews = '';
+
+function renderTower() {
+  const player = store.player;
+  if (!player) return show('players');
+  const books = readSpellbooks()[player.pupil ?? 'anyone'] ?? [];
+  const fresh = collectSpells(player, books);
+  if (fresh.length) {
+    store.persist();
+    towerNews = `✨ New in your spellbook: ${fresh.map((f) => f.name).join(', ')}. +${fresh.reduce((g, f) => g + f.gold, 0)} gold. You have ${player.gold}.`;
+  }
+  $('towerNews').textContent = towerNews;
+  towerNews = '';
+  if (!books.length) {
+    $('spellbooks').replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: 'No spellbooks yet. Start learning a piece in PianOMG (listen to it once) and it appears here.' }));
+    return;
+  }
+  $('spellbooks').replaceChildren(
+    ...books.map((book) => {
+      const box = document.createElement('div');
+      box.className = 'spellbook';
+      const h = document.createElement('h3');
+      h.textContent = `📖 ${book.title}`;
+      box.append(h);
+      for (const spell of book.spells) {
+        const row = document.createElement('div');
+        row.className = 'spell';
+        row.dataset.state = spell.state;
+        const what = document.createElement('div');
+        what.className = 'what';
+        what.innerHTML = '<strong></strong><span></span>';
+        what.querySelector('strong')!.textContent = spell.name;
+        what.querySelector('span')!.textContent =
+          spell.state === 'cast' ? `Bars ${spell.bars} · in your spellbook` : spell.state === 'known' ? `Bars ${spell.bars} · you know it: cast it to prove it` : `Bars ${spell.bars} · not learnt yet`;
+        row.append(what);
+        if (spell.state === 'cast') {
+          row.append(Object.assign(document.createElement('span'), { className: 'done', textContent: 'Cast ✓' }));
+        } else {
+          const b = document.createElement('button');
+          b.className = spell.state === 'known' ? 'go small' : 'small';
+          b.textContent = spell.state === 'known' ? 'Cast it' : 'Learn it';
+          b.addEventListener('click', async () => {
+            store.persist();
+            if (Capacitor.isNativePlatform()) await ScreenOrientation.unlock().catch(() => undefined);
+            handBack();
+            leaveTower();
+            location.href = `index.html${spellHash(book.pieceId, spell.section, spell.state === 'known' ? 'cast' : 'learn')}`;
+          });
+          row.append(b);
+        }
+        box.append(row);
+      }
+      return box;
+    }),
+  );
+}
+$('toTower').addEventListener('click', () => show('tower'));
+
 // ---- The Crystal Caves ----
 const caves = new RhythmRun(scoreStrip, new CaveScene($('cave')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 
@@ -2082,4 +2151,5 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 if (store.device.input === 'screen' || (store.device.input === 'midi' && nativeMidiAvailable())) void inputs.connect();
 else $('inputStatus').textContent = 'Connects when you start.';
 showIndicator();
-show(store.player ? 'home' : 'players');
+// Back from casting a spell in PianOMG: straight to the Tower.
+show(store.player ? (store.pianomg && openTower() ? 'tower' : 'home') : 'players');

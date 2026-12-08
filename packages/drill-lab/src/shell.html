@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=caves] #cavesScreen,body[data-screen=cavesdone] #cavesDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=caves] #cavesScreen,body[data-screen=tower] #towerScreen,body[data-screen=cavesdone] #cavesDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -219,6 +219,19 @@ button:disabled{opacity:.45;cursor:default}
 .place.travel{background:#2c3e57;border-color:#2c3e57;color:#e4eefb}
 .place.travel strong{color:#9fd0ff}
 .place.travel span{color:#bccce0}
+.place.tower{background:#3b2a6b;border-color:#3b2a6b;color:#efe8ff}
+.place.tower strong{color:#d9c2ff}
+.place.tower span{color:#cbbfe6}
+.spellbook{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:#f5f1ff;border:1px solid #e0d6fa}
+.spellbook h3{margin:0 0 8px}
+.spell{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #e6defa}
+.spell:first-of-type{border-top:0}
+.spell .what{flex:1;min-width:0}
+.spell .what strong{display:block}
+.spell .what span{font-size:14px;color:var(--muted)}
+.spell[data-state=cast] .what strong::before{content:'✨ '}
+.spell .done{font-weight:700;color:#5b3fb0;white-space:nowrap}
+#towerNews:empty{display:none}
 .place.caves{background:#23223a;border-color:#23223a;color:#e8e6fb}
 .place.caves strong{color:#7ef0ff}
 .place.caves span{color:#c5c2e6}
@@ -323,6 +336,7 @@ button:disabled{opacity:.45;cursor:default}
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
       <button class="place travel" id="toTravel"><strong>Traversal</strong><span id="travelSummary">Journey across the land to music: play the gold notes in time.</span></button>
+      <button class="place tower" id="toTower" hidden><strong>The Mage's Tower</strong><span id="towerSummary">Learn spells from your pieces, then cast them.</span></button>
       <button class="place caves" id="toCaves"><strong>The Crystal Caves</strong><span id="cavesSummary">Tap the rhythm on any key to light the crystals.</span></button>
       <button class="place lab" id="toLab"><strong>The Alchemy Lab</strong><span id="labSummary">Brew potions from the notes you find hardest. No clock.</span></button>
       <button class="place dash" id="toDash"><strong>Key Dash</strong><span id="dashSummary">Race through 20 notes. How fast can you read them?</span></button>
@@ -525,6 +539,13 @@ button:disabled{opacity:.45;cursor:default}
     <p id="cavesGoal" class="goal"></p>
     <p id="cavesTiming" class="note"></p>
     <div class="row"><button id="startCaves" class="go">Go in</button></div>
+  </section>
+
+  <section id="towerScreen" aria-label="The Mage's Tower">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Mage's Tower</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">Every piece you're learning in PianOMG is a spellbook, and each part of it is a spell. Learn a spell by copying it, a couple of bars at a time. Then cast it to prove you know it: play it in time, and a “Great!” casts it.</p>
+    <p id="towerNews" class="note" style="font-weight:700;color:#5b3fb0"></p>
+    <div id="spellbooks"></div>
   </section>
 
   <section id="cavesDoneScreen" aria-label="How the cave went">

@@ -13,6 +13,14 @@ import type { HeardNote, ListeningSwitch } from './listening.js';
 import { keepRun, RunRecorder, type RunLog } from './run-log.js';
 import { notesAt, TAP_KEY, tapScore } from './tap-rhythm.js';
 import { rhythmKey } from './trail.js';
+import { CAST_PASS, CAST_SPEED } from './spells.js';
+
+/** A spell from KeyQuest's Mage's Tower: a section to learn (Copy me) or cast (Play in time). */
+export interface SpellRun {
+  section: number;
+  action: 'learn' | 'cast';
+  name: string;
+}
 import { $, esc, noteName, cssColour, timeAgo } from './ui.js';
 import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLine } from './modes.js';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
@@ -183,11 +191,14 @@ export class PracticeScreen {
   }
 
   /** Open a piece, as it was left. */
-  async open(piece: PieceRecord, startBar?: { measureIndex: number; action: 'listen' | 'show' }, step?: Step): Promise<void> {
+  async open(piece: PieceRecord, startBar?: { measureIndex: number; action: 'listen' | 'show' }, step?: Step, spell?: SpellRun): Promise<void> {
     const id = ++this.loadId;
     this.close();
     this.piece = piece;
     this.step = undefined;
+    this.spell = spell ?? null;
+    if (spell) document.body.dataset.costume = 'spell';
+    else delete document.body.dataset.costume;
     this.score = loadScore(piece.data);
     this.fingering = suggestFingering(this.score);
     this.sections = this.library.sections(piece);
@@ -311,6 +322,10 @@ export class PracticeScreen {
       if (!s.joinIn) this.setJoinIn(true);
     }
     player.pause();
+    // Let go of the mode before first: leaving Copy me puts back the piece's own loop and speed, which
+    // mustn't undo this step's.
+    for (const off of this.unhook) off();
+    this.unhook = [];
     this.step = step;
     if (step.bars) player.setLoopBars(step.bars[0], step.bars[1]);
     else player.clearLoop();
@@ -335,6 +350,11 @@ export class PracticeScreen {
     }
     this.showIntro(words);
     this.showWhy(step);
+    if (this.spell) {
+      $('introIcon').textContent = '✨';
+      $('introName').textContent = this.spell.action === 'learn' ? `Learn the spell: ${this.spell.name}` : `Cast the spell: ${this.spell.name}`;
+      if (this.spell.action === 'cast') $('introLine').textContent = 'You know this spell. Now prove it: play these bars in time. A “Great!” casts it.';
+    }
     if (this.tapping) {
       $('introIcon').textContent = '🥁';
       $('introName').textContent = 'Tap the rhythm';
@@ -356,6 +376,7 @@ export class PracticeScreen {
    * Copy me), the sheet opens with just `big` and `line`.
    */
   private async offerNext(big?: string, line?: string) {
+    if (this.spell) return this.spellLearnt();
     const piece = this.piece;
     const score = this.score;
     const s = this.settings;
@@ -1336,6 +1357,58 @@ export class PracticeScreen {
     this.setBacking(was, false);
   }
 
+  // ---- Spells (KeyQuest's Mage's Tower) ----------------------------------------------
+
+  /** A spell from the Tower: Copy me (learn) or Play in time (cast) on one section, in costume. */
+  private spell: SpellRun | null = null;
+  /** The report's Next goes back to the Tower. */
+  private towerNext = false;
+  /** Set by the app: back to KeyQuest's Tower. */
+  onTower: (() => void) | null = null;
+
+  private spellSheet(big: string, line: string, next: string) {
+    this.lastReport = null;
+    $('overall').textContent = big;
+    $('overall').dataset.tone = 'good';
+    $('summary').textContent = line;
+    $('sectionStars').innerHTML = '';
+    $('bars').innerHTML = '';
+    $('starHint').textContent = '';
+    $('tryLoop').hidden = true;
+    $('reportNext').innerHTML = `${esc(next)} ›<small class="midC">tap here or press middle C</small>`;
+    const sheet = $<HTMLDialogElement>('reportSheet');
+    if (!sheet.open) sheet.showModal();
+  }
+
+  /** Copy me has passed the spell's section: it's known. Next, cast it to prove it. */
+  private spellLearnt() {
+    const spell = this.spell;
+    const step = this.step;
+    if (!spell || !step?.bars) return;
+    spell.action = 'cast';
+    this.nextOffer = { activity: 'along', bars: step.bars, speed: CAST_SPEED, section: spell.section, why: `Cast ${spell.name}: play it in time`, goal: '“Great!” once, and the spell is cast.' };
+    this.spellSheet('Spell learnt!', `You know ${spell.name}. Now cast it to prove it: play it in time, at ${Math.round(CAST_SPEED * 100)}%.`, 'Cast it now');
+  }
+
+  /** A cast ended: "Great!" casts the spell (kept in the plan, for KeyQuest); otherwise, another go. */
+  private async spellCast(report: Report) {
+    const spell = this.spell;
+    const piece = this.piece;
+    const step = this.step;
+    if (!spell || !piece || !step) return;
+    if (report.overall >= CAST_PASS) {
+      const plan = await this.library.plan(piece.id);
+      await this.library.savePlan(piece.id, { spells: { ...plan.spells, [spell.section]: 'cast' } });
+      if (piece !== this.piece) return;
+      this.towerNext = true;
+      this.nextOffer = null;
+      $('reportNext').innerHTML = `✨ ${esc(spell.name)} is cast! Back to the Mage’s Tower ›<small class="midC">tap here or press middle C</small>`;
+      return;
+    }
+    this.nextOffer = step;
+    $('reportNext').innerHTML = `Try the spell again ›<span class="why">A “Great!” casts it</span><small class="midC">tap here or press middle C</small>`;
+  }
+
   // ---- Tap the rhythm ------------------------------------------------------------
 
   /** Set by Carry on's rhythm step, for the Play in time set up next. */
@@ -1477,7 +1550,8 @@ export class PracticeScreen {
         this.nextOffer = null;
         $('reportNext').innerHTML = 'Next step ›<small class="midC">tap here or press middle C</small>';
         this.showReport(report, run, before);
-        void this.offerNext();
+        if (this.spell?.action === 'cast' && mode === 'along') void this.spellCast(report);
+        else void this.offerNext();
       }
       void this.showHistory();
     })();
@@ -2056,6 +2130,10 @@ export class PracticeScreen {
       $<HTMLDialogElement>('reportSheet').close();
       const next = this.nextOffer;
       this.nextOffer = null;
+      if (this.towerNext) {
+        this.towerNext = false;
+        return this.onTower?.();
+      }
       // Straight on to what Carry on would do next: at once in the same activity, or with who-does-what for a new one.
       // Shape it is a checklist on the piece page.
       if (next?.activity === 'shape' && this.piece) {

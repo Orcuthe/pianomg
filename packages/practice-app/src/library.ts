@@ -227,6 +227,8 @@ export interface PiecePlan {
   cardSeen?: boolean;
   /** Tap the rhythm: the best score on each phrase, by hands and bars ("both:0-7"). */
   rhythm?: Record<string, number>;
+  /** KeyQuest's spells (sections, by index) proved by casting them from the Mage's Tower. */
+  spells?: Record<number, 'cast'>;
 }
 
 /** A piece with what the library knows about practising it. */
