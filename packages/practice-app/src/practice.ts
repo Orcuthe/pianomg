@@ -311,6 +311,10 @@ export class PracticeScreen {
       if (!s.joinIn) this.setJoinIn(true);
     }
     player.pause();
+    // Let go of the mode before first: leaving Copy me puts back the piece's own loop and speed, which
+    // mustn't undo this step's.
+    for (const off of this.unhook) off();
+    this.unhook = [];
     this.step = step;
     if (step.bars) player.setLoopBars(step.bars[0], step.bars[1]);
     else player.clearLoop();
