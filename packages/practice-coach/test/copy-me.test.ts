@@ -77,3 +77,17 @@ describe('CopyMeCoach', () => {
     expect(() => new CopyMeCoach({ sections: [] })).toThrow();
   });
 });
+
+describe('Copy me: bars with nothing to play', () => {
+  it('leaves out chunks where the hands copied have nothing to play, and counts those bars as learnt', () => {
+    // An introduction of two bars for the left hand only: the right hand starts in bar 3.
+    const coach = new CopyMeCoach({ sections: [{ from: 0, to: 5 }], silent: [0, 1] });
+    expect(coach.chunk).toMatchObject({ from: 2, to: 3, kind: 'window' });
+    expect(coach.progress).toEqual({ learnt: 0, total: 4 });
+    expect(coach.state.learnt).toEqual([0, 1]);
+  });
+
+  it('keeps every chunk when nothing is silent', () => {
+    expect(new CopyMeCoach({ sections: [{ from: 0, to: 5 }] }).chunk).toMatchObject({ from: 0, to: 1 });
+  });
+});

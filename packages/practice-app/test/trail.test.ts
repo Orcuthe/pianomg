@@ -163,6 +163,12 @@ describe('the Traditional trail: each hand on its own, then together', () => {
     expect(trailStep(real({ part: (h) => (h === 'right' ? 'real' : 'none') })).hands).toBeUndefined();
   });
 
+  it('starts copying a hand where it first has something to play', () => {
+    // The right hand rests for a two-bar introduction.
+    const intro = real({ part: (h, from, to) => (h === 'right' && to <= 1 ? 'none' : 'real') });
+    expect(trailStep(intro)).toMatchObject({ activity: 'copy', hands: 'right', bars: [2, 3] });
+  });
+
   it('only learns hands separately when the part is both hands', () => {
     expect(trailStep(real({ hands: 'right' })).hands).toBeUndefined();
   });

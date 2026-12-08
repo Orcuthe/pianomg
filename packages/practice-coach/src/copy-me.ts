@@ -44,6 +44,11 @@ export interface CopyMeOptions {
   minSpeed?: number;
   /** The speed to work up to: the piece's own. Default 1. */
   targetSpeed?: number;
+  /**
+   * Bars where the hands being copied have nothing to play (the right hand resting while the left plays an
+   * introduction, say). A chunk of nothing but these is left out, and they count as learnt from the start.
+   */
+  silent?: readonly number[];
 }
 
 /** Where Copy me has got to. Plain data: keep it, and pass it back in to carry on. */
@@ -103,7 +108,8 @@ export function copyChunks(sections: readonly CoachSection[], windowBars = 2): C
 export class CopyMeCoach {
   private readonly all: Chunk[];
   private readonly sections: readonly CoachSection[];
-  private readonly o: Required<Omit<CopyMeOptions, 'sections'>>;
+  private readonly o: Required<Omit<CopyMeOptions, 'sections' | 'silent'>>;
+  private readonly silent: ReadonlySet<number>;
   private s: CopyMeState;
 
   constructor(options: CopyMeOptions, state?: Partial<CopyMeState>) {
@@ -121,13 +127,27 @@ export class CopyMeCoach {
       minSpeed: options.minSpeed ?? 0.5,
       targetSpeed: options.targetSpeed ?? 1,
     };
-    this.all = copyChunks(this.sections, this.o.windowBars);
+    const silent = new Set(options.silent ?? []);
+    this.silent = silent;
+    const chunks = copyChunks(this.sections, this.o.windowBars);
+    // A chunk is left out where there's nothing to play, or where it starts on a bar with nothing to play and
+    // the next window covers the rest of it (so bars 2-3 of a two-bar introduction become bars 3-4).
+    const bars = (c: Chunk) => Array.from({ length: c.to - c.from + 1 }, (_, k) => c.from + k);
+    const playing = chunks.filter((c, i) => {
+      if (bars(c).every((b) => silent.has(b))) return false;
+      if (c.kind !== 'window' || !silent.has(c.from)) return true;
+      const next = chunks.slice(i + 1).find((d) => d.kind === 'window');
+      return !next || next.to < c.to;
+    });
+    // Nothing at all to play: keep the chunks, so there is still somewhere to be.
+    this.all = playing.length ? playing : chunks;
+    const inSections = (b: number) => this.sections.some((sec) => b >= sec.from && b <= sec.to);
     this.s = {
       step: Math.min(Math.max(0, state?.step ?? 0), this.all.length - 1),
       speed: this.clampSpeed(state?.speed ?? this.o.startSpeed),
       good: state?.good ?? 0,
       poor: state?.poor ?? 0,
-      learnt: [...(state?.learnt ?? [])],
+      learnt: [...new Set([...(state?.learnt ?? []), ...[...silent].filter(inSections)])].sort((a, b) => a - b),
       finished: state?.finished ?? false,
     };
   }
@@ -158,8 +178,9 @@ export class CopyMeCoach {
 
   /** Bars learnt so far, of the bars in all the sections: "6 of 16". */
   get progress(): { learnt: number; total: number } {
-    const total = this.sections.reduce((n, sec) => n + sec.to - sec.from + 1, 0);
-    return { learnt: this.s.learnt.length, total };
+    // Bars with nothing to play aren't counted either way.
+    const total = this.sections.reduce((n, sec) => n + sec.to - sec.from + 1, 0) - [...this.silent].filter((b) => this.sections.some((sec) => b >= sec.from && b <= sec.to)).length;
+    return { learnt: this.s.learnt.filter((b) => !this.silent.has(b)).length, total };
   }
 
   /**

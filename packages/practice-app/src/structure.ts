@@ -57,3 +57,9 @@ export function copyMeSections(score: Score, sections: readonly Section[]): Arra
     return like?.differ.length ? { from: Math.min(...like.differ), to: Math.max(...like.differ) } : { from: s.from, to: s.to };
   });
 }
+
+/** Bars (0-based) where these hands have nothing to play: Copy me leaves them out. */
+export function silentBars(score: Score, hands: readonly Hand[]): number[] {
+  const playing = new Set(score.notes.filter((n) => !n.grace && hands.includes(n.hand)).map((n) => n.measureIndex));
+  return score.measures.map((m) => m.index).filter((i) => !playing.has(i));
+}

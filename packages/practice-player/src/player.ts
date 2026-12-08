@@ -31,6 +31,8 @@ export interface PlayerOptions {
 export const MIN_SPEED = 0.1;
 export const MAX_SPEED = 2;
 const EPSILON = 1e-9;
+/** The slowest the music eases to, past a hold, before it stops: an eighth of its speed. */
+const EASE_FLOOR = 0.12;
 const MIN_NOTE_SECONDS = 0.03;
 
 type Listener<K extends keyof PlayerEvents> = (value: PlayerEvents[K]) => void;
@@ -76,6 +78,13 @@ export class PracticePlayer {
   private scheduledUntil = 0;
   /** While playing, the music goes no further than this beat until it is moved on (Wait mode). */
   private hold: number | null = null;
+  /**
+   * How far past the hold the music may run on, in beats, slowing as it goes, before it stops: so a note
+   * played a little late meets music that is still moving, not music that has jolted to a halt.
+   */
+  private holdBuffer = 0;
+  /** While running on past the hold: the share of the speed left, easing down towards a stop. */
+  private ease = 1;
 
   private readonly listeners: { [K in keyof PlayerEvents]: Set<Listener<K>> } = {
     statechange: new Set(),
@@ -114,11 +123,11 @@ export class PracticePlayer {
       // A lead-in before the loop comes round again: count down towards the loop's start, so falling
       // notes come down during the clicks.
       const lead = this.counting;
-      if (lead && now >= lead.at) return this.anchorBeat - ((this.anchorTime - now) * this._speed * bpmAt(this.score, this.anchorBeat)) / 60;
+      if (lead && now >= lead.at) return this.anchorBeat - ((this.anchorTime - now) * this.rate * bpmAt(this.score, this.anchorBeat)) / 60;
       // Just before a loop comes round the next pass is already scheduled, but the end of this
       // pass is still being heard: report that, not the loop's start.
       const passEnd = lead ? lead.at : this.anchorTime;
-      return Math.max(this.anchorBeat, beatAt(this.score, secondsAt(this.score, this.wrapFrom) - (passEnd - now) * this._speed));
+      return Math.max(this.anchorBeat, beatAt(this.score, secondsAt(this.score, this.wrapFrom) - (passEnd - now) * this.rate));
     }
     let beat = this.beatAtTime(now);
     const hold = this.activeHold();
@@ -271,12 +280,16 @@ export class PracticePlayer {
    * learner's. Notes already ringing carry on. This is how Wait mode makes the music wait for the
    * learner: hold at the note they are due to play, and move the hold on when they play it.
    */
-  holdAt(beat: number | null): void {
+  holdAt(beat: number | null, buffer = 0): void {
     const was = this.activeHold();
     const waiting = was !== null && this.waiting;
+    // Moved on (or let go) while easing past the old hold: back to full speed from here.
+    if (!waiting) this.setEase(1);
     this.hold = beat === null ? null : clamp(beat, 0, this.score.duration);
+    this.holdBuffer = beat === null ? 0 : Math.max(0, buffer);
     // Waiting at the old hold and now free to go further: carry on from there, a moment from now.
     if (waiting && (this.hold === null || this.hold > was + EPSILON)) {
+      this.ease = 1;
       this.anchor(was, this.clock.currentTime + this.startDelay);
       if (this._state === 'counting-in') this.setState('playing');
       this.tick();
@@ -400,6 +413,16 @@ export class PracticePlayer {
     }
     // A loop's lead-in: the end of the pass has been heard and the clicks have begun.
     if (this._state === 'playing' && this.counting && now >= this.counting.at && now < this.anchorTime) this.setState('counting-in');
+    // Past the hold with a buffer: slow down as the stop comes nearer (the nearer, the slower), so the
+    // music eases to a halt rather than stopping dead.
+    if (this.hold !== null && this.holdBuffer > 0 && this._state === 'playing' && now >= this.anchorTime && this.wrapFrom === null) {
+      const at = this.beatAtTime(now);
+      if (at > this.hold) {
+        const left = Math.max(0, this.hold + this.holdBuffer - at) / this.holdBuffer;
+        const ease = Math.max(EASE_FLOOR, left);
+        if (ease < this.ease - 0.04 || ease === EASE_FLOOR) this.setEase(ease);
+      }
+    }
     const horizon = now + this.lookahead;
 
     for (let guard = 0; guard < 1000; guard++) {
@@ -447,7 +470,7 @@ export class PracticePlayer {
     const jumped = this.jumped;
     this.jumped = false;
     for (const track of this.tracks) {
-      track.schedule({ from, to, end, jumped, speed: this._speed, timeOfBeat: (beat) => this.timeOfBeat(beat) });
+      track.schedule({ from, to, end, jumped, speed: this.rate, timeOfBeat: (beat) => this.timeOfBeat(beat) });
     }
   }
 
@@ -492,7 +515,7 @@ export class PracticePlayer {
     const m = this.score.measures[measureIndexAt(this.score.measures, beat)];
     const beats = m?.timeSignature.beats ?? 4;
     const step = 4 / (m?.timeSignature.beatType ?? 4);
-    const clickSeconds = (step * 60) / bpmAt(this.score, beat) / this._speed;
+    const clickSeconds = (step * 60) / bpmAt(this.score, beat) / this.rate;
     const total = bars * beats;
     this.counting = { at, seconds: clickSeconds, total, perBar: beats };
     for (let i = 0; i < total; i++) this.metronome!.click(at + i * clickSeconds, i % beats === 0);
@@ -502,6 +525,8 @@ export class PracticePlayer {
   // ---- time conversion -----------------------------------------------------
 
   private anchor(beat: number, time: number): void {
+    // A new place to play from (a start, a seek, a loop coming round): full speed.
+    this.ease = 1;
     this.anchorBeat = beat;
     this.anchorTime = time;
     this.scheduledUntil = beat;
@@ -510,18 +535,39 @@ export class PracticePlayer {
   }
 
   private timeOfBeat(beat: number): number {
-    return this.anchorTime + (secondsAt(this.score, beat) - secondsAt(this.score, this.anchorBeat)) / this._speed;
+    return this.anchorTime + (secondsAt(this.score, beat) - secondsAt(this.score, this.anchorBeat)) / this.rate;
   }
 
   private beatAtTime(time: number): number {
-    return beatAt(this.score, secondsAt(this.score, this.anchorBeat) + (time - this.anchorTime) * this._speed);
+    return beatAt(this.score, secondsAt(this.score, this.anchorBeat) + (time - this.anchorTime) * this.rate);
+  }
+
+  /** The speed the music moves at now: the practice speed, eased while running on past a hold. */
+  private get rate(): number {
+    return this._speed * this.ease;
+  }
+
+  /** Change the easing, from the current moment, so the place doesn't jump. */
+  private setEase(ease: number): void {
+    if (Math.abs(ease - this.ease) < 1e-6) return;
+    const now = this.clock.currentTime;
+    if (this.isPlaying && now >= this.anchorTime && this.wrapFrom === null) {
+      this.anchorBeat = this.beatAtTime(now);
+      this.anchorTime = now;
+    }
+    this.ease = ease;
   }
 
   // ---- helpers -------------------------------------------------------------
 
-  /** The hold, unless it is behind where playback started from (as just before a loop comes round). */
+  /**
+   * Where the music stops for the hold (the hold, and any buffer past it), unless the hold is behind where
+   * playback started from (as just before a loop comes round).
+   */
   private activeHold(): number | null {
-    return this.hold !== null && this.hold >= this.anchorBeat - EPSILON ? this.hold : null;
+    if (this.hold === null) return null;
+    const stop = Math.min(this.score.duration, this.hold + this.holdBuffer);
+    return stop >= this.anchorBeat - EPSILON ? stop : null;
   }
 
   private halt(): void {

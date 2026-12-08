@@ -444,6 +444,31 @@ describe('holding for the learner (Wait mode)', () => {
     expect(piano.stops).toBe(0); // the left hand's C3 keeps ringing
   });
 
+  it('with a buffer, runs on past the hold, slowing, before it stops', () => {
+    player.holdAt(1, 0.5);
+    player.play();
+    // Due at 0.55 s. Half a second later, at full speed it would be at beat 2: it has slowed, short of the stop.
+    advanceTo(1.05);
+    expect(player.position).toBeGreaterThan(1.1);
+    expect(player.position).toBeLessThan(1.5);
+    expect(player.waiting).toBe(false);
+    advanceTo(4);
+    expect(player.waiting).toBe(true);
+    expect(player.position).toBeCloseTo(1.5);
+  });
+
+  it('with a buffer, a note played a little late keeps the music going, at full speed again', () => {
+    player.holdAt(1, 0.5);
+    player.play();
+    advanceTo(0.75);
+    const at = player.position;
+    player.holdAt(3, 0.5);
+    advanceTo(1.25);
+    // A full beat a second at 120 a minute: half a second on is about a beat on.
+    expect(player.position - at).toBeGreaterThan(0.9);
+    expect(player.waiting).toBe(false);
+  });
+
   it('carries on from the hold when it is moved on', () => {
     player.holdAt(1);
     player.play();

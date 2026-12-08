@@ -1,10 +1,10 @@
-import { loadScore, type Score, type Section } from '@pianomg/score-model';
+import { loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { sectionProgress, type HandChoice, type Library, type PieceRecord, type PiecePlan, type PracticeMode } from './library.js';
 import { MODES, MODE_ORDER, modeLine } from './modes.js';
 import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
 import type { Started } from './show-me.js';
-import { copyMeSections, pieceStructure } from './structure.js';
+import { copyMeSections, pieceStructure, silentBars } from './structure.js';
 import { cardFor, openCard } from './card-view.js';
 import { trailStages, trailStep, type PhraseStage, type TrailInput } from './trail.js';
 import { BAR_REASON_WORDS, mapPiece, type PieceMap } from '@pianomg/piece-diagnosis';
@@ -120,15 +120,16 @@ export async function carryOn(library: Library, piece: PieceRecord, score: Score
   // Copy me learns each section once: a repeat of an earlier one is left out, as in the practice screen.
   const learnable = sections.filter((s) => s.repeatOf === undefined);
   const coachSections = learnable.length ? copyMeSections(score, sections) : sections.map((s) => ({ from: s.from, to: s.to }));
-  const coach = copyState ? new CopyMeCoach({ sections: coachSections }, copyState) : null;
-  const progressOf = (state: CopyMeState | undefined) => {
+  // As the practice screen does: bars where the hands copied have nothing to play are left out.
+  const coach = copyState ? new CopyMeCoach({ sections: coachSections, silent: silentBars(score, hands === 'both' ? ['right', 'left'] : [hands]) }, copyState) : null;
+  const progressOf = (state: CopyMeState | undefined, hand: Hand) => {
     if (!state) return undefined;
-    const c = new CopyMeCoach({ sections: coachSections }, state);
+    const c = new CopyMeCoach({ sections: coachSections, silent: silentBars(score, [hand]) }, state);
     return { from: c.chunk.from, to: c.chunk.to, speed: c.speed, finished: c.finished };
   };
   const copy = coach ? { from: coach.chunk.from, to: coach.chunk.to, speed: coach.speed, finished: coach.finished } : undefined;
   // Each hand's own Copy me, for learning the hands separately (when the part is both hands).
-  const handCopy = hands === 'both' ? { right: progressOf(rightCopy), left: progressOf(leftCopy) } : undefined;
+  const handCopy = hands === 'both' ? { right: progressOf(rightCopy, 'right'), left: progressOf(leftCopy, 'left') } : undefined;
   const style = plan.style ?? 'traditional';
   const trail: TrailInput | null =
     style === 'traditional'
