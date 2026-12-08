@@ -25,7 +25,7 @@ export const MODES: Record<PracticeMode, ModeInfo> = {
 export const MODE_ORDER: PracticeMode[] = ['listen', 'copy', 'wait', 'along'];
 
 /** What the app says when a mode starts: who does what, by name when it knows the pupil's. */
-export function modeLine(mode: PracticeMode, name: string | null, joinIn = false): string {
+export function modeLine(mode: PracticeMode, name: string | null): string {
   const rest =
     mode === 'listen' ? 'you listen while I play.'
     : mode === 'copy' ? 'I’ll play two bars, then you copy them.'
