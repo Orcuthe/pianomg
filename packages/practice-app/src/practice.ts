@@ -594,7 +594,10 @@ export class PracticeScreen {
       // full speed it keeps going, as that's the run for stars. Never while tapping, or in Show me or Perform.
       const waits = () =>
         !tap && !this.showMe && !this.performing && (this.prefs.waitInTime === 'always' || (this.prefs.waitInTime === 'learning' && player.speed < 0.995));
-      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), { hands: tap ? ['right'] : learner, waiting: () => waits() && player.waiting });
+      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player, undefined, () => audio.soundDelay), {
+        hands: tap ? ['right'] : learner,
+        waiting: () => waits() && player.waiting,
+      });
       this.scorer = scorer;
       const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
       // What this attempt (or this round of a loop) is marked on: only its own results, and only the bars
@@ -698,7 +701,8 @@ export class PracticeScreen {
         last = at;
         // Not during a count-in: the lead-in before a loop comes round counts down from before the loop.
         if (player.isPlaying && player.state !== 'counting-in') {
-          scorer.update(at);
+          // Missed only once the music as heard has passed a note.
+          scorer.update(at - audio.soundDelay / (60 / Math.max(1, player.tempo.currentBpm)));
           this.updateExpected();
         }
         // Wait for me: hold the music at the pupil's next note, easing to a stop a little after it is due.

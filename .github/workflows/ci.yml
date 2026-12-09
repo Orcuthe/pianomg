@@ -21,6 +21,27 @@ jobs:
       - run: pnpm test
       - run: pnpm -r run smoke
 
+  regression:
+    # The regression suite (packages/practice-app/e2e): the built app in a real browser, with made-up pieces,
+    # checking things that have gone wrong before: bars doubled or lost, count-ins, the place marker, colours, loops.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @pianomg/practice-app exec playwright install --with-deps chromium
+      - run: pnpm --filter @pianomg/practice-app regression
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: regression-results
+          path: packages/practice-app/test-results/
+
   library-database:
     # The shared library's database rules (packages/library-client/server/setup.sql), checked on a real PostgreSQL.
     runs-on: ubuntu-latest

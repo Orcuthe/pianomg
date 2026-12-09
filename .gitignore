@@ -5,3 +5,5 @@ coverage/
 .DS_Store
 packages/practice-app/www/
 packages/drill-lab/www/
+test-results/
+playwright-report/
