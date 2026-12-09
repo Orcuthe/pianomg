@@ -18,6 +18,7 @@ import {
   writeShared,
 } from '@pianomg/piano-connect';
 import { Capacitor } from '@capacitor/core';
+import { App as NativeApp } from '@capacitor/app';
 import { keptRuns, runsFile } from './run-log.js';
 import { shareFiles } from './share.js';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
@@ -27,6 +28,7 @@ import twinkle from './pieces/twinkle.musicxml';
 import lightlyRow from './pieces/lightly-row.musicxml';
 import { audio } from './audio.js';
 import { lineUp } from './sync-check.js';
+import { watchSleep } from './sleep.js';
 import { Library, readPieceFile, type Listening, type PieceRecord, type Prefs } from './library.js';
 import { ListeningSwitch, type HeardNote } from './listening.js';
 import { PracticeScreen } from './practice.js';
@@ -304,12 +306,39 @@ async function start() {
     else location.hash = hash;
   }
 
+  /** The screens visited, oldest first, for Android's Back button: Back goes to the one before. */
+  const visited: string[] = [];
   function route() {
+    const hash = location.hash || '#/';
+    if (visited.at(-2) === hash) visited.pop();
+    else if (visited.at(-1) !== hash) visited.push(hash);
     const [, screen = '', id, extra] = location.hash.split('/');
     const known: Record<string, Screen> = { '': 'library', piece: 'piece', play: 'practice', check: 'check', settings: 'settings', shared: 'shared', who: 'who' };
     void show(known[screen] ?? 'library', id, extra);
   }
   window.addEventListener('hashchange', route);
+
+  /**
+   * Android's Back button: close what's open (a panel, a check), else pause the music, else go back a screen. On
+   * Your pieces, the app goes into the background, keeping its place, rather than closing.
+   */
+  function back() {
+    const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+    if (open) {
+      // As the Escape key would: its own cancel handling runs first.
+      if (open.dispatchEvent(new Event('cancel', { cancelable: true }))) open.close();
+      return;
+    }
+    if (practice.busy) {
+      practice.pause();
+      return;
+    }
+    const home = (location.hash || '#/') === '#/';
+    if (visited.length > 1) history.back();
+    else if (!home) go('library');
+    else void NativeApp.minimizeApp();
+  }
+  if (Capacitor.isNativePlatform()) void NativeApp.addListener('backButton', back);
 
   // ---- library -------------------------------------------------------------------------
 
@@ -451,6 +480,29 @@ async function start() {
     prefs = await library.savePrefs({ soundDelayDeclined: true });
   });
   $('syncStart').addEventListener('click', () => void lineUpSound());
+
+  // Battery: the sound engine rests when silent, unless the music is playing or the microphone is listening.
+  audio.keepRunning = () => practice.busy || listening.mode === 'mic';
+  // Left alone on the piano: sleep after ten minutes, letting go of the piano (for the other tablets), the
+  // microphone and the sound, and dimming the screen. A tap wakes it and takes the piano back.
+  const sleeper = watchSleep({
+    busy: () => practice.busy,
+    sleep: async () => {
+      practice.pause();
+      const mic = listening.mode === 'mic';
+      if (mic) await listening.set('off');
+      const bt = pianoConnect.bluetooth;
+      const piano = !!bt?.piano && bt.state === 'connected' && !bt.released;
+      $('sleepText').textContent = piano ? `Tap the screen to wake. ${bt.piano!.name} has been let go, for the other tablets.` : 'Tap the screen to wake.';
+      if (piano) await pianoConnect.letGo().catch(() => undefined);
+      void audio.ctx?.suspend();
+      return async () => {
+        if (mic) await listening.set('mic');
+        if (piano) await pianoConnect.connectAgain().catch(() => undefined);
+      };
+    },
+  });
+  listening.onNote(() => sleeper.noted());
   $('syncAuto').addEventListener('click', async () => {
     prefs = await library.savePrefs({ soundDelay: null });
     audio.soundDelaySet = null;
