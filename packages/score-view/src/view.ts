@@ -405,6 +405,31 @@ export class ScoreView {
       if (mark !== 'missed') swell(el, SWELL[mark]);
     }
     this.markStem(drawn, midi, mark);
+    this.markTiedOn(drawn, beat, midi, mark);
+  }
+
+  /**
+   * A note tied on to more of the same note (one sound, written as two or more): each tied note, with its stem,
+   * takes the same colour, so the whole sound shows as played.
+   */
+  private markTiedOn(drawn: DrawnNote, beat: number, midi: number, mark: NoteMark): void {
+    type Tied = { NoteTie?: { Notes?: Tied[] }; Length?: { RealValue: number } };
+    let source = drawn.note.sourceNote as unknown as Tied;
+    let at = beat;
+    const colour = this.options.colors[mark];
+    for (let guard = 0; guard < 16; guard++) {
+      const notes = source.NoteTie?.Notes;
+      const next = notes?.[notes.indexOf(source) + 1];
+      if (!next || !source.Length) return;
+      // Quarter-note beats: the note's length is in whole notes.
+      at += source.Length.RealValue * 4;
+      const tied = this.drawnNoteAt(at, midi, drawn.bar);
+      if (!tied) return;
+      for (const el of tied.heads) this.colour(el, colour);
+      this.markStem(tied, midi, mark);
+      drawn = tied;
+      source = next;
+    }
   }
 
   /**
@@ -557,7 +582,7 @@ export class ScoreView {
   }
 
   /** A score note as drawn: its heads, the note itself, and how many notes share its stem. */
-  private drawnNoteAt(beat: number, midi: number): DrawnNote | null {
+  private drawnNoteAt(beat: number, midi: number, from?: number): DrawnNote | null {
     const measures = this.score.measures;
     const played = this.playedAt(beat);
     const measure = measures[played];
@@ -570,7 +595,9 @@ export class ScoreView {
       const copies = this.drawn.map((d, i) => ({ d, i })).filter(({ d }) => d.source === played);
       if (copies.length === 0) return null;
       const passed = copies.filter(({ d }) => d.start <= now + 0.01);
-      drawnIndex = (passed.length ? passed[passed.length - 1]! : copies[0]!).i;
+      // A note tied on from one drawn at `from`: the first copy from there on.
+      const after = from === undefined ? undefined : copies.find(({ i }) => i >= from);
+      drawnIndex = (after ?? (passed.length ? passed[passed.length - 1]! : copies[0]!)).i;
     }
     const within = beat - measure.start;
     const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
@@ -597,7 +624,7 @@ export class ScoreView {
           }
           // Notes sharing the stem that are played (not held over from a tie).
           const chord = notes.filter((n) => !n.sourceNote.isRest() && !isTiedOver(n)).length;
-          if (heads.length) return { heads, note, chord: Math.max(1, chord) };
+          if (heads.length) return { heads, note, chord: Math.max(1, chord), bar: drawnIndex };
         }
       }
     }
@@ -1435,6 +1462,8 @@ interface DrawnNote {
   note: MarkableNoteLike;
   /** How many played notes share the note's stem: 1 for a single note. */
   chord: number;
+  /** The drawn bar it is in (an index into the drawn bars). */
+  bar: number;
 }
 
 /** A note continuing a tie from an earlier one: drawn, but not played again. */

@@ -63,6 +63,9 @@ const BACKING_PARTS: Record<Backing, BackingParts> = {
 };
 
 /** The practice screen: sheet music, falling notes, controls, Wait mode, Play along, the report and history. */
+/** Speeds the pupil can start Copy me at. */
+const COPY_SPEEDS = [0.5, 0.6, 0.75, 0.9, 1];
+
 export class PracticeScreen {
   piece: PieceRecord | null = null;
   score: Score | null = null;
@@ -1481,6 +1484,7 @@ export class PracticeScreen {
     if (!coach) return;
     const learnable = learnableSections(this.sections);
     const at = coach.chunk;
+    $('copySpeeds').innerHTML = COPY_SPEEDS.map((s) => `<button type="button" data-speed="${s}" aria-pressed="${Math.abs(coach.speed - s) < 0.001}">${Math.round(s * 100)}%</button>`).join('');
     $('copyBarsList').innerHTML = learnable
       .map((sec) => `<li><button type="button" data-section="${sec.index}" aria-current="${at.from >= sec.from && at.from <= sec.to}"><b>${sectionName(sec)}</b> <span class="muted">${barsText(sec)}</span></button></li>`)
       .join('');
@@ -1492,6 +1496,17 @@ export class PracticeScreen {
       });
     }
     $<HTMLDialogElement>('copyBarsSheet').showModal();
+  }
+
+  /** Copy me's speed, chosen by the pupil: it goes on rising from there as each bit is passed. */
+  private setCopySpeed(speed: number) {
+    const coach = this.coach;
+    if (!coach || !this.copy) return;
+    this.copy.stop();
+    coach.setSpeed(speed);
+    void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, coach.state);
+    this.showCopy();
+    this.changed();
   }
 
   // ---- Tap the rhythm ------------------------------------------------------------
@@ -1943,10 +1958,9 @@ export class PracticeScreen {
       return;
     }
     this.layoutWaiting = false;
-    // Copy me: a bar of clicks once, before PianOMG's first round; then the turns follow on without a break,
-    // PianOMG's and the pupil's, round after round until it moves on or Stop.
-    const leadIn = this.copy ? 0 : (this.player?.loopCountInBars ?? 0);
-    void this.sheet?.showLoop(bars, this.copy ? { leadIn, leadInFirst: 1 } : { leadIn });
+    // A count-in is never drawn as bars, in any exercise: the place marker waits on the first note to play while
+    // the clicks count in, at the start and before each round.
+    void this.sheet?.showLoop(bars, { leadIn: 0 });
     const first = bars ? this.score?.measures[bars[0]] : undefined;
     const gap = first ? (first.timeSignature.beats * 4) / first.timeSignature.beatType : 0;
     this.roll?.setOptions({ repeatLoop: !!bars, loopGap: (this.player?.loopCountInBars ?? 0) * gap });
@@ -2298,6 +2312,16 @@ export class PracticeScreen {
       this.pointAtSettings();
     });
     $('copyInfo').addEventListener('click', () => this.openCopyBars());
+    $('copySpeeds').addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>('button[data-speed]');
+      if (!b) return;
+      for (const other of $('copySpeeds').querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === b));
+      this.setCopySpeed(Number(b.dataset.speed));
+    });
+    $('copyChooseBars').addEventListener('click', () => {
+      $<HTMLDialogElement>('copyBarsSheet').close();
+      this.toggleLoop();
+    });
     // After a run: back to the piece page, where Carry on says what's next.
     $('sectionStars').addEventListener('click', (e) => {
       const part = (e.target as Element).closest<HTMLButtonElement>('button.ppPart');
