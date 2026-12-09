@@ -235,6 +235,8 @@ export class PiecePage {
     const ask = this.style === 'traditional' && !!this.plan.style && !this.plan.started && fresh;
     $('ppStartedAsk').hidden = !ask;
     $('ppCarry').hidden = !this.plan.style || ask;
+    // Casual is one way through, as in Yousician: Carry on is the whole piece already, so no separate Play it through.
+    $('ppThrough').hidden = this.style === 'casual';
     // Nothing done on the piece yet: the big button starts learning it.
     $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
     $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
