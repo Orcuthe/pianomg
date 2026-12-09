@@ -422,6 +422,8 @@ async function start() {
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
     $<HTMLSelectElement>('waitInTime').value = prefs.waitInTime;
     $<HTMLInputElement>('waitInCopy').checked = prefs.waitInCopy;
+    $<HTMLSelectElement>('loopSpeedUp').value = prefs.loopSpeedUp;
+    $('noteNamesHint').hidden = !!prefs.noteNamesChosen;
     $<HTMLSelectElement>('set-sheetLayout').value = prefs.sheetLayout;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     showSuggestChoice();
@@ -549,6 +551,10 @@ async function start() {
     prefs = await library.savePrefs({ waitInTime: (e.target as HTMLSelectElement).value as Prefs['waitInTime'] });
     practice.setPrefs(prefs);
   });
+  $<HTMLSelectElement>('loopSpeedUp').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ loopSpeedUp: (e.target as HTMLSelectElement).value as Prefs['loopSpeedUp'] });
+    practice.setPrefs(prefs);
+  });
   $<HTMLInputElement>('waitInCopy').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ waitInCopy: (e.target as HTMLInputElement).checked });
     practice.setPrefs(prefs);
@@ -566,7 +572,9 @@ async function start() {
       $<HTMLInputElement>(id).checked = prefs.look[key];
       $<HTMLInputElement>(id).addEventListener('change', async (e) => {
         const look = { ...prefs.look, [key]: (e.target as HTMLInputElement).checked };
-        prefs = await library.savePrefs({ look });
+        // Note names follow the learning style (on in Casual) until chosen either way.
+        prefs = await library.savePrefs({ look, ...(key === 'noteNames' ? { noteNamesChosen: true } : {}) });
+        $('noteNamesHint').hidden = !!prefs.noteNamesChosen;
         for (const other of [`set-${key}`, key]) $<HTMLInputElement>(other).checked = look[key];
         showSuggestChoice();
         practice.setPrefs(prefs);

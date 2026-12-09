@@ -85,10 +85,13 @@ function sectionRuns(sessions: readonly Session[], sections: readonly Section[],
   return out;
 }
 
-/** The speed to play in time at next, from how the last run went; null once it went well at full speed. */
-function nextSpeed(last: { score: number; speed: number } | undefined, start: number, good: number, ok: number): number | 'slower' | null {
+/**
+ * The speed to play in time at next, from how the last run went; null once it went well at full speed. Faster by
+ * `step` after a good run (by `jump`, if given, after a very good one: 90 or more), the same after an ok one.
+ */
+function nextSpeed(last: { score: number; speed: number } | undefined, start: number, good: number, ok: number, step = 0.1, jump = step): number | 'slower' | null {
   if (!last) return start;
-  if (last.score >= good) return last.speed >= 0.995 ? null : round(Math.min(1, last.speed + 0.1));
+  if (last.score >= good) return last.speed >= 0.995 ? null : round(Math.min(1, last.speed + (last.score >= 90 ? jump : step)));
   if (last.score >= ok) return last.speed;
   return 'slower';
 }
@@ -149,6 +152,8 @@ export function nextStep(input: NextStepInput): Step {
 const CASUAL_GOOD = 80;
 const CASUAL_OK = 60;
 const CASUAL_SLOWEST = 0.5;
+/** Casual's speed steps, closer to Yousician's: 5% at a time, 10% after a very good run. Traditional keeps 10%. */
+export const CASUAL_STEP = 0.05;
 
 /**
  * Casual, as Yousician does it: the whole piece in Play in time from 75%, faster after a good run, slower after a
@@ -161,17 +166,18 @@ function casualStep(input: NextStepInput, sections: readonly Section[]): Step {
   const mine = sessions.filter((run) => run.hands === hands && run.mode === 'along' && !run.perform);
   const whole = mine.filter((run) => run.loopBars === null);
   const last = whole.at(-1);
-  if (!last) return playThrough(CASUAL_START, 'The whole piece, in time with the music');
-  const speed = nextSpeed({ score: last.overall, speed: last.speed }, CASUAL_START, CASUAL_GOOD, CASUAL_OK);
+  if (!last) return { ...playThrough(CASUAL_START, 'The whole piece, in time with the music'), band: true };
+  const speed = nextSpeed({ score: last.overall, speed: last.speed }, CASUAL_START, CASUAL_GOOD, CASUAL_OK, CASUAL_STEP, 0.1);
   const before = whole.at(-2);
   const offer = casualOffer(input, sections, last, speed === 'slower' && !!before && before.overall < CASUAL_OK);
   const step =
     speed === null
       ? playThrough(1, 'Well played! Go again for three stars in every section')
       : speed === 'slower'
-        ? playThrough(round(Math.max(CASUAL_SLOWEST, last.speed - 0.1)), 'A little slower')
+        ? playThrough(round(Math.max(CASUAL_SLOWEST, last.speed - CASUAL_STEP)), 'A little slower')
         : playThrough(speed, speed >= 0.995 && last.speed < 0.995 ? 'Full speed: play for stars' : speed > last.speed ? 'Well done: a little faster' : 'Again, at the same speed');
-  return offer ? { ...step, offer } : step;
+  // With the band, as Yousician plays a song with its backing (unless the pupil has chosen the backing).
+  return { ...step, band: true, ...(offer ? { offer } : {}) };
 }
 
 /**
