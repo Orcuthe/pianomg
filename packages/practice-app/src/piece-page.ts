@@ -156,6 +156,7 @@ export class PiecePage {
   constructor(private readonly host: PiecePageHost) {
     $('ppCarry').addEventListener('click', () => this.go(this.next));
     $('ppThrough').addEventListener('click', () => this.go(playThrough()));
+    $('ppOffer').addEventListener('click', () => this.go(this.next?.offer ?? null));
     $('ppCards').addEventListener('click', (e) => {
       const card = (e.target as Element).closest<HTMLButtonElement>('button[data-mode]');
       if (card) this.go(this.activityStep(card.dataset.mode as PracticeMode));
@@ -234,10 +235,17 @@ export class PiecePage {
     const ask = this.style === 'traditional' && !!this.plan.style && !this.plan.started && fresh;
     $('ppStartedAsk').hidden = !ask;
     $('ppCarry').hidden = !this.plan.style || ask;
+    // Casual is one way through, as in Yousician: Carry on is the whole piece already, so no separate Play it through.
+    $('ppThrough').hidden = this.style === 'casual';
     // Nothing done on the piece yet: the big button starts learning it.
     $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
     $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
     $('ppWhy').textContent = this.next.why;
+    // Casual: a tricky section (or Copy me on it), for the pupil to choose.
+    const offer = this.next.offer;
+    $('ppOffer').hidden = !offer || $('ppCarry').hidden;
+    $('ppOfferWhy').textContent = offer?.why ?? '';
+    $('ppOfferWhat').textContent = offer ? stepWords(offer, score, this.hands) : '';
     const marked = this.next.activity !== 'listen';
     $('ppNotMarked').hidden = !marked || this.host.judging();
 
