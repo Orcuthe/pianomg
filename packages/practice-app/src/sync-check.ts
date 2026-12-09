@@ -26,7 +26,7 @@ export function lineUp(start: number): Promise<number | null> {
   const show = () => ($('syncValue').textContent = `${Math.round(delay * 1000)} ms`);
   const frame = () => {
     while (t0 + next * spb < ctx.currentTime + 0.3) {
-      audio.metronome?.click(t0 + next * spb, next % 4 === 0);
+      audio.click.click(t0 + next * spb, next % 4 === 0);
       next++;
     }
     // The beat being heard now, over a bar of four: the marker crosses line k as click k is heard.

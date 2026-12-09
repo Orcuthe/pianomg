@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
     "@capacitor/core": "8.6.2",
     "@capacitor/filesystem": "8.1.6",
     "@capacitor/screen-orientation": "8.0.2",

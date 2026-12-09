@@ -365,19 +365,41 @@ export class PianoRoll {
     return out;
   }
 
-  /** Redraw every animation frame from a player's position, hands and loop. Returns a function that stops it. */
+  /**
+   * Redraw from a player's position, hands and loop, each animation frame that something has changed (and at least
+   * once a second, for anything else, such as a new size): nothing is redrawn while all is still, to save battery.
+   * Returns a function that stops it.
+   */
   follow(source: PositionSource, extra?: () => Partial<RollFrame>): () => void {
     let handle = 0;
     let running = true;
+    let last = '';
+    let drawnAt = 0;
     const frame = () => {
       if (!running) return;
       const settings = source.settings;
-      this.render({
+      const f: RollFrame = {
         beat: source.position,
         mutedHands: settings?.mutedHands ?? [],
         loop: settings?.loop ?? null,
         ...extra?.(),
-      });
+      };
+      const canvas = (this.context as { canvas?: { width: number; height: number } }).canvas;
+      const key = JSON.stringify([
+        Math.round(f.beat * 1e4),
+        f.mutedHands,
+        f.loop,
+        f.pressed ? [...f.pressed].sort((a, b) => a - b) : null,
+        f.wrong ?? null,
+        f.sounding ?? null,
+        canvas ? [canvas.width, canvas.height] : null,
+      ]);
+      const now = clock();
+      if (key !== last || this.animating(now) || now - drawnAt > 1) {
+        last = key;
+        drawnAt = now;
+        this.render(f);
+      }
       handle = requestAnimationFrame(frame);
     };
     frame();
@@ -385,6 +407,13 @@ export class PianoRoll {
       running = false;
       cancelAnimationFrame(handle);
     };
+  }
+
+  /** Whether a swell or a key's blink is under way, which needs redrawing even when nothing else changes. */
+  private animating(now: number): boolean {
+    for (const since of this.soundingSince.values()) if (now - since < SOUNDING_SWELL.seconds) return true;
+    for (const at of this.retriggered.values()) if (now - at < RETRIGGER_BLINK) return true;
+    return false;
   }
 
   /** When each sounding note of the `sounding` hands began to sound, for its swell. Notes no longer sounding drop out. */

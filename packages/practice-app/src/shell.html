@@ -90,6 +90,9 @@ body[data-screen=practice] .stage{flex:1;min-height:0}
 #listenStatus[data-problem=true]{color:var(--err)}
 .timingAsk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);font-size:15px}
 .timingAsk[hidden]{display:none}
+.sleep{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;background:#000;color:#77777f;text-align:center;font-size:16px}
+.sleep[hidden]{display:none}
+.sleepWord{font-size:28px;font-weight:600;color:#9a9aa3;margin:0}
 .timingAskButtons{display:flex;gap:8px;margin-left:auto}
 .syncStrip{position:relative;height:90px;margin:16px 0;border-radius:12px;background:var(--panel);overflow:hidden}
 .syncStrip i{position:absolute;top:12px;bottom:12px;width:2px;background:var(--ink);opacity:.55}
@@ -512,6 +515,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
 
   <main class="wrap">
     <!-- Offered once for each new piano or microphone -->
+    <div id="sleep" class="sleep" role="status" hidden><p class="sleepWord">Asleep</p><p id="sleepText">Tap the screen to wake.</p></div>
     <div id="syncAsk" class="timingAsk" role="status" hidden><span id="syncAskText"></span><span class="timingAskButtons"><button id="syncAskYes" type="button" class="primary">Line up</button><button id="syncAskNo" type="button">Not now</button></span></div>
     <dialog id="syncSheet" class="sheet small" aria-labelledby="syncTitle">
       <div class="sheetTop"><h2 id="syncTitle">Line up the sound and the picture</h2><button id="syncCancel" type="button">Cancel</button></div>

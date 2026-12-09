@@ -118,12 +118,44 @@ export class Audio {
     return this.soundDelaySet ?? this.reportedDelay;
   }
 
+  /**
+   * Whether the sound engine must keep running though silent: the music playing (it may be waiting for the pupil),
+   * or the microphone listening, which hears through it. Set by the app.
+   */
+  keepRunning: () => boolean = () => false;
+  /** When a sound was last played (page clock, seconds). */
+  private lastSound = 0;
+
+  /**
+   * Pause the sound engine after a minute of silence, or when the app is out of sight, to save battery: a running
+   * engine keeps the tablet's audio hardware busy even when silent. The next sound starts it again.
+   */
+  private watchIdle(): void {
+    const rest = () => {
+      const ctx = this.ctx;
+      if (ctx && ctx.state === 'running' && !this.keepRunning()) void ctx.suspend();
+    };
+    window.setInterval(() => {
+      if (performance.now() / 1000 - this.lastSound > 60) rest();
+    }, 15_000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) rest();
+    });
+  }
+
+  /** A sound is about to play: note it, and wake the engine if it was resting. */
+  private sounding(): void {
+    this.lastSound = performance.now() / 1000;
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+  }
+
   /** Hands played softly, as a guide under the learner's own playing. */
   quietHands: readonly string[] = [];
 
   readonly clock = { get currentTime(): number { return audio.ctx?.currentTime ?? 0; } };
   readonly instrument = {
     playNote: (n: SynthNote & { hand?: string }) => {
+      this.sounding();
       if (n.hand && this.quietHands.includes(n.hand)) n = { ...n, velocity: n.velocity * 0.3 };
       this.piano?.playNote(n);
       this.onPlay?.(n);
@@ -131,12 +163,16 @@ export class Audio {
     stopAll: () => this.piano?.stopAll(),
   };
   readonly click = {
-    click: (time: number, accent: boolean) => this.metronome?.click(time, accent),
+    click: (time: number, accent: boolean) => {
+      this.sounding();
+      this.metronome?.click(time, accent);
+    },
     stopAll: () => (this.metronome as { stopAll?: () => void } | null)?.stopAll?.(),
   };
   /** The backing band. Its bass and chord notes go to `onPlay` too, so the microphone ignores them. */
   readonly band = {
     play: (s: ScheduledBacking) => {
+      this.sounding();
       this.backing?.play(s);
       for (const midi of s.midi) this.onPlay?.({ midi, velocity: s.velocity, time: s.time, duration: s.duration });
     },
@@ -165,7 +201,9 @@ export class Audio {
       this.piano.lowBoost = this.boostLow;
       this.metronome = new MetronomeClick(this.ctx, { volume: 0.35, destination: this.master });
       this.backing = new BackingSynth(this.ctx, { volume: this.backingLevel, destination: this.master });
+      this.watchIdle();
     }
+    this.lastSound = performance.now() / 1000;
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
   }
@@ -173,6 +211,7 @@ export class Audio {
   /** Sound a key the learner pressed on the screen or computer keyboard, which make no sound of their own. */
   sound(midi: number): void {
     if (!this.ctx || !this.piano) return;
+    this.sounding();
     this.piano.playNote({ midi, velocity: 0.7, time: this.ctx.currentTime, duration: 0.5 });
   }
 }

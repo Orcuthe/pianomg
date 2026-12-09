@@ -141,7 +141,7 @@ export async function clickTest(listening: ListeningSwitch, expected?: number): 
   const pageOffset = performance.now() / 1000 - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0);
   const clicks: number[] = [];
   for (let i = 0; i < CLICKS; i++) {
-    audio.metronome?.click(first + i * CLICK_BEAT, i % 4 === 0);
+    audio.click.click(first + i * CLICK_BEAT, i % 4 === 0);
     clicks.push(first + i * CLICK_BEAT + pageOffset);
   }
   if (expected !== undefined) listening.expect([expected]);
