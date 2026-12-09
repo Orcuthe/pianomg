@@ -1616,7 +1616,8 @@ export class PracticeScreen {
     $('sectionStars').innerHTML = scored
       .map((r) => {
         const better = r.stars > (before[r.section.index]?.best ?? 0);
-        return `<li><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars)}</li>`;
+        // Tap a section to practise it on its own, in Play in time, at this run's speed (as in Yousician).
+        return `<li><button type="button" class="ppPart" data-from="${r.section.from}" data-to="${r.section.to}" data-section="${r.section.index}" data-speed="${run.speed}" aria-label="Practise ${sectionName(r.section)} in Play in time"><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars)}</button></li>`;
       })
       .join('');
     // Bars that need work, when the run didn't cover a whole section (a short loop).
@@ -2191,6 +2192,17 @@ export class PracticeScreen {
     });
     $('copyInfo').addEventListener('click', () => this.openCopyBars());
     // After a run: back to the piece page, where Carry on says what's next.
+    $('sectionStars').addEventListener('click', (e) => {
+      const part = (e.target as Element).closest<HTMLButtonElement>('button.ppPart');
+      if (!part || !this.score) return;
+      const [from, to] = [Number(part.dataset.from), Number(part.dataset.to)];
+      const words = from === to ? `Bar ${this.score.measures[from]?.number} on its own` : `Bars ${this.score.measures[from]?.number}–${this.score.measures[to]?.number} on their own`;
+      const step: Step = { activity: 'along', bars: [from, to], speed: Number(part.dataset.speed) || 1, section: Number(part.dataset.section), why: words };
+      $<HTMLDialogElement>('reportSheet').close();
+      this.nextOffer = null;
+      this.step = step;
+      void this.startStep(step, this.mode === 'along');
+    });
     $('reportOffer').addEventListener('click', () => {
       const offer = this.nextOffer?.offer;
       if (!offer) return;

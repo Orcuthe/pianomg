@@ -189,6 +189,12 @@ body[data-practice=copy] #feedback[hidden]{display:none}
 .ppTrail{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
 .ppTrail li{display:flex;gap:6px;align-items:baseline}
 .ppTrail .now{font-weight:700}
+.ppPart{display:flex;align-items:center;gap:6px;min-height:36px;padding:2px 8px;margin:-2px -8px;border:1px solid transparent;border-radius:10px;background:none;font:inherit;color:inherit;cursor:pointer}
+.ppPart:hover{border-color:var(--line)}
+.ppPart.tricky{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.ppPart em{font-style:normal;font-size:13px;font-weight:600;color:var(--warn)}
+.sectionStars .ppPart{flex:1;flex-wrap:wrap;gap:4px 10px;margin:0;padding:0;min-height:0;text-align:left}
+.sectionStars .ppPart .stars{margin-left:auto}
 .ppMap{margin-top:.15em;font-size:14px}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
