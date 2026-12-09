@@ -18,6 +18,7 @@ import { LISTENING_OFF_LINE, MODES, MODE_ORDER, goalLine, modeLine, roundAgainLi
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
 import { CopyMeSession } from './copy-me.js';
 import { GOOD, type Step } from './next-step.js';
+import { SLOWEST_STEP, roundSpeed, speedStep, stepSpeed } from './speed.js';
 import { diagnoseSection, type ProblemKind, type SectionDiagnosis } from '@pianomg/piece-diagnosis';
 import { copyMeSections, silentBars } from './structure.js';
 import { cardFor, lightFormStrip, openCard, showFormStrip } from './card-view.js';
@@ -200,6 +201,8 @@ export class PracticeScreen {
     this.fingering = suggestFingering(this.score);
     this.sections = this.library.sections(piece);
     this.settings = await this.library.settings(piece.id);
+    // The learning style decides some defaults: scrolling music, note names, speed steps, a loop speeding up.
+    this.style = (await this.library.plan(piece.id)).style ?? 'traditional';
     void this.library.touch(piece.id);
     if (id !== this.loadId) return;
     const score = this.score;
@@ -256,7 +259,7 @@ export class PracticeScreen {
     this.loopPick = null;
     this.showSpeedLoop();
 
-    const look = this.prefs.look;
+    const look = this.look();
     const isMidi = score.source === 'midi';
     this.isMidi = isMidi;
     this.shown = shownFor(s);
@@ -279,8 +282,6 @@ export class PracticeScreen {
     if (!isMidi) {
       $('sheet').replaceChildren();
       try {
-        this.style = (await this.library.plan(piece.id)).style ?? 'traditional';
-        if (id !== this.loadId) return;
         const view = await ScoreView.create($('sheet'), piece.data, { ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours(), scrollContainer: $('sheetScroll') });
         if (id !== this.loadId) return view.dispose();
         this.sheet = view;
@@ -344,7 +345,8 @@ export class PracticeScreen {
     this.tapWanted = step.activity === 'rhythm' && mode === 'along';
     this.setPractice(mode);
     // Up to speed with the band: turned on just for this step, if it's off, and back as it was after.
-    if (step.band && s.backing === 'off') {
+    // Casual's runs leave the backing alone once the pupil has chosen it.
+    if (step.band && s.backing === 'off' && !(this.style === 'casual' && s.backingChosen)) {
       this.bandWas = 'off';
       this.setBacking(this.listening.mode === 'mic' ? 'drums' : 'band', false);
     }
@@ -655,6 +657,8 @@ export class PracticeScreen {
       );
       let comingRound: { start: number; end: number } | null = null;
       let rounds = 0;
+      // A loop speeding up as it goes (Casual, or as chosen): the speed it started at, so a poor round can't slide far below.
+      let loopStarted = player.speed;
       let last = player.position;
       let raf = 0;
       const tick = () => {
@@ -673,7 +677,16 @@ export class PracticeScreen {
             // Round and round, with a bar's lead-in each time, until it's mastered or Pause. A step Carry on
             // chose is mastered at its pass mark (then Carry on moves on); otherwise only all perfect stops it.
             const target = this.stepTarget('along');
-            if (report.overall >= target) {
+            // Speeding up as it goes: a good round below full speed goes round again a step faster, a poor one slower.
+            const speedTo = this.loopSpeedsUp() ? roundSpeed(player.speed, report.overall, speedStep(this.style), loopStarted) : null;
+            if (speedTo !== null) {
+              const faster = speedTo > player.speed;
+              player.setSpeed(speedTo);
+              this.finishRun(report, 'along', false);
+              const pct = Math.round(speedTo * 100);
+              this.say(`Round ${rounds}: ${scoreWord(report.overall)}${this.pct(report.overall)} ${faster ? (speedTo >= 0.995 ? 'Full speed now!' : `A little faster: ${pct}%.`) : `A little slower: ${pct}%.`}`, faster ? 'good' : 'meh');
+              this.showRound(rounds, report, false);
+            } else if (report.overall >= target) {
               player.pause();
               this.finishRun(report, 'along');
               this.say(`${target < 100 ? 'Mastered!' : scoreWord(report.overall, report.perfect === report.notes)}${this.pct(report.overall)} Round ${rounds}.`, 'good');
@@ -688,6 +701,7 @@ export class PracticeScreen {
             scorer.rewind(at);
             passFrom = scorer.results.length;
             fromBar = barAt(at);
+            loopStarted = player.speed;
             this.clearWrong();
             this.sheet?.clearNoteMarks();
             this.say('', '');
@@ -1187,6 +1201,13 @@ export class PracticeScreen {
     if (!step?.bars || activity !== mode || !loop) return 100;
     const [from, to] = this.loopBars(loop);
     return from === step.bars[0] && to === step.bars[1] ? GOOD : 100;
+  }
+
+  /** Play in time speeds a loop up as it goes round: as chosen in Settings, or in Casual. Never on a run for the record. */
+  private loopSpeedsUp(): boolean {
+    if (this.showMe || this.performing || this.tapping) return false;
+    const chosen = this.prefs.loopSpeedUp;
+    return chosen === 'on' || (chosen === 'style' && this.style === 'casual');
   }
 
   /** A loop round's score, big over the music for a moment, so it isn't missed. */
@@ -1809,8 +1830,20 @@ export class PracticeScreen {
     if (this.player?.isPlaying) this.player.pause();
   }
 
-  restyle(): void {
+  /**
+   * How the music looks: as chosen, with note names on in Casual until they have been chosen either way. The Options
+   * tick box shows what this piece has.
+   */
+  private look(): Prefs['look'] {
     const look = this.prefs.look;
+    const noteNames = this.prefs.noteNamesChosen ? look.noteNames : this.style === 'casual';
+    const box = document.getElementById('noteNames') as HTMLInputElement | null;
+    if (box) box.checked = noteNames;
+    return { ...look, noteNames };
+  }
+
+  restyle(): void {
+    const look = this.look();
     this.roll?.setOptions({ colors: this.rollColours(), showFingering: look.fingering, suggestedFingering: this.suggested('all'), showNoteNames: look.noteNames });
     this.labelLayoutToggle();
     void this.sheet?.setOptions({ ...look, layout: this.sheetLayout(), lineLeadIn: Math.max(1, this.prefs.countIn), suggestedFingering: this.suggested('marked'), colors: this.sheetColours() });
@@ -1921,20 +1954,26 @@ export class PracticeScreen {
     void this.showHistory();
   }
 
-  /** The speed buttons and the Loop button show what the player is doing. */
+  /** − or +: a step slower or faster. Reaching full speed in Play in time says it's the run for stars. */
+  private stepSpeedBy(dir: 1 | -1) {
+    const player = this.player;
+    if (!player) return;
+    const next = stepSpeed(player.speed, dir, speedStep(this.style));
+    if (Math.abs(next - player.speed) < 1e-3) return;
+    player.setSpeed(next);
+    if (next >= 0.995 && this.mode === 'along') this.say('Full speed: play for stars', 'good');
+  }
+
+  /** The speed (between − and +) and the Loop button show what the player is doing. */
   private showSpeedLoop() {
     const player = this.player;
     const speed = player?.speed ?? 1;
-    let quick = false;
-    for (const b of document.querySelectorAll<HTMLButtonElement>('button.speed[data-speed]')) {
-      const on = Math.abs(Number(b.dataset.speed) - speed) < 0.005;
-      quick ||= on;
-      b.setAttribute('aria-pressed', String(on));
-    }
+    const pct = Math.round(speed * 100);
     const more = $('speedMore');
-    more.textContent = quick ? '…' : `${Math.round(speed * 100)}%`;
-    more.setAttribute('aria-pressed', String(!quick));
-    more.setAttribute('aria-label', quick ? 'Other speeds' : `Speed ${Math.round(speed * 100)}%. Other speeds`);
+    more.textContent = `${pct}%`;
+    more.setAttribute('aria-label', `Speed ${pct}%. Choose any speed`);
+    $<HTMLButtonElement>('speedDown').disabled = speed <= SLOWEST_STEP + 1e-3;
+    $<HTMLButtonElement>('speedUp').disabled = speed >= 0.995;
     const loop = $('loopToggle');
     const practising = this.copy ? (this.coach?.practising ?? false) : null;
     const looping = practising ?? !!player?.loop;
@@ -2176,7 +2215,7 @@ export class PracticeScreen {
     const p = this.player;
     const judging = this.listening.mode !== 'off';
     $('sumListening').textContent = judging ? `${LISTENING_NAMES[this.listening.mode]} · ${MODES[this.mode].name}` : LISTENING_NAMES.off;
-    const look = this.prefs.look;
+    const look = this.look();
     const extras = [look.fingering && 'fingers', look.colorByHand && 'colours', look.noteNames && 'names'].filter(Boolean).join(', ');
     const parts = (['sheet', 'falling', 'keys'] as const).filter((p) => this.shown[p] && !(p === 'sheet' && this.isMidi));
     const view = parts.length === 3 ? 'All shown' : parts.length ? parts.map((p) => PART_NAMES[p]).join(', ') : 'All folded away';
@@ -2365,7 +2404,14 @@ export class PracticeScreen {
     });
     $('copySkip').addEventListener('click', () => this.copy?.skip());
     $('showMeStop').addEventListener('click', () => this.showMe?.end(false));
-    $('backing').addEventListener('change', (e) => this.setBacking((e as CustomEvent).detail.value));
+    $('backing').addEventListener('change', (e) => {
+      // Chosen by the pupil: kept after this step, and Casual stops turning the band on.
+      if (this.settings && !this.settings.backingChosen) {
+        this.settings.backingChosen = true;
+        this.save({ backingChosen: true });
+      }
+      this.setBacking((e as CustomEvent).detail.value);
+    });
     $('backingVolume').addEventListener('input', (e) => this.setBackingVolume(Number((e.target as HTMLInputElement).value) / 100));
     $('sheetLayoutToggle').addEventListener('click', () => void this.toggleSheetLayout());
     for (const fold of document.querySelectorAll<HTMLElement>('#views .fold, #views .show')) {
@@ -2383,9 +2429,8 @@ export class PracticeScreen {
     $('youPlay').addEventListener('change', (e) => this.chooseHands((e as CustomEvent).detail.value as HandChoice));
     $('tickLeft').addEventListener('change', () => this.tickHands('left'));
     $('tickRight').addEventListener('change', () => this.tickHands('right'));
-    for (const b of document.querySelectorAll<HTMLButtonElement>('button.speed[data-speed]')) {
-      b.addEventListener('click', () => this.player?.setSpeed(Number(b.dataset.speed)));
-    }
+    // − and + move a step (5% in Casual, 10% in Traditional); the speed between them opens the speed sheet.
+    for (const [id, dir] of [['speedDown', -1], ['speedUp', 1]] as const) $(id).addEventListener('click', () => this.stepSpeedBy(dir));
     $('speedMore').addEventListener('click', () => $<HTMLDialogElement>('speedSheet').showModal());
     $('loopToggle').addEventListener('click', () => this.toggleLoop());
     $('loopApply').addEventListener('click', () => {

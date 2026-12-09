@@ -102,6 +102,8 @@ export interface PieceSettings {
   shown?: Shown;
   metronome: boolean;
   backing: Backing;
+  /** The pupil has chosen the backing themselves, so Casual no longer turns the band on for its runs. */
+  backingChosen?: boolean;
   /** Backing band volume, 0 to 1. */
   backingVolume: number;
   /** When the piece was last opened. */
@@ -166,6 +168,13 @@ export interface Prefs {
   soundDelay?: { seconds: number; reported: number; at: number } | null;
   /** "Not now" to lining up the sound and the picture. */
   soundDelayDeclined?: boolean;
+  /** Note names have been chosen (either way), so they no longer follow the learning style (on in Casual). */
+  noteNamesChosen?: boolean;
+  /**
+   * Play in time speeds a loop up as it goes round: each good round a step faster, a poor one a step slower, up to
+   * full speed. `style`: on in Casual, off in Traditional.
+   */
+  loopSpeedUp: 'style' | 'on' | 'off';
   /** `suggestFingers` fills in finger numbers the score leaves out (shown slanted), when `fingering` is on. */
   look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean; pinClefs: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
@@ -222,6 +231,7 @@ export const DEFAULT_PREFS: Prefs = {
   wrongNotes: 'both',
   waitInTime: 'learning',
   waitInCopy: true,
+  loopSpeedUp: 'style',
   sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',

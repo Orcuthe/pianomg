@@ -92,10 +92,14 @@ describe('Carry on, Casual', () => {
 
   it('plays the whole piece in time from 75%, faster at 80% or more, slower under 60%', () => {
     expect(nextStep(casual())).toMatchObject({ activity: 'through', bars: null, speed: 0.75 });
-    expect(nextStep(casual([whole(0.75, 85)]))).toMatchObject({ activity: 'through', speed: 0.85 });
+    expect(nextStep(casual([whole(0.75, 85)]))).toMatchObject({ activity: 'through', speed: 0.8 });
+    expect(nextStep(casual([whole(0.75, 92)]))).toMatchObject({ activity: 'through', speed: 0.85 });
     expect(nextStep(casual([whole(0.75, 70)]))).toMatchObject({ activity: 'through', speed: 0.75 });
-    expect(nextStep(casual([whole(0.75, 50)]))).toMatchObject({ activity: 'through', speed: 0.65 });
+    expect(nextStep(casual([whole(0.75, 50)]))).toMatchObject({ activity: 'through', speed: 0.7 });
     expect(nextStep(casual([whole(0.95, 90)]))).toMatchObject({ activity: 'through', speed: 1, why: 'Full speed: play for stars' });
+    expect(nextStep(casual([whole(0.95, 85)]))).toMatchObject({ activity: 'through', speed: 1 });
+    expect(nextStep(casual()).band).toBe(true);
+    expect(nextStep(casual([whole(0.75, 85)])).band).toBe(true);
   });
 
   it('offers the weakest section on its own, for the pupil to choose', () => {
@@ -113,8 +117,8 @@ describe('Carry on, Casual', () => {
   });
 
   it('after two poor runs, offers Copy me on the weakest section instead, never switching to it', () => {
-    const step = nextStep(casual([whole(0.75, 50, 40), whole(0.65, 50, 30)]));
-    expect(step).toMatchObject({ activity: 'through', speed: 0.55 });
+    const step = nextStep(casual([whole(0.75, 50, 40), whole(0.7, 50, 30)]));
+    expect(step).toMatchObject({ activity: 'through', speed: 0.65 });
     expect(step.offer).toMatchObject({ activity: 'copy', bars: [4, 5], section: 1, why: 'Bars 5–8 are tricky: want me to show you?' });
   });
 

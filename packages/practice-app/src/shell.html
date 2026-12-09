@@ -120,7 +120,11 @@ body[data-screen=practice] .stage{flex:1;min-height:0}
 .handTick i{width:14px;height:10px;border-radius:3px;background:var(--hand)}
 .handTick:has(input:checked){border-color:var(--hand)}
 button.speed,.loopToggle{min-height:40px;padding:0 10px;font-size:15px;font-weight:600}
-button.speed[aria-pressed=true],.loopToggle[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+button.speed.speedStep{min-width:40px;font-size:20px;padding:0}
+button.speed:disabled{opacity:.35}
+button.speed.speedNow{min-width:62px;font-variant-numeric:tabular-nums}
+.speeds{gap:4px}
+.loopToggle[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .loopToggle[aria-pressed=true]{background:var(--loopBand);border-color:var(--star);color:var(--ink)}
 .help{margin-left:auto;width:40px;min-height:40px;padding:0;border-radius:50%;font-weight:800;font-size:17px}
 .helpList{margin:0;padding-left:20px;display:grid;gap:10px;font-size:15px}
@@ -648,9 +652,9 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <label class="joinIn guideNotes" title="Play your notes quietly, to guide you"><input type="checkbox" id="guideNotes">Hear my notes</label>
           </div>
           <div class="pgroup speeds" role="group" aria-label="Speed">
-            <button type="button" class="speed" data-speed="0.75" aria-pressed="false">75%</button>
-            <button type="button" class="speed" data-speed="1" aria-pressed="false">100%</button>
-            <button type="button" id="speedMore" class="speed" aria-haspopup="dialog" aria-controls="speedSheet" aria-pressed="false" title="Other speeds">…</button>
+            <button type="button" id="speedDown" class="speed speedStep" aria-label="Slower">−</button>
+            <button type="button" id="speedMore" class="speed speedNow" aria-haspopup="dialog" aria-controls="speedSheet" title="Choose any speed">100%</button>
+            <button type="button" id="speedUp" class="speed speedStep" aria-label="Faster">+</button>
           </div>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Change where to copy, and the speed"></button>
@@ -853,13 +857,14 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <label class="check"><input type="checkbox" id="set-colorByHand">Colour by hand</label>
             <label class="check"><input type="checkbox" id="set-fingering">Finger numbers</label>
             <label class="check"><input type="checkbox" id="set-suggestFingers">Suggest missing fingers</label>
-            <label class="check"><input type="checkbox" id="set-noteNames">Note names</label>
+            <label class="check"><input type="checkbox" id="set-noteNames">Note names <span id="noteNamesHint" class="muted">(shown in Casual until you choose)</span></label>
           </div>
           <div class="row"><label class="check"><input type="checkbox" id="set-pinClefs">Keep clefs and signatures in view on the scrolling line</label></div>
           <div class="row"><label for="set-sheetLayout">Sheet music</label><select id="set-sheetLayout"><option value="style">Follow the learning style</option><option value="page">Page</option><option value="line">Scrolling line</option></select></div>
           <div class="row"><label for="waitInTime">Play in time waits for you</label><select id="waitInTime"><option value="learning">Below full speed</option><option value="always">Always</option><option value="off">Never</option></select></div>
+          <div class="row"><label for="loopSpeedUp">A loop speeds up as you go</label><select id="loopSpeedUp"><option value="style">In Casual</option><option value="on">Always</option><option value="off">Never</option></select></div>
           <div class="row"><label class="check"><input type="checkbox" id="waitInCopy">Copy me waits for you in your turn</label></div>
-          <p class="muted">Waiting: if you're a little late, the music slows and waits for your note. A note it had to wait for counts as late. At full speed Play in time keeps going, as that's the run for stars.</p>
+          <p class="muted">Waiting: if you're a little late, the music slows and waits for your note. A note it had to wait for counts as late. At full speed Play in time keeps going, as that's the run for stars. A loop that speeds up goes a step faster after each good round (5% in Casual, 10% in Traditional) and a step slower after a poor one, up to full speed.</p>
           <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="both">Whenever you're marked</option><option value="wait">Only in Learn the notes</option><option value="off">Off</option></select></div>
           <p class="muted">A wrong note turns its key pink, with its name, and in Learn the notes it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
         </div>

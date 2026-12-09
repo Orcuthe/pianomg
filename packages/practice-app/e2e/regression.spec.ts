@@ -181,3 +181,33 @@ test.describe('sleep', () => {
     expect(await page.evaluate(() => location.hash)).toBe(before);
   });
 });
+
+test.describe('speed and the learning style', () => {
+  test('Traditional: − and + move 10% at a time, and note names are off', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Play in time');
+    await app(page, (a) => a.practice.player.setSpeed(0.75));
+    await page.click('#speedUp');
+    await expect(page.locator('#speedMore')).toHaveText('80%');
+    await page.click('#speedUp');
+    await expect(page.locator('#speedMore')).toHaveText('90%');
+    await page.click('#speedDown');
+    await expect(page.locator('#speedMore')).toHaveText('80%');
+    expect(await app(page, (a) => a.practice.player.speed)).toBeCloseTo(0.8);
+    expect(await app(page, (a) => [a.practice.look().noteNames, a.practice.loopSpeedsUp()])).toEqual([false, false]);
+  });
+
+  test('Casual: Carry on plays with the band from 75%; 5% steps, note names and a loop that speeds up', async ({ page }) => {
+    await openPiece(page);
+    await page.click('#ppOptionsButton');
+    await page.locator('#ppOptions button[data-style=casual]').first().click();
+    await page.keyboard.press('Escape');
+    await page.locator('#ppCarry').click();
+    await page.waitForTimeout(800);
+    if (await page.locator('#introClose').isVisible()) await page.click('#introClose');
+    expect(await app(page, (a) => [a.practice.mode, a.practice.player.speed, a.practice.settings.backing !== 'off'])).toEqual(['along', 0.75, true]);
+    await page.click('#speedUp');
+    await expect(page.locator('#speedMore')).toHaveText('80%');
+    expect(await app(page, (a) => [a.practice.look().noteNames, a.practice.loopSpeedsUp()])).toEqual([true, true]);
+  });
+});
