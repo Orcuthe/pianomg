@@ -103,6 +103,8 @@ A fixed timetable marks a pupil who drifts steadily off the beat wrong for every
 - **Show me waits for the pupil** (as in Learn the notes), with no click and nothing said, and times each bar. A part is secured only with the right notes *and* roughly the beat (no more than half as long again as in time); right notes with long pauses are "Nearly there".
 - **Perform is stood down.** The trail ends with the whole piece at full speed with the band.
 
+Also part of it (agreed 9 December 2026): judge against the music as heard, not as sent. The sound takes a moment to leave the tablet's speaker, and a pupil plays with what they hear, so on a tablet with a long sound delay they are judged a little late. Use the delay lined up in "Sound and picture" (Settings), else the one the tablet reports, in the judging too, and measure the piano's own delay against it.
+
 Next: the proper fix, matching what was played to the music after the run (sequence alignment), designed and tested against the recordings. Its report: notes right, steadiness and drift, pauses and where, note lengths, restarts. Then Perform returns: the click off after a one-bar count-in, a pass on any steady speed within about 15–20% of the marked tempo, and a restart making it a rehearsal.
 
 ## Later
