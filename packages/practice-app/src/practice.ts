@@ -581,7 +581,11 @@ export class PracticeScreen {
         this.tapping = { metronome: player.metronomeOn };
         player.setMetronome(true);
       }
-      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), { hands: tap ? ['right'] : learner });
+      // "Wait for me": below full speed (as set), the music slows and waits for a note the pupil hasn't played; at
+      // full speed it keeps going, as that's the run for stars. Never while tapping, or in Show me or Perform.
+      const waits = () =>
+        !tap && !this.showMe && !this.performing && (this.prefs.waitInTime === 'always' || (this.prefs.waitInTime === 'learning' && player.speed < 0.995));
+      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), { hands: tap ? ['right'] : learner, waiting: () => waits() && player.waiting });
       this.scorer = scorer;
       const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
       // What this attempt (or this round of a loop) is marked on: only its own results, and only the bars
@@ -688,10 +692,21 @@ export class PracticeScreen {
           scorer.update(at);
           this.updateExpected();
         }
+        // Wait for me: hold the music at the pupil's next note, easing to a stop a little after it is due.
+        if (waits()) {
+          const loop = player.loop;
+          const from = loop ? loop.start : (score.measures[fromBar]?.start ?? 0);
+          const due = scorer.due(from);
+          if (!due) player.holdAt(null);
+          else player.holdAt(due.beat, Math.min(scorer.waitBuffer(), due.next === null ? Infinity : (due.next - due.beat) * 0.6));
+        } else if (player.holdBeat !== null) player.holdAt(null);
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
-      this.unhook.push(() => cancelAnimationFrame(raf));
+      this.unhook.push(() => {
+        cancelAnimationFrame(raf);
+        player.holdAt(null);
+      });
       // How Show me ends: at the end of the piece, or "That's as far as I've got" (the bar being played isn't counted).
       this.showMeEnd = (atEnd) => {
         if (!atEnd) {

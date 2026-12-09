@@ -387,6 +387,8 @@ async function start() {
     void pianoConnect.refresh();
     $<HTMLSelectElement>('theme').value = prefs.theme;
     $<HTMLSelectElement>('wrongNotes').value = prefs.wrongNotes;
+    $<HTMLSelectElement>('waitInTime').value = prefs.waitInTime;
+    $<HTMLInputElement>('waitInCopy').checked = prefs.waitInCopy;
     $<HTMLSelectElement>('set-sheetLayout').value = prefs.sheetLayout;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     showSuggestChoice();
@@ -438,6 +440,14 @@ async function start() {
   $<HTMLInputElement>('set-showScores').checked = prefs.showScores;
   $<HTMLInputElement>('set-showScores').addEventListener('change', async (e) => {
     prefs = await library.savePrefs({ showScores: (e.target as HTMLInputElement).checked });
+    practice.setPrefs(prefs);
+  });
+  $<HTMLSelectElement>('waitInTime').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ waitInTime: (e.target as HTMLSelectElement).value as Prefs['waitInTime'] });
+    practice.setPrefs(prefs);
+  });
+  $<HTMLInputElement>('waitInCopy').addEventListener('change', async (e) => {
+    prefs = await library.savePrefs({ waitInCopy: (e.target as HTMLInputElement).checked });
     practice.setPrefs(prefs);
   });
   $<HTMLSelectElement>('wrongNotes').addEventListener('change', async (e) => {

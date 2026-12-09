@@ -163,6 +163,13 @@ export interface Prefs {
   look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean; pinClefs: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
+  /**
+   * Play in time waits for the pupil ("wait for me"): on learning runs below full speed (`learning`), on every run,
+   * or never. A full-speed run keeps a steady tempo by default, as it's the run for stars.
+   */
+  waitInTime: 'learning' | 'always' | 'off';
+  /** Copy me waits for the pupil in their turn. */
+  waitInCopy: boolean;
   /** How the sheet music is laid out: as the piece's learning style suggests (Casual: scrolling line), a page, or a scrolling line. */
   sheetLayout: SheetLayout;
   /** What the microphone check found, or null before it has been run. */
@@ -206,6 +213,8 @@ export const DEFAULT_PREFS: Prefs = {
   timingDeclined: [],
   look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false, pinClefs: false },
   wrongNotes: 'both',
+  waitInTime: 'learning',
+  waitInCopy: true,
   sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',

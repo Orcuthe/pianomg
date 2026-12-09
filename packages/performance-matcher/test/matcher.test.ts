@@ -113,6 +113,21 @@ describe('Flow mode', () => {
     expect(missed.map((r) => r.midi)).toEqual([C5, D5]);
   });
 
+  it('waits: names the note due next, and counts a note the music stopped for as late', () => {
+    let waiting = false;
+    const f = new FlowScorer(score, timeline, { hands: ['right'], waiting: () => waiting });
+    expect(f.due(0)).toEqual({ beat: 0, next: 1 });
+    f.heard({ midi: C5, time: at(0) });
+    expect(f.due(0)).toEqual({ beat: 1, next: 2 });
+    // Inside the limit, so a note waited for is never called missed while the music waits.
+    expect(f.waitBuffer()).toBeGreaterThan(0);
+    expect(f.update(1 + f.waitBuffer())).toEqual([]);
+    waiting = true;
+    expect(f.heard({ midi: D5, time: at(1) + 0.05 })?.grade).toBe('late');
+    waiting = false;
+    expect(f.heard({ midi: E5, time: at(2) + 0.02 })?.grade).toBe('perfect');
+  });
+
   it('matches each expected note once', () => {
     const f = new FlowScorer(score, timeline, { hands: ['right'] });
     expect(f.heard({ midi: C5, time: at(0) })?.grade).toBe('perfect');
