@@ -105,6 +105,8 @@ export interface ScoreViewOptions {
   /** The element that scrolls, if it isn't the container. */
   scrollContainer?: HTMLElement;
   colors?: Partial<ScoreViewColors>;
+  /** Draw perfect (gold) notes as metallic gold: shaded, with a glint and a soft shadow. Default true. */
+  metallicGold?: boolean;
 }
 
 export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
@@ -135,6 +137,20 @@ const SWELL: Record<Exclude<NoteMark, 'missed'>, { scale: number; ms: number }> 
 
 /** How much a note swells as the app plays it: small, so it reads as "now", not as a mark on the pupil's playing. */
 const SOUNDING_SWELL = { scale: 1.15, ms: 300 };
+
+/** Metallic gold for a perfect note: shaded from deep to pale gold with a bright band, a darker rim, a shadow. */
+const GOLD = {
+  stops: [
+    ['0', '#7a5410'],
+    ['0.35', '#c8941c'],
+    ['0.5', '#fff1b8'],
+    ['0.62', '#d9a627'],
+    ['1', '#8a6112'],
+  ] as const,
+  rim: '#6e4c0e',
+  line: '#b8860f',
+  shadow: 'rgba(70, 45, 0, 0.55)',
+};
 
 /** What `follow` asks for each frame besides the position. */
 export interface FollowFrame {
@@ -251,7 +267,7 @@ export class ScoreView {
   /** The bar of the score (as played) the cursor is in. */
   private playedNow = 0;
   /** Noteheads, stems and flags coloured by `markNote`, with the colour each had, to put back. */
-  private marked: Array<{ el: Element; fill: string | null; stroke: string | null }> = [];
+  private marked: Array<{ el: Element; fill: string | null; stroke: string | null; filter: string }> = [];
   /** A stem shared by a chord takes its colour once every note of the chord has been marked. */
   private stemMarks = new Map<Element, { notes: number; marks: Map<number, NoteMark> }>();
   /** The notes in order of start, for finding those that began sounding since the last frame. */
@@ -275,6 +291,7 @@ export class ScoreView {
       layout: options.layout ?? 'page',
       playLine: options.playLine ?? 0.25,
       lineLeadIn: options.lineLeadIn ?? 1,
+      metallicGold: options.metallicGold ?? true,
       pinClefs: options.pinClefs ?? false,
       followCursor: options.followCursor ?? true,
       scrollContainer: options.scrollContainer,
@@ -403,8 +420,34 @@ export class ScoreView {
     for (const el of heads) {
       this.colour(el, colour);
       if (mark !== 'missed') swell(el, SWELL[mark]);
+      if (mark === 'perfect') this.glint(el);
     }
     this.markStem(drawn, midi, mark);
+    this.markTiedOn(drawn, beat, midi, mark);
+  }
+
+  /**
+   * A note tied on to more of the same note (one sound, written as two or more): each tied note, with its stem,
+   * takes the same colour, so the whole sound shows as played.
+   */
+  private markTiedOn(drawn: DrawnNote, beat: number, midi: number, mark: NoteMark): void {
+    type Tied = { NoteTie?: { Notes?: Tied[] }; Length?: { RealValue: number } };
+    let source = drawn.note.sourceNote as unknown as Tied;
+    let at = beat;
+    const colour = this.options.colors[mark];
+    for (let guard = 0; guard < 16; guard++) {
+      const notes = source.NoteTie?.Notes;
+      const next = notes?.[notes.indexOf(source) + 1];
+      if (!next || !source.Length) return;
+      // Quarter-note beats: the note's length is in whole notes.
+      at += source.Length.RealValue * 4;
+      const tied = this.drawnNoteAt(at, midi, drawn.bar);
+      if (!tied) return;
+      for (const el of tied.heads) this.colour(el, colour);
+      this.markStem(tied, midi, mark);
+      drawn = tied;
+      source = next;
+    }
   }
 
   /**
@@ -431,14 +474,63 @@ export class ScoreView {
     entry.marks.set(midi, mark);
     if (entry.marks.size < entry.notes) return;
     const worst = (['missed', 'close', 'hit', 'perfect'] as const).find((m) => [...entry.marks.values()].includes(m))!;
-    for (const el of [stem, flag, ...dots]) if (el) this.colour(el, this.options.colors[worst]);
+    for (const el of [stem, flag, ...dots]) if (el) this.colour(el, this.options.colors[worst], true);
   }
 
   /** Colour a drawn element, remembering its colour for `clearNoteMarks`. */
-  private colour(el: Element, colour: string): void {
-    if (!this.marked.some((m) => m.el === el)) this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke') });
+  private colour(el: Element, colour: string, line = false): void {
+    const style = (el as unknown as HTMLElement).style;
+    if (!this.marked.some((m) => m.el === el)) this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke'), filter: style?.filter ?? '' });
+    if (colour === this.options.colors.perfect && this.options.metallicGold !== false && line) {
+      // A stem, flag or dot: a solid mid gold, as a line can't show the shading.
+      el.setAttribute('fill', GOLD.line);
+      el.setAttribute('stroke', GOLD.line);
+      if (style) style.filter = '';
+      return;
+    }
+    if (colour === this.options.colors.perfect && this.options.metallicGold !== false) {
+      // Gold that looks like metal, not yellow: a shaded fill with a bright band across it, a darker rim, and a
+      // soft shadow beneath, as if it stands off the page.
+      el.setAttribute('fill', `url(#${this.goldGradient()})`);
+      el.setAttribute('stroke', GOLD.rim);
+      if (style) style.filter = `drop-shadow(0 0.6px 0.5px ${GOLD.shadow})`;
+      return;
+    }
     el.setAttribute('fill', colour);
     el.setAttribute('stroke', colour);
+    if (style) style.filter = '';
+  }
+
+  /** The metallic gold fill, added to the drawn music once (it is redrawn now and then). Returns its id. */
+  private goldGradient(): string {
+    const id = 'pianomgGold';
+    const svg = this.svg();
+    if (!svg || svg.querySelector(`#${id}`)) return id;
+    const ns = 'http://www.w3.org/2000/svg';
+    let defs = svg.querySelector('defs');
+    if (!defs) {
+      defs = document.createElementNS(ns, 'defs');
+      svg.prepend(defs);
+    }
+    const g = document.createElementNS(ns, 'linearGradient');
+    g.id = id;
+    for (const [k, v] of Object.entries({ x1: '0', y1: '0', x2: '1', y2: '1' })) g.setAttribute(k, v);
+    for (const [offset, colour] of GOLD.stops) {
+      const stop = document.createElementNS(ns, 'stop');
+      stop.setAttribute('offset', offset);
+      stop.setAttribute('stop-color', colour);
+      g.appendChild(stop);
+    }
+    defs.appendChild(g);
+    return id;
+  }
+
+  /** A glint across a gold note as it's marked: a quick brightening, as light catching metal. */
+  private glint(el: Element): void {
+    const html = el as unknown as HTMLElement;
+    if (typeof html.animate !== 'function' || reducedMotion()) return;
+    const shadow = `drop-shadow(0 0.6px 0.5px ${GOLD.shadow})`;
+    html.animate([{ filter: `${shadow} brightness(1)` }, { filter: `${shadow} brightness(1.7)`, offset: 0.3 }, { filter: `${shadow} brightness(1)` }], { duration: 650, easing: 'ease-out' });
   }
 
   /**
@@ -546,6 +638,8 @@ export class ScoreView {
       else m.el.setAttribute('fill', m.fill);
       if (m.stroke === null) m.el.removeAttribute('stroke');
       else m.el.setAttribute('stroke', m.stroke);
+      const style = (m.el as unknown as HTMLElement).style;
+      if (style) style.filter = m.filter;
     }
     this.marked = [];
     this.stemMarks.clear();
@@ -557,7 +651,7 @@ export class ScoreView {
   }
 
   /** A score note as drawn: its heads, the note itself, and how many notes share its stem. */
-  private drawnNoteAt(beat: number, midi: number): DrawnNote | null {
+  private drawnNoteAt(beat: number, midi: number, from?: number): DrawnNote | null {
     const measures = this.score.measures;
     const played = this.playedAt(beat);
     const measure = measures[played];
@@ -570,7 +664,9 @@ export class ScoreView {
       const copies = this.drawn.map((d, i) => ({ d, i })).filter(({ d }) => d.source === played);
       if (copies.length === 0) return null;
       const passed = copies.filter(({ d }) => d.start <= now + 0.01);
-      drawnIndex = (passed.length ? passed[passed.length - 1]! : copies[0]!).i;
+      // A note tied on from one drawn at `from`: the first copy from there on.
+      const after = from === undefined ? undefined : copies.find(({ i }) => i >= from);
+      drawnIndex = (after ?? (passed.length ? passed[passed.length - 1]! : copies[0]!)).i;
     }
     const within = beat - measure.start;
     const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
@@ -597,7 +693,7 @@ export class ScoreView {
           }
           // Notes sharing the stem that are played (not held over from a tie).
           const chord = notes.filter((n) => !n.sourceNote.isRest() && !isTiedOver(n)).length;
-          if (heads.length) return { heads, note, chord: Math.max(1, chord) };
+          if (heads.length) return { heads, note, chord: Math.max(1, chord), bar: drawnIndex };
         }
       }
     }
@@ -1435,6 +1531,8 @@ interface DrawnNote {
   note: MarkableNoteLike;
   /** How many played notes share the note's stem: 1 for a single note. */
   chord: number;
+  /** The drawn bar it is in (an index into the drawn bars). */
+  bar: number;
 }
 
 /** A note continuing a tie from an earlier one: drawn, but not played again. */

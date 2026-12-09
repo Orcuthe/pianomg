@@ -143,7 +143,11 @@ dialog.sheet.small{max-width:520px}
 .introClose{position:absolute;top:4px;right:0;min-width:44px;min-height:44px;border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer}
 .introDetail{display:inline-block;margin:0 0 10px;padding:6px 12px;border:1px dashed var(--edge);border-radius:10px;background:none;font:inherit;font-size:15px;color:var(--muted);cursor:pointer}
 .introDetail .change{color:var(--accent,#3b48d1);font-weight:700;white-space:nowrap}
-button.copyInfo{border:1px dashed var(--edge);border-radius:10px;background:none;font:inherit;color:inherit;padding:2px 10px;cursor:pointer;text-align:left}
+button.copyInfo{border:1px solid var(--edge);border-radius:10px;background:none;font:inherit;color:inherit;padding:2px 26px 2px 10px;cursor:pointer;text-align:left;position:relative}
+button.copyInfo::after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--muted)}
+.copySpeeds{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.copySpeeds button{min-height:40px;min-width:56px;border:1px solid var(--edge);border-radius:10px;background:none;font:inherit;color:inherit}
+.copySpeeds button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .copyBarsList{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .copyBarsList button{width:100%;min-height:48px;text-align:left;padding:8px 14px;border:1px solid var(--edge);border-radius:12px;background:var(--panel);font:inherit;color:inherit;cursor:pointer}
 .copyBarsList button[aria-current=true]{border-color:var(--warn);font-weight:700}
@@ -649,7 +653,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <button type="button" id="speedMore" class="speed" aria-haspopup="dialog" aria-controls="speedSheet" aria-pressed="false" title="Other speeds">…</button>
           </div>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
-          <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Choose where to copy"></button>
+          <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Change where to copy, and the speed"></button>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
           <span id="quietHeard" class="quietHeard" aria-live="polite"></span>
           <button type="button" id="showMeStop" class="showMeStop">That’s as far as I’ve got</button>
@@ -711,8 +715,13 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
 
       <!-- Copy me: where to copy, by section. -->
       <dialog id="copyBarsSheet" class="sheet small" aria-labelledby="copyBarsTitle">
-        <div class="sheetTop"><h2 id="copyBarsTitle">Where shall we copy?</h2><button type="button" data-close>Done</button></div>
+        <div class="sheetTop"><h2 id="copyBarsTitle">Copy me</h2><button type="button" data-close>Done</button></div>
+        <h3>Speed</h3>
+        <p class="muted">It gets a little faster each time you pass a bit.</p>
+        <div id="copySpeeds" class="copySpeeds"></div>
+        <h3>Where</h3>
         <ul id="copyBarsList" class="copyBarsList"></ul>
+        <button id="copyChooseBars" type="button" class="linkish">Choose your own bars…</button>
       </dialog>
 
       <!-- Loop: which bars go round, whatever set them (a step, the pupil, Copy me). -->
