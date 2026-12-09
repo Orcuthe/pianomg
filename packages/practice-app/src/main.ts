@@ -26,6 +26,7 @@ import odeToJoy from './pieces/ode-to-joy.musicxml';
 import twinkle from './pieces/twinkle.musicxml';
 import lightlyRow from './pieces/lightly-row.musicxml';
 import { audio } from './audio.js';
+import { lineUp } from './sync-check.js';
 import { Library, readPieceFile, type Listening, type PieceRecord, type Prefs } from './library.js';
 import { ListeningSwitch, type HeardNote } from './listening.js';
 import { PracticeScreen } from './practice.js';
@@ -76,6 +77,7 @@ async function start() {
   const listening = new ListeningSwitch();
   listening.latency = { ...prefs.latency };
   listening.calibration = prefs.micCheck;
+  audio.soundDelaySet = prefs.soundDelay?.seconds ?? null;
   const practice = new PracticeScreen(library, listening, prefs);
   practice.pupilName = prefs.pupils.find((p) => p.id === prefs.pupil)?.name ?? null;
   const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
@@ -408,7 +410,52 @@ async function start() {
     const check = prefs.micCheck;
     $('micCheckLast').textContent = check ? `Last checked ${timeAgo(check.at)} with ${check.micLabel}.` : 'Not checked yet.';
     $('micCheckReset').hidden = !check;
+    const sync = prefs.soundDelay;
+    $('syncNow').textContent = sync
+      ? `Lined up ${timeAgo(sync.at)}: the sound takes ${ms(sync.seconds)} to reach you, and the marker allows for it.`
+      : `Not lined up yet: the marker allows for the ${ms(audio.reportedDelay)} this tablet reports.`;
+    $('syncAuto').hidden = !sync;
   }
+
+  /** Line up the sound and the picture, and keep what was found for this tablet. */
+  async function lineUpSound() {
+    const seconds = await lineUp(audio.soundDelay);
+    if (seconds === null) return;
+    prefs = await library.savePrefs({ soundDelay: { seconds, reported: audio.reportedDelay, at: Date.now() }, soundDelayDeclined: false });
+    audio.soundDelaySet = seconds;
+    renderSettings();
+    offerLineUp();
+  }
+
+  /**
+   * Offer to line up the sound and the picture: once on a tablet never lined up (until "Not now"), and again if the
+   * delay the tablet reports has changed a lot since (headphones or a Bluetooth speaker, most likely).
+   */
+  function offerLineUp() {
+    const sync = prefs.soundDelay;
+    const changed = !!sync && audio.ctx !== null && Math.abs(audio.reportedDelay - sync.reported) > 0.06;
+    const offer = $('timingAsk').hidden && (changed || (!sync && !prefs.soundDelayDeclined));
+    $('syncAsk').hidden = !offer;
+    if (offer)
+      $('syncAskText').textContent = changed
+        ? 'The sound seems to be going somewhere else now (headphones or a speaker?). Line up the sound and the place marker again: about 20 seconds.'
+        : 'Does the orange place marker look a little ahead of the music? Line them up once on this tablet: about 20 seconds.';
+  }
+  listening.onStatus(() => offerLineUp());
+  $('syncAskYes').addEventListener('click', () => {
+    $('syncAsk').hidden = true;
+    void lineUpSound();
+  });
+  $('syncAskNo').addEventListener('click', async () => {
+    $('syncAsk').hidden = true;
+    prefs = await library.savePrefs({ soundDelayDeclined: true });
+  });
+  $('syncStart').addEventListener('click', () => void lineUpSound());
+  $('syncAuto').addEventListener('click', async () => {
+    prefs = await library.savePrefs({ soundDelay: null });
+    audio.soundDelaySet = null;
+    renderSettings();
+  });
   const ms = (s: number) => `${Math.round(s * 1000)} ms`;
 
   $<HTMLSelectElement>('theme').addEventListener('change', async (e) => {

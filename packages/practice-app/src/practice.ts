@@ -941,8 +941,7 @@ export class PracticeScreen {
         }
       },
       latency: () => {
-        const ctx = audio.ctx;
-        return ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
+        return audio.soundDelay;
       },
     });
     this.copy = session;
@@ -1261,9 +1260,7 @@ export class PracticeScreen {
     // second or more on some tablets), so the marker is held back by that much, or it runs ahead of the music.
     const lag = () => {
       if (!player?.isPlaying) return 0;
-      const ctx = audio.ctx;
-      const seconds = ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
-      return seconds / (60 / Math.max(1, player.tempo.currentBpm));
+      return audio.soundDelay / (60 / Math.max(1, player.tempo.currentBpm));
     };
     const where = () => this.musicPosition() - lag();
     const target = wait

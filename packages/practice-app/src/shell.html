@@ -91,6 +91,12 @@ body[data-screen=practice] .stage{flex:1;min-height:0}
 .timingAsk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);font-size:15px}
 .timingAsk[hidden]{display:none}
 .timingAskButtons{display:flex;gap:8px;margin-left:auto}
+.syncStrip{position:relative;height:90px;margin:16px 0;border-radius:12px;background:var(--panel);overflow:hidden}
+.syncStrip i{position:absolute;top:12px;bottom:12px;width:2px;background:var(--ink);opacity:.55}
+.syncStrip i:nth-child(1){left:12.5%}.syncStrip i:nth-child(2){left:37.5%}.syncStrip i:nth-child(3){left:62.5%}.syncStrip i:nth-child(4){left:87.5%}
+.syncStrip b{position:absolute;top:0;bottom:0;width:24px;margin-left:-12px;background:rgba(242,84,45,.28);left:0}
+.syncButtons{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.syncButtons output{font-weight:600;font-variant-numeric:tabular-nums}
 .deviceTimings{list-style:none;padding:0;margin:8px 0 0}
 .deviceTimings li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--edge)}
 .deviceTimings li>span{flex:1;min-width:0}
@@ -506,6 +512,14 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
 
   <main class="wrap">
     <!-- Offered once for each new piano or microphone -->
+    <div id="syncAsk" class="timingAsk" role="status" hidden><span id="syncAskText"></span><span class="timingAskButtons"><button id="syncAskYes" type="button" class="primary">Line up</button><button id="syncAskNo" type="button">Not now</button></span></div>
+    <dialog id="syncSheet" class="sheet small" aria-labelledby="syncTitle">
+      <div class="sheetTop"><h2 id="syncTitle">Line up the sound and the picture</h2><button id="syncCancel" type="button">Cancel</button></div>
+      <p>Listen to the clicks and watch the marker. Move it until it crosses each line just as you hear the click.</p>
+      <div id="syncStrip" class="syncStrip" aria-hidden="true"><i></i><i></i><i></i><i></i><b id="syncMarker"></b></div>
+      <div class="syncButtons"><button id="syncEarlier" type="button">◀ Marker earlier</button><output id="syncValue"></output><button id="syncLater" type="button">Marker later ▶</button></div>
+      <div class="reportButtons"><button id="syncSave" type="button" class="primary">Save</button></div>
+    </dialog>
     <div id="timingAsk" class="timingAsk" role="status" hidden><span id="timingAskText"></span><span class="timingAskButtons"><button id="timingAskYes" type="button" class="primary">Check timing</button><button id="timingAskNo" type="button">Not now</button></span></div>
     <!-- Library -->
     <section id="libraryScreen" aria-labelledby="libTitle">
@@ -864,6 +878,12 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
             <p class="muted" id="latencyNow"></p>
             <ul id="deviceTimings" class="deviceTimings"></ul>
+          </div>
+          <div class="advPart" id="syncCard">
+            <h3>Sound and picture</h3>
+            <p class="muted">A tablet takes a moment to get sound out of its speaker, so the orange place marker can look a little ahead of the music. Line them up once on each tablet (again if you switch to headphones or a Bluetooth speaker).</p>
+            <div class="row"><button id="syncStart" type="button">Line up</button><button id="syncAuto" type="button" class="linkish">Use the tablet's own figure</button></div>
+            <p class="muted" id="syncNow"></p>
           </div>
           <div class="advPart">
             <h3>KeyQuest</h3>

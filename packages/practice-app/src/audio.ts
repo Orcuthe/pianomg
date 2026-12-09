@@ -101,6 +101,23 @@ export class Audio {
   backing: BackingSynth | null = null;
   private backingLevel = 0.6;
   onPlay: ((note: SynthNote) => void) | null = null;
+  /**
+   * This tablet's sound delay, set by lining up the sound and the picture (Settings), in seconds; null to use the
+   * figure the device reports.
+   */
+  soundDelaySet: number | null = null;
+
+  /** The delay the device reports between sending a sound and it leaving the speaker, in seconds. */
+  get reportedDelay(): number {
+    const c = this.ctx;
+    return c ? c.outputLatency || c.baseLatency || 0 : 0;
+  }
+
+  /** How long a sound takes to be heard: as lined up on this tablet, else as the device reports. */
+  get soundDelay(): number {
+    return this.soundDelaySet ?? this.reportedDelay;
+  }
+
   /** Hands played softly, as a guide under the learner's own playing. */
   quietHands: readonly string[] = [];
 
