@@ -110,6 +110,8 @@ export class PracticeScreen {
   private coach: CopyMeCoach | null = null;
   /** Copy me was started for this section (from the piece page): begin there if it isn't there already. */
   private copySectionWanted: number | undefined;
+  /** Copy me's sections (each learnt chunk's bars), for choosing one to practise whole. */
+  private copySections: Array<{ from: number; to: number }> = [];
   /** The name of who is practising, to talk to them; null when nobody has been added. */
   pupilName: string | null = null;
   /** Notices when nothing at all is arriving from the input while the pupil should be playing. */
@@ -889,6 +891,7 @@ export class PracticeScreen {
     const silent = silentBars(score, learner);
     const coach = new CopyMeCoach({ sections, silent });
     this.coach = coach;
+    this.copySections = sections;
     const screen = this;
     const session = new CopyMeSession({
       player,
@@ -897,6 +900,7 @@ export class PracticeScreen {
       get coach() {
         return screen.coach!;
       },
+      waits: () => this.prefs.waitInCopy,
       name: () => this.pupilName,
       say: (text, tone) => this.say(text, tone),
       percent: (score) => this.pct(score),
@@ -960,7 +964,8 @@ export class PracticeScreen {
       const place = wanted !== undefined ? this.coachIndex(wanted) : -1;
       const sec = place >= 0 ? sections[place] : undefined;
       const at = this.coach!.chunk;
-      if (sec && (this.coach!.finished || at.to < sec.from || at.from > sec.to)) {
+      if (sec && wanted !== undefined && this.copyWhole(place, wanted)) void this.library.saveCopyState(piece.id, hands, this.coach!.state);
+      else if (sec && (this.coach!.finished || at.to < sec.from || at.from > sec.to)) {
         this.coach!.goToSection(place);
         void this.library.saveCopyState(piece.id, hands, this.coach!.state);
       }
@@ -1027,11 +1032,25 @@ export class PracticeScreen {
     const place = this.coachIndex(index);
     if (place < 0) return;
     this.copy.stop();
-    const chunk = this.coach.goToSection(place);
+    // A section already learnt is practised whole; one still to learn starts two bars at a time.
+    const whole = this.copyWhole(place, index);
+    const chunk = whole ?? this.coach.goToSection(place);
     void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
     this.showCopy();
     const section = learnableSections(this.sections)[chunk.section];
-    this.say(section ? `${sectionName(section)}, from the start. Press Play.` : 'Press Play.', '');
+    this.say(section ? `${sectionName(section)}, ${whole ? 'the whole section' : 'from the start'}. Press Play.` : 'Press Play.', '');
+  }
+
+  /**
+   * Copy me's chunk `place`, if it's already learnt: the piece's section `index` (all its bars, not just the ones
+   * that differ from an earlier one) practised as one chunk, copied whole.
+   */
+  private copyWhole(place: number, index: number) {
+    const coach = this.coach;
+    const learnt = this.copySections[place];
+    const sec = this.sections[index];
+    if (!coach || !learnt || !sec || !coach.isLearnt(learnt.from, learnt.to)) return null;
+    return coach.practise(sec.from, sec.to);
   }
 
   /** Where Copy me has got to: the bars, good loops so far, bars learnt and speed. */
@@ -1047,6 +1066,7 @@ export class PracticeScreen {
     const dots = coach.finished ? '' : ` <i class="tries" aria-label="${good} of ${needed} good loops">${'●'.repeat(good)}${'○'.repeat(Math.max(0, needed - good))}</i>`;
     $('copyInfo').innerHTML = `<b>${esc(where)}${chunk.kind === 'section' && !coach.finished ? ' (whole section)' : ''}${dots}</b><span>${learnt} of ${total} bars learnt · ${Math.round(coach.speed * 100)}% speed</span>`;
     $('copySkip').hidden = coach.finished;
+    this.showSpeedLoop();
   }
 
   /** What success is in this mode, for this go: said on the start card and kept on screen. */
@@ -1874,9 +1894,11 @@ export class PracticeScreen {
     more.setAttribute('aria-pressed', String(!quick));
     more.setAttribute('aria-label', quick ? 'Other speeds' : `Speed ${Math.round(speed * 100)}%. Other speeds`);
     const loop = $('loopToggle');
-    const looping = !!player?.loop || this.loopPick !== null;
-    loop.setAttribute('aria-pressed', String(looping));
-    const bars = player?.loop && this.score ? this.loopBars(player.loop) : null;
+    const practising = this.copy ? (this.coach?.practising ?? false) : null;
+    const looping = practising ?? !!player?.loop;
+    const pressed = looping || this.loopPick !== null;
+    loop.setAttribute('aria-pressed', String(pressed));
+    const bars = practising !== null ? (practising && this.coach ? ([this.coach.chunk.from, this.coach.chunk.to] as [number, number]) : null) : player?.loop && this.score ? this.loopBars(player.loop) : null;
     const nums = bars ? bars.map((b) => this.score!.measures[b]?.number ?? String(b + 1)) : null;
     const time = bars && this.score ? timeWords(this.score, bars) : '';
     loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}${time}` : `Loop bars ${nums[0]}–${nums[1]}${time}`) : 'Loop';
@@ -1920,6 +1942,24 @@ export class PracticeScreen {
   private toggleLoop() {
     const player = this.player;
     if (!player) return;
+    // Copy me: Loop picks bars to copy whole; off again goes back to where the learning had got to.
+    if (this.copy && this.coach) {
+      if (this.loopPick !== null || this.coach.practising) {
+        this.loopPick = null;
+        if (this.coach.practising) {
+          this.copy.stop();
+          this.coach.next();
+          void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
+          this.showCopy();
+        }
+        this.say('', '');
+      } else {
+        this.loopPick = 'first';
+        this.say('Tap the first bar to copy.', '');
+      }
+      this.showSpeedLoop();
+      return;
+    }
     if (player.loop || this.loopPick !== null) {
       this.loopPick = null;
       player.clearLoop();
@@ -1935,6 +1975,23 @@ export class PracticeScreen {
   private pickLoopBar(bar: number) {
     const player = this.player;
     if (!player) return;
+    if (this.copy && this.coach) {
+      if (this.loopPick === 'first') {
+        this.loopFrom = bar;
+        this.loopPick = 'last';
+        this.say('Now tap the last bar (or the same one again).', '');
+      } else {
+        this.loopPick = null;
+        this.copy.stop();
+        const chunk = this.coach.practise(Math.min(this.loopFrom, bar), Math.max(this.loopFrom, bar));
+        void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
+        this.showCopy();
+        const n = (i: number) => this.score?.measures[i]?.number ?? String(i + 1);
+        this.say(`${chunk.from === chunk.to ? `Bar ${n(chunk.from)}` : `Bars ${n(chunk.from)}–${n(chunk.to)}`}: listen, then copy. Press Play.`, '');
+      }
+      this.showSpeedLoop();
+      return;
+    }
     if (this.loopPick === 'first') {
       this.loopFrom = bar;
       this.loopPick = 'last';

@@ -91,3 +91,32 @@ describe('Copy me: bars with nothing to play', () => {
     expect(new CopyMeCoach({ sections: [{ from: 0, to: 5 }] }).chunk).toMatchObject({ from: 0, to: 1 });
   });
 });
+
+describe('practising chosen bars', () => {
+  it('copies them whole until passed, then goes back to where the learning had got to', () => {
+    const coach = new CopyMeCoach({ sections: [{ from: 0, to: 3 }, { from: 4, to: 7 }] });
+    coach.record({ score: 95 });
+    coach.record({ score: 95 });
+    expect(coach.chunk).toMatchObject({ from: 1, to: 2 });
+    expect(coach.isLearnt(0, 1)).toBe(true);
+    expect(coach.isLearnt(0, 3)).toBe(false);
+    expect(coach.practise(4, 7)).toMatchObject({ from: 4, to: 7, kind: 'section', section: 1 });
+    expect(coach.practising).toBe(true);
+    expect(coach.preview(95)).toBe('again');
+    coach.record({ score: 95 });
+    expect(coach.preview(95)).toBe('passed');
+    expect(coach.record({ score: 95 })).toMatchObject({ kind: 'passed', next: { from: 1, to: 2 } });
+    expect(coach.practising).toBe(false);
+    expect(coach.isLearnt(4, 7)).toBe(true);
+  });
+
+  it('can practise a piece already learnt, and is finished again after', () => {
+    const coach = new CopyMeCoach({ sections: [{ from: 0, to: 1 }] }, { finished: true, learnt: [0, 1], step: 0 });
+    coach.practise(0, 1);
+    expect(coach.finished).toBe(false);
+    coach.record({ score: 95 });
+    expect(coach.record({ score: 95 }).kind).toBe('finished');
+    expect(coach.finished).toBe(true);
+  });
+});
+

@@ -156,7 +156,7 @@ body:not([data-practice=listen]) .joinIn:not(.guideNotes){display:none}
 body:not([data-practice=along]) .guideNotes{display:none}
 .guideNotes:has(input:disabled){opacity:.5}
 /* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
-body[data-practice=copy] .speeds,body[data-practice=copy] .loopToggle{display:none}
+body[data-practice=copy] .speeds{display:none}
 body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip{display:none!important}
 .copyInfo .tries{font-style:normal;color:var(--ok);letter-spacing:2px;margin-left:6px;font-size:14px}
 /* Whose turn it is in Copy me, big in place of the message line, with the count-in */
