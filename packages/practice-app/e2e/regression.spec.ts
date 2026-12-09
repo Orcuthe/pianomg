@@ -87,36 +87,73 @@ test.describe('count-ins and the place marker', () => {
 });
 
 test.describe('marks on the music', () => {
-  test('a new exercise starts with no colours left on the music', async ({ page }) => {
+  /** Play in time at my own pace, right hand only, at full speed, playing. Its first notes are E4 G4 C5 (D G K). */
+  async function ownPaceRightHand(page: import('@playwright/test').Page) {
     await openPiece(page);
-    await openExercise(page, 'Learn the notes');
-    // Right hand only: its first notes are E4 and G4 (D and G on the letter keys).
+    await openExercise(page, 'Play in time');
+    if ((await page.locator('#ownPace').getAttribute('aria-pressed')) !== 'true') await page.click('#ownPace');
     await page.click('#tickLeft');
-    // Letter keys are not notes while a tick box has focus.
+    await app(page, (a) => a.practice.player.setSpeed(1));
+    // Letter keys are not notes while a control has focus.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.waitForTimeout(500);
-    await page.keyboard.press('KeyD');
-    await page.waitForTimeout(400);
-    await page.keyboard.press('KeyG');
+    await page.click('#playButton');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // Past the count-in and the two empty bars, to the first note, where the music waits.
+    await expect.poll(() => app(page, (a) => a.practice.player.position), { timeout: 20_000 }).toBeGreaterThan(7.5);
+  }
+  const played = (page: import('@playwright/test').Page) =>
+    app(page, (a) => a.practice.sheet.marked.filter((m: { el: Element }) => !!m.el.getAttribute('fill') && m.el.getAttribute('fill') !== 'none').length);
+
+  test('a new exercise starts with no colours left on the music', async ({ page }) => {
+    await ownPaceRightHand(page);
+    for (const key of ['KeyD', 'KeyG']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(500);
+    }
     await expect.poll(() => app(page, (a) => a.practice.sheet.marked.length)).toBeGreaterThan(0);
-    await switchTo(page, 'along');
+    await page.click('#playButton');
+    await switchTo(page, 'listen');
     expect(await app(page, (a) => a.practice.sheet.marked.length)).toBe(0);
   });
 
   test('a note tied over the barline is marked with the note before it', async ({ page }) => {
-    await openPiece(page);
-    await openExercise(page, 'Learn the notes');
-    await page.click('#tickLeft');
-    // Letter keys are not notes while a tick box has focus.
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.waitForTimeout(500);
-    // E4, G4, then C5 tied over into bar 4.
+    await ownPaceRightHand(page);
+    // E4, G4, then C5 tied over into bar 4: the C5 at the start of bar 4 (beat 12) takes the colour too.
     for (const key of ['KeyD', 'KeyG', 'KeyK']) {
       await page.keyboard.press(key);
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(500);
     }
-    // Two noteheads gold: the C5 and the C5 it is tied to (plus E4 and G4 before).
-    await expect.poll(() => app(page, (a) => a.practice.sheet.marked.filter((m: { el: Element }) => /url\(#pianomgGold\)/.test(m.el.getAttribute('fill') ?? '')).length)).toBeGreaterThanOrEqual(4);
+    await expect.poll(() => played(page)).toBeGreaterThan(0);
+    // The same colour as the C5 it's tied from (beat 10), and not the hand colour of a note not yet played (the G4
+    // at beat 14), which every note has until it's marked (and again once a loop comes round).
+    const fills = () =>
+      app(page, (a) => ([[10, 72], [12, 72], [14, 67]] as const).map(([beat, midi]) => a.practice.sheet.noteheadsAt(beat, midi).map((el: Element) => el.getAttribute('fill')).join()));
+    await expect.poll(async () => { const [from, tied, unplayed] = await fills(); return [from === unplayed, tied === from]; }).toEqual([false, true]);
+    await page.click('#playButton');
+  });
+});
+
+test.describe('Learn the notes, now Play in time at my own pace', () => {
+  test('three exercises; the own-pace switch makes the music wait, and its runs are kept as notes runs', async ({ page }) => {
+    await openPiece(page);
+    await expect(page.locator('#ppCards li')).toHaveText([/Listen/, /Copy me/, /Play in time/]);
+    await openExercise(page, 'Play in time');
+    await expect(page.locator('#ownPace')).toBeVisible();
+    await page.click('#ownPace');
+    await expect(page.locator('#ownPace')).toHaveAttribute('aria-pressed', 'true');
+    expect(await app(page, (a) => [a.practice.mode, a.practice.feel(), a.practice.settings.ownPace])).toEqual(['along', 'wait', true]);
+    await switchTo(page, 'listen');
+    await expect(page.locator('#ownPace')).toBeHidden();
+  });
+
+  test('a piece last left in Learn the notes opens in Play in time at my own pace', async ({ page }) => {
+    await openPiece(page);
+    const id = await page.evaluate(() => location.hash.split('/').pop());
+    await page.evaluate(`window.__pianomg.library.saveSettings(${JSON.stringify(id)}, { practice: 'wait', ownPace: false })`);
+    await page.reload();
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(`location.hash = '#/play/${id}'`);
+    await expect.poll(() => app(page, (a) => a.practice.settings && [a.practice.mode, a.practice.settings.ownPace]), { timeout: 15_000 }).toEqual(['along', true]);
   });
 });
 

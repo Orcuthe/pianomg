@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MODES, MODE_ORDER, goalLine, modeLine, moreToGo, roundAgainLine } from '../src/modes.js';
 
 describe('practice modes', () => {
-  it('are named for what each stage is for, keeping the old names as subtitles', () => {
-    expect(MODE_ORDER.map((m) => MODES[m].name)).toEqual(['Listen', 'Copy me', 'Learn the notes', 'Play in time']);
-    expect(MODE_ORDER.map((m) => MODES[m].was)).toEqual(['Hear it', '', 'Wait for me', 'Play along']);
-    expect(MODE_ORDER.filter((m) => MODES[m].marked)).toEqual(['copy', 'wait', 'along']);
+  it('are named for what each stage is for, keeping the old names as subtitles; Learn the notes is now Play in time at your own pace', () => {
+    expect(MODE_ORDER.map((m) => MODES[m].name)).toEqual(['Listen', 'Copy me', 'Play in time']);
+    expect(MODE_ORDER.map((m) => MODES[m].was)).toEqual(['Hear it', '', 'Play along']);
+    expect(MODE_ORDER.filter((m) => MODES[m].marked)).toEqual(['copy', 'along']);
+    expect(MODES.wait).toMatchObject({ name: 'At my own pace', was: 'Learn the notes' });
   });
 
   it('say who does what, by name when the app knows it', () => {
@@ -20,7 +21,7 @@ describe('practice modes', () => {
   it('say what success is before the pupil starts, in words not percentages', () => {
     expect(goalLine('listen')).toBe('');
     expect(goalLine('copy', { copyNeeded: 2 })).toBe('To move on: copy it right twice in a row (a “Great!” each time).');
-    expect(goalLine('wait', { target: 90 })).toBe('To master it: one “Great!” round, with nearly every note right first time.');
+    expect(goalLine('wait', { target: 90 })).toBe('To master it: one “Great!” round, with nearly every note right and in time.');
     expect(goalLine('along', { target: 100 })).toBe('To finish: one round with every note right and in time.');
     expect(goalLine('wait', { target: null })).toMatch(/up to 2/);
     expect(goalLine('along')).toMatch(/3 stars needs full speed/);

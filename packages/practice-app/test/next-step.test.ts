@@ -44,7 +44,7 @@ describe('Carry on, Traditional', () => {
 
   it('counts a section copied once Copy me is on the bars across the join into the next', () => {
     const across = { from: 3, to: 4, speed: 0.8, finished: false };
-    expect(nextStep(base({ listened: [0], copy: across }))).toMatchObject({ activity: 'wait', bars: [0, 3] });
+    expect(nextStep(base({ listened: [0], copy: across }))).toMatchObject({ activity: 'wait', bars: [0, 3], speed: 0.6 });
     const notesDone = [run('wait', 1, 95), run('along', 1, 95)];
     // The next section's Copy me starts on that join, not skipping it.
     expect(nextStep(base({ listened: [0], copy: across, sessions: notesDone }))).toMatchObject({ activity: 'copy', bars: [3, 4], section: 1 });

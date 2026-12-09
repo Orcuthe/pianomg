@@ -95,10 +95,10 @@ export function stepWords(step: Step, score: Score, hands: HandChoice): string {
   if (step.activity === 'shape') return 'Shape it: a short checklist';
   if (step.activity === 'rhythm') return `Tap the rhythm, ${barsWords(score, step.bars)}, ${HANDS_TEXT[hands]}, at ${Math.round(step.speed * 100)}%`;
   if (step.activity === 'perform') return `Perform: the whole piece, ${HANDS_TEXT[hands]}, no help`;
-  const name = step.activity === 'through' ? 'Play it through' : MODES[step.activity].name;
+  const name = step.activity === 'through' ? 'Play it through' : step.activity === 'wait' ? 'Play in time at your own pace' : MODES[step.activity].name;
   const parts = [step.activity === 'listen' ? `Listen to ${barsWords(score, step.bars)}` : `${name}, ${barsWords(score, step.bars)}`];
   if (step.activity !== 'listen') parts.push(HANDS_TEXT[hands]);
-  if (step.activity !== 'wait' && step.speed < 0.995) parts.push(`at ${Math.round(step.speed * 100)}%`);
+  if (step.speed < 0.995) parts.push(`at ${Math.round(step.speed * 100)}%`);
   return parts.join(', ');
 }
 

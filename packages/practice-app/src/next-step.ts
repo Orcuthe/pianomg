@@ -133,14 +133,14 @@ export function nextStep(input: NextStepInput): Step {
       const wait = sectionRuns(sessions, all, sec.index, hands, 'wait');
       const notesLearnt = wait.some((w) => w.score >= GOOD);
       if (!along.length) {
-        if (!notesLearnt) return { activity: 'wait', bars, speed: 1, section: sec.index, why: 'Get every note right, at your own pace' };
+        if (!notesLearnt) return { activity: 'wait', bars, speed: SLOWEST, section: sec.index, why: 'Get the notes right, at your own pace' };
         return { activity: 'along', bars, speed: SLOWEST, section: sec.index, why: 'Now in time, slowly' };
       }
       const speed = nextSpeed(last, SLOWEST, GOOD, 70);
       if (speed === null) continue;
       if (speed === 'slower') {
         if (last!.speed > SLOWEST + 0.001) return { activity: 'along', bars, speed: round(Math.max(SLOWEST, last!.speed - 0.1)), section: sec.index, why: 'A little slower' };
-        return { activity: 'wait', bars, speed: 1, section: sec.index, why: 'Back to the notes, at your own pace' };
+        return { activity: 'wait', bars, speed: SLOWEST, section: sec.index, why: 'Back to the notes, at your own pace' };
       }
       return { activity: 'along', bars, speed, section: sec.index, why: speed > last!.speed ? 'Well done: a little faster' : 'Again, at the same speed' };
     }
