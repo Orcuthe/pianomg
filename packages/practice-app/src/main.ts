@@ -81,6 +81,8 @@ async function start() {
   listening.calibration = prefs.micCheck;
   audio.soundDelaySet = prefs.soundDelay?.seconds ?? null;
   const practice = new PracticeScreen(library, listening, prefs);
+  // For the regression tests (e2e/): the app's parts, reachable from the page when opened with ?test.
+  if (new URLSearchParams(location.search).has('test')) (window as unknown as { __pianomg: unknown }).__pianomg = { practice, audio, listening, library };
   practice.pupilName = prefs.pupils.find((p) => p.id === prefs.pupil)?.name ?? null;
   const shared = new SharedScreen(store, library, (pieceId) => go('check', pieceId));
   /** The step the piece page asked for, taken up when the practice screen opens. */
