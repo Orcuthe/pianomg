@@ -189,6 +189,8 @@ body[data-practice=copy] #feedback[hidden]{display:none}
 .ppTrail{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
 .ppTrail li{display:flex;gap:6px;align-items:baseline}
 .ppTrail .now{font-weight:700}
+.loopBars{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 0 14px}
+.loopBars select{margin-left:6px;min-height:40px;font:inherit}
 .ppPart{display:flex;align-items:center;gap:6px;min-height:36px;padding:2px 8px;margin:-2px -8px;border:1px solid transparent;border-radius:10px;background:none;font:inherit;color:inherit;cursor:pointer}
 .ppPart:hover{border-color:var(--line)}
 .ppPart.tricky{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
@@ -693,6 +695,14 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
       <dialog id="copyBarsSheet" class="sheet small" aria-labelledby="copyBarsTitle">
         <div class="sheetTop"><h2 id="copyBarsTitle">Where shall we copy?</h2><button type="button" data-close>Done</button></div>
         <ul id="copyBarsList" class="copyBarsList"></ul>
+      </dialog>
+
+      <!-- Loop: which bars go round, whatever set them (a step, the pupil, Copy me). -->
+      <dialog id="loopSheet" class="sheet small" aria-labelledby="loopTitle">
+        <div class="sheetTop"><h2 id="loopTitle">Loop</h2><button type="button" data-close>Done</button></div>
+        <p id="loopNowWords" class="muted"></p>
+        <div class="row loopBars"><label>From bar <select id="loopFromBar"></select></label><label>to bar <select id="loopToBar"></select></label></div>
+        <div class="reportButtons"><button id="loopStop" type="button">Stop looping</button><button id="loopPickMusic" type="button">Tap bars on the music</button><button id="loopApply" type="button" class="primary" data-middle-c>Loop these bars</button></div>
       </dialog>
 
       <!-- Other speeds: the slider, for anything besides 75% and 100%. -->
