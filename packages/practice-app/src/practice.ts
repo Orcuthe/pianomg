@@ -110,6 +110,8 @@ export class PracticeScreen {
   private coach: CopyMeCoach | null = null;
   /** Copy me was started for this section (from the piece page): begin there if it isn't there already. */
   private copySectionWanted: number | undefined;
+  /** Copy me's sections (each learnt chunk's bars), for choosing one to practise whole. */
+  private copySections: Array<{ from: number; to: number }> = [];
   /** The name of who is practising, to talk to them; null when nobody has been added. */
   pupilName: string | null = null;
   /** Notices when nothing at all is arriving from the input while the pupil should be playing. */
@@ -317,6 +319,8 @@ export class PracticeScreen {
       this.save({ hear: 'both' });
     }
     player.pause();
+    this.sheet?.clearNoteMarks();
+    this.clearWrong();
     // Let go of the mode before first: leaving Copy me puts back the piece's own loop and speed, which
     // mustn't undo this step's.
     for (const off of this.unhook) off();
@@ -458,6 +462,8 @@ export class PracticeScreen {
     this.scorer = null;
     this.player?.holdAt(null);
     this.clearWrong();
+    // Every exercise starts with the music unmarked: no colours left from an earlier one (or from Show me).
+    this.sheet?.clearNoteMarks();
     if (!this.listening.judging) next = 'listen';
     if (this.settings) this.settings.practice = next;
     if (save) this.save({ practice: next });
@@ -581,7 +587,11 @@ export class PracticeScreen {
         this.tapping = { metronome: player.metronomeOn };
         player.setMetronome(true);
       }
-      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), { hands: tap ? ['right'] : learner });
+      // "Wait for me": below full speed (as set), the music slows and waits for a note the pupil hasn't played; at
+      // full speed it keeps going, as that's the run for stars. Never while tapping, or in Show me or Perform.
+      const waits = () =>
+        !tap && !this.showMe && !this.performing && (this.prefs.waitInTime === 'always' || (this.prefs.waitInTime === 'learning' && player.speed < 0.995));
+      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), { hands: tap ? ['right'] : learner, waiting: () => waits() && player.waiting });
       this.scorer = scorer;
       const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
       // What this attempt (or this round of a loop) is marked on: only its own results, and only the bars
@@ -688,10 +698,21 @@ export class PracticeScreen {
           scorer.update(at);
           this.updateExpected();
         }
+        // Wait for me: hold the music at the pupil's next note, easing to a stop a little after it is due.
+        if (waits()) {
+          const loop = player.loop;
+          const from = loop ? loop.start : (score.measures[fromBar]?.start ?? 0);
+          const due = scorer.due(from);
+          if (!due) player.holdAt(null);
+          else player.holdAt(due.beat, Math.min(scorer.waitBuffer(), due.next === null ? Infinity : (due.next - due.beat) * 0.6));
+        } else if (player.holdBeat !== null) player.holdAt(null);
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
-      this.unhook.push(() => cancelAnimationFrame(raf));
+      this.unhook.push(() => {
+        cancelAnimationFrame(raf);
+        player.holdAt(null);
+      });
       // How Show me ends: at the end of the piece, or "That's as far as I've got" (the bar being played isn't counted).
       this.showMeEnd = (atEnd) => {
         if (!atEnd) {
@@ -705,6 +726,7 @@ export class PracticeScreen {
     }
     // Who does what, until Play or the first note.
     this.intro = true;
+    this.showTransport();
     this.say(this.modeLine(), '');
     this.hideReport();
     this.follow();
@@ -839,6 +861,7 @@ export class PracticeScreen {
       if (start !== this.starting || this.player !== player || player.isPlaying) return;
       if (this.wait) {
         if (this.wait.finished) {
+          this.sheet?.clearNoteMarks();
           this.wait.restart();
           this.updateExpected();
           this.prompt();
@@ -874,6 +897,7 @@ export class PracticeScreen {
     const silent = silentBars(score, learner);
     const coach = new CopyMeCoach({ sections, silent });
     this.coach = coach;
+    this.copySections = sections;
     const screen = this;
     const session = new CopyMeSession({
       player,
@@ -882,6 +906,7 @@ export class PracticeScreen {
       get coach() {
         return screen.coach!;
       },
+      waits: () => this.prefs.waitInCopy,
       name: () => this.pupilName,
       say: (text, tone) => this.say(text, tone),
       percent: (score) => this.pct(score),
@@ -916,8 +941,7 @@ export class PracticeScreen {
         }
       },
       latency: () => {
-        const ctx = audio.ctx;
-        return ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0;
+        return audio.soundDelay;
       },
     });
     this.copy = session;
@@ -945,7 +969,8 @@ export class PracticeScreen {
       const place = wanted !== undefined ? this.coachIndex(wanted) : -1;
       const sec = place >= 0 ? sections[place] : undefined;
       const at = this.coach!.chunk;
-      if (sec && (this.coach!.finished || at.to < sec.from || at.from > sec.to)) {
+      if (sec && wanted !== undefined && this.copyWhole(place, wanted)) void this.library.saveCopyState(piece.id, hands, this.coach!.state);
+      else if (sec && (this.coach!.finished || at.to < sec.from || at.from > sec.to)) {
         this.coach!.goToSection(place);
         void this.library.saveCopyState(piece.id, hands, this.coach!.state);
       }
@@ -1012,11 +1037,25 @@ export class PracticeScreen {
     const place = this.coachIndex(index);
     if (place < 0) return;
     this.copy.stop();
-    const chunk = this.coach.goToSection(place);
+    // A section already learnt is practised whole; one still to learn starts two bars at a time.
+    const whole = this.copyWhole(place, index);
+    const chunk = whole ?? this.coach.goToSection(place);
     void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
     this.showCopy();
     const section = learnableSections(this.sections)[chunk.section];
-    this.say(section ? `${sectionName(section)}, from the start. Press Play.` : 'Press Play.', '');
+    this.say(section ? `${sectionName(section)}, ${whole ? 'the whole section' : 'from the start'}. Press Play.` : 'Press Play.', '');
+  }
+
+  /**
+   * Copy me's chunk `place`, if it's already learnt: the piece's section `index` (all its bars, not just the ones
+   * that differ from an earlier one) practised as one chunk, copied whole.
+   */
+  private copyWhole(place: number, index: number) {
+    const coach = this.coach;
+    const learnt = this.copySections[place];
+    const sec = this.sections[index];
+    if (!coach || !learnt || !sec || !coach.isLearnt(learnt.from, learnt.to)) return null;
+    return coach.practise(sec.from, sec.to);
   }
 
   /** Where Copy me has got to: the bars, good loops so far, bars learnt and speed. */
@@ -1030,8 +1069,9 @@ export class PracticeScreen {
     const where = coach.finished ? 'All learnt' : chunk.from === chunk.to ? `Bar ${n(chunk.from)}` : `Bars ${n(chunk.from)}–${n(chunk.to)}`;
     const { good, needed } = coach.tries;
     const dots = coach.finished ? '' : ` <i class="tries" aria-label="${good} of ${needed} good loops">${'●'.repeat(good)}${'○'.repeat(Math.max(0, needed - good))}</i>`;
-    $('copyInfo').innerHTML = `<b>${esc(where)}${chunk.kind === 'section' && !coach.finished ? ' (whole section)' : ''}${dots}</b><span>${learnt} of ${total} bars learnt · ${Math.round(coach.speed * 100)}% speed</span>`;
+    $('copyInfo').innerHTML = `<b>${esc(where)}${coach.practising ? ' (in one go)' : chunk.kind === 'section' && !coach.finished ? ' (whole section)' : ''}${dots}</b><span>${learnt} of ${total} bars learnt · ${Math.round(coach.speed * 100)}% speed</span>`;
     $('copySkip').hidden = coach.finished;
+    this.showSpeedLoop();
   }
 
   /** What success is in this mode, for this go: said on the start card and kept on screen. */
@@ -1071,6 +1111,7 @@ export class PracticeScreen {
   private endIntro() {
     if (!this.intro) return;
     this.intro = false;
+    this.showTransport();
     if (this.wait) this.prompt();
     else if ($('feedback').textContent === this.modeLine()) this.say('', '');
   }
@@ -1214,8 +1255,25 @@ export class PracticeScreen {
     for (const stop of this.stopFollowing) stop();
     this.stopFollowing = [];
     const wait = this.wait;
-    const where = () => this.musicPosition();
-    const target = wait ? { get position() { return where(); }, get settings() { return wait.settings; } } : this.player;
+    const player = this.player;
+    // The place marker follows what is heard: the device's audio takes a moment to reach the speaker (a tenth of a
+    // second or more on some tablets), so the marker is held back by that much, or it runs ahead of the music.
+    const lag = () => {
+      if (!player?.isPlaying) return 0;
+      return audio.soundDelay / (60 / Math.max(1, player.tempo.currentBpm));
+    };
+    const where = () => this.musicPosition() - lag();
+    const target = wait
+      ? { get position() { return where(); }, get settings() { return wait.settings; } }
+      : player
+        ? new Proxy(player, {
+            get(t, key) {
+              if (key === 'position') return t.position - lag();
+              const value = Reflect.get(t, key, t) as unknown;
+              return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(t) : value;
+            },
+          })
+        : null;
     if (!target) return;
     if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands(), sounding: this.soundingHands() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target, () => ({ sounding: this.soundingHands() })));
@@ -1601,7 +1659,8 @@ export class PracticeScreen {
     $('sectionStars').innerHTML = scored
       .map((r) => {
         const better = r.stars > (before[r.section.index]?.best ?? 0);
-        return `<li><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars)}</li>`;
+        // Tap a section to practise it on its own, in Play in time, at this run's speed (as in Yousician).
+        return `<li><button type="button" class="ppPart" data-from="${r.section.from}" data-to="${r.section.to}" data-section="${r.section.index}" data-speed="${run.speed}" aria-label="Practise ${sectionName(r.section)} in Play in time"><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars)}</button></li>`;
       })
       .join('');
     // Bars that need work, when the run didn't cover a whole section (a short loop).
@@ -1858,9 +1917,11 @@ export class PracticeScreen {
     more.setAttribute('aria-pressed', String(!quick));
     more.setAttribute('aria-label', quick ? 'Other speeds' : `Speed ${Math.round(speed * 100)}%. Other speeds`);
     const loop = $('loopToggle');
-    const looping = !!player?.loop || this.loopPick !== null;
-    loop.setAttribute('aria-pressed', String(looping));
-    const bars = player?.loop && this.score ? this.loopBars(player.loop) : null;
+    const practising = this.copy ? (this.coach?.practising ?? false) : null;
+    const looping = practising ?? !!player?.loop;
+    const pressed = looping || this.loopPick !== null;
+    loop.setAttribute('aria-pressed', String(pressed));
+    const bars = practising !== null ? (practising && this.coach ? ([this.coach.chunk.from, this.coach.chunk.to] as [number, number]) : null) : player?.loop && this.score ? this.loopBars(player.loop) : null;
     const nums = bars ? bars.map((b) => this.score!.measures[b]?.number ?? String(b + 1)) : null;
     const time = bars && this.score ? timeWords(this.score, bars) : '';
     loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}${time}` : `Loop bars ${nums[0]}–${nums[1]}${time}`) : 'Loop';
@@ -1901,17 +1962,78 @@ export class PracticeScreen {
   }
 
   /** The Loop button: on, it waits for taps on the first and last bar; off, it clears the loop. */
+  /**
+   * The Loop button: the loop's bars to change, whatever set them (a step, the pupil, Copy me), or the bars to start
+   * one. While bars are being picked on the music, it cancels that.
+   */
   private toggleLoop() {
+    if (!this.player || !this.score) return;
+    if (this.loopPick !== null) {
+      this.loopPick = null;
+      this.say('', '');
+      this.showSpeedLoop();
+      this.showLoopOnly();
+      return;
+    }
+    const now = this.loopNow();
+    const measures = this.score.measures;
+    // With no loop, the bars to offer: the section being played.
+    const at = this.player.measureIndex;
+    const sec = this.sections.find((x) => at >= x.from && at <= x.to);
+    const [from, to] = now ?? (sec ? [sec.from, sec.to] : [at, at]);
+    const options = measures.map((m) => `<option value="${m.index}">${esc(m.number)}</option>`).join('');
+    $('loopFromBar').innerHTML = options;
+    $('loopToBar').innerHTML = options;
+    $<HTMLSelectElement>('loopFromBar').value = String(from);
+    $<HTMLSelectElement>('loopToBar').value = String(to);
+    const n = (i: number) => measures[i]?.number ?? String(i + 1);
+    const what = this.copy ? 'copying' : 'looping';
+    $('loopNowWords').textContent = now ? `Now ${what} ${now[0] === now[1] ? `bar ${n(now[0])}` : `bars ${n(now[0])}–${n(now[1])}`}.` : this.copy ? 'Choose bars to copy as one go.' : 'Choose bars to go round and round.';
+    $('loopStop').hidden = !now;
+    $('loopStop').textContent = this.copy ? 'Back to learning' : 'Stop looping';
+    $('loopApply').textContent = this.copy ? 'Copy these bars' : 'Loop these bars';
+    $<HTMLDialogElement>('loopSheet').showModal();
+  }
+
+  /** The bars going round now, or null: in Copy me, bars chosen to practise whole. */
+  private loopNow(): [number, number] | null {
+    if (this.copy) return this.coach?.practising ? [this.coach.chunk.from, this.coach.chunk.to] : null;
+    const loop = this.player?.loop;
+    return loop ? this.loopBars(loop) : null;
+  }
+
+  /** Loop these bars (0-based): in Copy me, copy them as one go. */
+  private applyLoop(from: number, to: number) {
     const player = this.player;
     if (!player) return;
-    if (player.loop || this.loopPick !== null) {
-      this.loopPick = null;
-      player.clearLoop();
-      this.say('', '');
+    const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
+    if (this.copy && this.coach) {
+      this.copy.stop();
+      const chunk = this.coach.practise(lo, hi);
+      void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
+      this.showCopy();
+      const n = (i: number) => this.score?.measures[i]?.number ?? String(i + 1);
+      this.say(`${chunk.from === chunk.to ? `Bar ${n(chunk.from)}` : `Bars ${n(chunk.from)}–${n(chunk.to)}`}: listen, then copy. Press Play.`, '');
     } else {
-      this.loopPick = 'first';
-      this.say('Tap the first bar to loop.', '');
+      player.setLoopBars(lo, hi);
+      this.say('', '');
+      this.prompt();
     }
+    this.showSpeedLoop();
+    this.showLoopOnly();
+  }
+
+  /** No loop: in Copy me, back to where the learning had got to. */
+  private stopLoop() {
+    if (this.copy && this.coach) {
+      if (this.coach.practising) {
+        this.copy.stop();
+        this.coach.next();
+        void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
+        this.showCopy();
+      }
+    } else this.player?.clearLoop();
+    this.say('', '');
     this.showSpeedLoop();
     this.showLoopOnly();
   }
@@ -1922,16 +2044,14 @@ export class PracticeScreen {
     if (this.loopPick === 'first') {
       this.loopFrom = bar;
       this.loopPick = 'last';
-      player.setLoopBars(bar, bar);
+      if (!this.copy) player.setLoopBars(bar, bar);
       this.say('Now tap the last bar (or the same one again).', '');
+      this.showSpeedLoop();
+      this.showLoopOnly();
     } else {
       this.loopPick = null;
-      player.setLoopBars(Math.min(this.loopFrom, bar), Math.max(this.loopFrom, bar));
-      this.say('', '');
-      this.prompt();
+      this.applyLoop(this.loopFrom, bar);
     }
-    this.showSpeedLoop();
-    this.showLoopOnly();
   }
 
   /** The Play button reads Pause while the music plays. */
@@ -1942,6 +2062,9 @@ export class PracticeScreen {
     if (play.textContent !== text) play.textContent = text;
     play.setAttribute('aria-pressed', String(playing));
     play.disabled = $<HTMLButtonElement>('restart').disabled = !this.player;
+    // Middle C presses Play, to start the exercise with hands on the keys. Not in Learn the notes once the pupil has
+    // begun, as playing there moves it on by itself (and middle C may be one of its notes).
+    play.toggleAttribute('data-middle-c', !playing && (this.mode !== 'wait' || this.intro));
   }
 
   /** Colour a judged note on the sheet: gold perfect, green right (early or late too, the word in amber), grey missed. */
@@ -2176,6 +2299,17 @@ export class PracticeScreen {
     });
     $('copyInfo').addEventListener('click', () => this.openCopyBars());
     // After a run: back to the piece page, where Carry on says what's next.
+    $('sectionStars').addEventListener('click', (e) => {
+      const part = (e.target as Element).closest<HTMLButtonElement>('button.ppPart');
+      if (!part || !this.score) return;
+      const [from, to] = [Number(part.dataset.from), Number(part.dataset.to)];
+      const words = from === to ? `Bar ${this.score.measures[from]?.number} on its own` : `Bars ${this.score.measures[from]?.number}–${this.score.measures[to]?.number} on their own`;
+      const step: Step = { activity: 'along', bars: [from, to], speed: Number(part.dataset.speed) || 1, section: Number(part.dataset.section), why: words };
+      $<HTMLDialogElement>('reportSheet').close();
+      this.nextOffer = null;
+      this.step = step;
+      void this.startStep(step, this.mode === 'along');
+    });
     $('reportOffer').addEventListener('click', () => {
       const offer = this.nextOffer?.offer;
       if (!offer) return;
@@ -2226,6 +2360,21 @@ export class PracticeScreen {
     }
     $('speedMore').addEventListener('click', () => $<HTMLDialogElement>('speedSheet').showModal());
     $('loopToggle').addEventListener('click', () => this.toggleLoop());
+    $('loopApply').addEventListener('click', () => {
+      $<HTMLDialogElement>('loopSheet').close();
+      this.applyLoop(Number($<HTMLSelectElement>('loopFromBar').value), Number($<HTMLSelectElement>('loopToBar').value));
+    });
+    $('loopStop').addEventListener('click', () => {
+      $<HTMLDialogElement>('loopSheet').close();
+      this.stopLoop();
+    });
+    $('loopPickMusic').addEventListener('click', () => {
+      $<HTMLDialogElement>('loopSheet').close();
+      this.loopPick = 'first';
+      this.say(this.copy ? 'Tap the first bar to copy.' : 'Tap the first bar to loop.', '');
+      this.showSpeedLoop();
+      this.showLoopOnly();
+    });
     $('openProgress').addEventListener('click', () => $<HTMLDialogElement>('progress').showModal());
     $('helpButton').addEventListener('click', () => $<HTMLDialogElement>('help').showModal());
     for (const dialog of document.querySelectorAll<HTMLDialogElement>('#practiceScreen dialog')) {
@@ -2242,6 +2391,7 @@ export class PracticeScreen {
         return this.copySection(0);
       }
       this.player?.stop();
+      this.sheet?.clearNoteMarks();
       // Wait for me keeps its own place in the music: take that back to the start too.
       if (this.wait) {
         this.wait.restart();

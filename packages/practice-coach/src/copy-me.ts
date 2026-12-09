@@ -63,6 +63,11 @@ export interface CopyMeState {
   /** Bars passed so far (0-based), each once. */
   learnt: number[];
   finished: boolean;
+  /**
+   * Bars the pupil chose to practise as one chunk (a learnt section, or bars picked with Loop), set aside from where
+   * the learning has got to, which carries on once they pass.
+   */
+  practise?: { from: number; to: number };
 }
 
 /** How a try went: 0 to 100, as a play-along report scores the chunk's bars. */
@@ -149,17 +154,41 @@ export class CopyMeCoach {
       poor: state?.poor ?? 0,
       learnt: [...new Set([...(state?.learnt ?? []), ...[...silent].filter(inSections)])].sort((a, b) => a - b),
       finished: state?.finished ?? false,
+      ...(state?.practise ? { practise: { ...state.practise } } : {}),
     };
   }
 
   /** A copy of the state, to keep. */
   get state(): CopyMeState {
-    return { ...this.s, learnt: [...this.s.learnt] };
+    return { ...this.s, learnt: [...this.s.learnt], ...(this.s.practise ? { practise: { ...this.s.practise } } : {}) };
   }
 
-  /** The chunk to play now. */
+  /** The chunk to play now: bars being practised, or where the learning has got to. */
   get chunk(): Chunk {
+    const p = this.s.practise;
+    if (p) return { from: p.from, to: p.to, kind: 'section', section: Math.max(0, this.sections.findIndex((s) => p.to >= s.from && p.to <= s.to)) };
     return this.all[this.s.step]!;
+  }
+
+  /** True while practising bars the pupil chose, rather than learning. */
+  get practising(): boolean {
+    return !!this.s.practise;
+  }
+
+  /**
+   * Practise these bars (0-based, inclusive) as one chunk, copied whole, until passed; then back to where the
+   * learning had got to. Used for a section already learnt, and for bars picked with Loop.
+   */
+  practise(from: number, to: number): Chunk {
+    this.s.practise = { from: Math.min(from, to), to: Math.max(from, to) };
+    this.resetTries();
+    return this.chunk;
+  }
+
+  /** Whether every bar from `from` to `to` has been learnt (bars with nothing to play count as learnt). */
+  isLearnt(from: number, to: number): boolean {
+    for (let b = from; b <= to; b++) if (!this.s.learnt.includes(b) && !this.silent.has(b)) return false;
+    return true;
   }
 
   /** The practice speed for the next try. */
@@ -168,7 +197,7 @@ export class CopyMeCoach {
   }
 
   get finished(): boolean {
-    return this.s.finished;
+    return this.s.finished && !this.s.practise;
   }
 
   /** Perfect tries in a row on this chunk, and how many it takes. */
@@ -192,6 +221,7 @@ export class CopyMeCoach {
     const tryScore = Math.round(score);
     if (tryScore >= this.o.passScore) {
       if (this.s.good + 1 < this.o.passesNeeded) return 'again';
+      if (this.s.practise) return this.s.finished ? 'finished' : 'passed';
       return this.s.step + 1 < this.all.length ? 'passed' : 'finished';
     }
     const poor = tryScore < this.o.poorScore ? this.s.poor + 1 : 0;
@@ -221,6 +251,11 @@ export class CopyMeCoach {
   /** Skip this chunk. Returns the next, or null at the end. */
   next(): Chunk | null {
     this.resetTries();
+    // Practising chosen bars: back to where the learning had got to.
+    if (this.s.practise) {
+      delete this.s.practise;
+      return this.s.finished ? null : this.chunk;
+    }
     if (this.s.step + 1 < this.all.length) {
       this.s.step++;
       return this.chunk;
@@ -235,6 +270,7 @@ export class CopyMeCoach {
     const step = this.all.findIndex((c) => c.from >= sec.from);
     this.s.step = step < 0 ? this.all.length - 1 : step;
     this.s.finished = false;
+    delete this.s.practise;
     this.resetTries();
     return this.chunk;
   }
@@ -250,6 +286,10 @@ export class CopyMeCoach {
     this.s.learnt.sort((a, b) => a - b);
     // Each step passed, a little faster, up to the piece's own speed.
     this.s.speed = this.clampSpeed(this.s.speed + this.o.speedStep);
+    if (this.s.practise) {
+      const next = this.next();
+      return next ? { kind: 'passed', next, speed: this.s.speed, tryScore } : { kind: 'finished', tryScore };
+    }
     const next = this.next();
     if (!next) return { kind: 'finished', tryScore };
     return { kind: 'passed', next, speed: this.s.speed, tryScore };

@@ -159,10 +159,24 @@ export interface Prefs {
   deviceTimings: DeviceTimings;
   /** Devices (by `deviceKey`) whose offer of a timing check was turned down with "Not now". */
   timingDeclined: string[];
+  /**
+   * The sound delay on this tablet, from lining up the sound and the picture: the place marker is held back by it.
+   * `reported` is what the device said at the time, so a big change (headphones, a speaker) can prompt another go.
+   */
+  soundDelay?: { seconds: number; reported: number; at: number } | null;
+  /** "Not now" to lining up the sound and the picture. */
+  soundDelayDeclined?: boolean;
   /** `suggestFingers` fills in finger numbers the score leaves out (shown slanted), when `fingering` is on. */
   look: { colorByHand: boolean; fingering: boolean; suggestFingers: boolean; noteNames: boolean; pinClefs: boolean };
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
+  /**
+   * Play in time waits for the pupil ("wait for me"): on learning runs below full speed (`learning`), on every run,
+   * or never. A full-speed run keeps a steady tempo by default, as it's the run for stars.
+   */
+  waitInTime: 'learning' | 'always' | 'off';
+  /** Copy me waits for the pupil in their turn. */
+  waitInCopy: boolean;
   /** How the sheet music is laid out: as the piece's learning style suggests (Casual: scrolling line), a page, or a scrolling line. */
   sheetLayout: SheetLayout;
   /** What the microphone check found, or null before it has been run. */
@@ -206,6 +220,8 @@ export const DEFAULT_PREFS: Prefs = {
   timingDeclined: [],
   look: { colorByHand: true, fingering: true, suggestFingers: true, noteNames: false, pinClefs: false },
   wrongNotes: 'both',
+  waitInTime: 'learning',
+  waitInCopy: true,
   sheetLayout: 'style',
   micCheck: null,
   keySound: 'auto',

@@ -27,6 +27,11 @@ export interface FlowOptions {
    * since listening takes time and its delay varies. Default `{ mic: 0.08 }`.
    */
   slack?: Record<string, number>;
+  /**
+   * True while the music has stopped to wait for the player ("wait for me"). A note that was due by then counts as
+   * late however close the music's position is, because the music waited for it.
+   */
+  waiting?: () => boolean;
 }
 
 /**
@@ -77,6 +82,7 @@ export class FlowScorer {
   private played = new Set<string>();
   private _results: NoteResult[] = [];
   private listeners = new Set<(result: NoteResult) => void>();
+  private readonly waiting: () => boolean;
 
   constructor(
     score: Score,
@@ -97,6 +103,31 @@ export class FlowScorer {
     this.windows = { ...BEGINNER_WINDOWS, ...options.windows };
     this.minConfidence = options.minConfidence ?? 0.5;
     this.slack = { mic: 0.08, ...options.slack };
+    this.waiting = options.waiting ?? (() => false);
+  }
+
+  /**
+   * For "wait for me": the earliest expected note from `from` on that hasn't been played (or settled), where the
+   * music should wait, and the start of the next expected note after it. Null when there's nothing left.
+   */
+  due(from: number): { beat: number; next: number | null } | null {
+    let beat: number | null = null;
+    for (const n of this.expected) {
+      if (n.start < from - 1e-9) continue;
+      if (beat === null) {
+        if (!this.matched.has(n.id)) beat = n.start;
+      } else if (n.start > beat + 1e-6) return { beat, next: n.start };
+    }
+    return beat === null ? null : { beat, next: null };
+  }
+
+  /**
+   * How far past a due note the music may run on, in beats, before it waits: inside the early/late limit, so a note
+   * the music waits for is never called missed while it waits, and one played within it is timed as usual.
+   */
+  waitBuffer(): number {
+    const spb = this.timeline.secondsPerBeat();
+    return (0.9 * this.okSeconds(spb)) / spb;
   }
 
   /** Every result so far, in the order they were decided. */
@@ -138,8 +169,10 @@ export class FlowScorer {
     this.matched.add(best.id);
     this.played.add(best.id);
     const offset = (beat - best.start) * spb;
+    // The music stopped to wait for this note: it was late, whatever the position says.
+    const waitedFor = this.waiting() && best.start <= beat + 1e-6;
     return this.record({
-      grade: grade(offset, this.windows, extra),
+      grade: waitedFor ? 'late' : grade(offset, this.windows, extra),
       midi: note.midi,
       measureIndex: best.measureIndex,
       noteId: best.id,

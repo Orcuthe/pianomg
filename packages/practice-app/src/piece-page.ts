@@ -1,6 +1,6 @@
 import { loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
 import { CopyMeCoach, type CopyMeState } from '@pianomg/practice-coach';
-import { sectionProgress, type HandChoice, type Library, type PieceRecord, type PiecePlan, type PracticeMode } from './library.js';
+import { sectionProgress, type HandChoice, type Library, type PieceRecord, type PiecePlan, type PracticeMode, type Session } from './library.js';
 import { MODES, MODE_ORDER, modeLine } from './modes.js';
 import { STYLE_NAMES, nextStep, playThrough, type LearningStyle, type Step } from './next-step.js';
 import type { Started } from './show-me.js';
@@ -151,12 +151,18 @@ export class PiecePage {
   private plan: PiecePlan = { listened: [] };
   private hands: HandChoice = 'right';
   private next: Step | null = null;
+  private sessions: Session[] = [];
   private loadId = 0;
 
   constructor(private readonly host: PiecePageHost) {
     $('ppCarry').addEventListener('click', () => this.go(this.next));
     $('ppThrough').addEventListener('click', () => this.go(playThrough()));
     $('ppOffer').addEventListener('click', () => this.go(this.next?.offer ?? null));
+    // A section (or a phrase on the trail): tap to practise it in Play in time, as in Yousician.
+    $('ppProgress').addEventListener('click', (e) => {
+      const part = (e.target as Element).closest<HTMLButtonElement>('button.ppPart');
+      if (part) this.go(this.partStep(Number(part.dataset.from), Number(part.dataset.to), part.dataset.section ? Number(part.dataset.section) : undefined));
+    });
     $('ppCards').addEventListener('click', (e) => {
       const card = (e.target as Element).closest<HTMLButtonElement>('button[data-mode]');
       if (card) this.go(this.activityStep(card.dataset.mode as PracticeMode));
@@ -227,6 +233,7 @@ export class PiecePage {
     const { step, stages, phrases, sessions, sections, coach, fresh } = await carryOn(this.library, piece, score, this.hands);
     if (id !== this.loadId) return;
     this.next = step;
+    this.sessions = sessions;
 
     $('ppSub').textContent = [piece.composer, `Learning: ${STYLE_NAMES[this.style].name}`, HANDS_TEXT[this.hands]].filter(Boolean).join(' · ');
     $('ppMap').textContent = mapWords(score);
@@ -241,8 +248,8 @@ export class PiecePage {
     $('ppCarryName').textContent = fresh ? '▶ Start learning' : '▶ Carry on';
     $('ppCarryNext').textContent = `${fresh ? 'First' : 'Next'}: ${stepWords(this.next, score, this.hands)}`;
     $('ppWhy').textContent = this.next.why;
-    // Casual: a tricky section (or Copy me on it), for the pupil to choose.
-    const offer = this.next.offer;
+    // Casual: Copy me on a tricky section, for the pupil to choose. (A tricky section to play is marked in the stars.)
+    const offer = this.next.offer?.activity === 'copy' ? this.next.offer : undefined;
     $('ppOffer').hidden = !offer || $('ppCarry').hidden;
     $('ppOfferWhy').textContent = offer?.why ?? '';
     $('ppOfferWhat').textContent = offer ? stepWords(offer, score, this.hands) : '';
@@ -261,12 +268,20 @@ export class PiecePage {
               const first = stages.findIndex((x) => x !== 'done');
               const stage = stages[i]!;
               const words = stage === 'done' ? '✓' : i === first ? STAGE_WORDS[stage] : '·';
-              return `<li${i === first ? ' class="now"' : ''}><b>Bars ${esc(score.measures[p.from]?.number ?? '')}–${esc(score.measures[p.to]?.number ?? '')}</b><span>${words}</span></li>`;
+              return `<li${i === first ? ' class="now"' : ''}><button type="button" class="ppPart" data-from="${p.from}" data-to="${p.to}" data-section="${p.sections[0] ?? ''}" aria-label="Practise bars ${esc(score.measures[p.from]?.number ?? '')} to ${esc(score.measures[p.to]?.number ?? '')} in Play in time"><b>Bars ${esc(score.measures[p.from]?.number ?? '')}–${esc(score.measures[p.to]?.number ?? '')}</b><span>${words}</span></button></li>`;
             })
             .join('')}<li class="muted">then Shape it${this.plan.shaped ? ' ✓' : ''} · Up to speed with the band</li></ul>`
         : '';
+    // Casual: the section the last run found hardest is marked tricky (a tap practises it), in place of a button.
+    const tricky = this.next.offer?.activity === 'along' ? this.next.offer.section : undefined;
     $('ppProgress').innerHTML =
-      (trail || `<ul>${progress.map((p) => `<li><b>${esc(sectionName(p.section))}</b>${stars(p.best)}</li>`).join('')}</ul>`) +
+      (trail ||
+        `<ul>${progress
+          .map(
+            (p) =>
+              `<li><button type="button" class="ppPart${p.section.index === tricky ? ' tricky' : ''}" data-from="${p.section.from}" data-to="${p.section.to}" data-section="${p.section.index}" aria-label="Practise ${esc(sectionName(p.section))} in Play in time"><b>${esc(sectionName(p.section))}</b>${p.section.index === tricky ? '<em>tricky</em>' : ''}${stars(p.best)}</button></li>`,
+          )
+          .join('')}</ul>`) +
       (learnt ? `<span class="muted">${learnt.learnt} of ${learnt.total} bars copied</span>` : '');
 
     const name = this.host.pupilName();
@@ -274,6 +289,20 @@ export class PiecePage {
       const info = MODES[mode];
       return `<li><button type="button" class="ppCard" data-mode="${mode}"><span class="modeIcon" aria-hidden="true">${info.icon}</span><span><b>${esc(info.name)}</b><span class="muted">${esc(modeLine(mode, name))}</span></span></button></li>`;
     }).join('');
+  }
+
+  /**
+   * A section or phrase the pupil tapped: Play in time on just those bars, at the speed it was last played in time
+   * (on its own or in a whole run), else Casual's 75% or the trail's 60%.
+   */
+  private partStep(from: number, to: number, section?: number): Step {
+    const covers = (run: Session) =>
+      run.hands === this.hands && run.mode === 'along' && !run.perform && (run.loopBars === null || (run.loopBars[0] <= from && run.loopBars[1] >= to));
+    const last = this.sessions.filter(covers).at(-1);
+    const speed = last ? last.speed : this.style === 'casual' ? 0.75 : 0.6;
+    const one = this.score?.measures[from]?.number;
+    const two = this.score?.measures[to]?.number;
+    return { activity: 'along', bars: [from, to], speed, section, why: from === to ? `Bar ${one} on its own` : `Bars ${one}–${two} on their own` };
   }
 
   /** One of the four activities, on the bars Carry on is working on (or from the start). */

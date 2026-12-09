@@ -12,6 +12,11 @@ export interface CopyMeHost {
   /** The hands the pupil plays. */
   learner: Hand[];
   coach: CopyMeCoach;
+  /**
+   * "Wait for me" in the pupil's turn: the music eases to a stop a little after a note they haven't played, and
+   * waits. A note it had to wait for counts as late, so passing still needs the notes in time.
+   */
+  waits?: () => boolean;
   /** The pupil's name, or null. */
   name(): string | null;
   say(text: string, tone: '' | 'good' | 'bad' | 'meh'): void;
@@ -45,6 +50,8 @@ export interface CopyMeHost {
 
 /** Silent turns in a row before Copy me stops and says it can't hear. */
 const SILENT_TURNS = 2;
+/** Waiting for the pupil's first note of a turn this long (seconds) with nothing heard: stop and say so. */
+const SILENT_WAIT = 4;
 
 /**
  * - example: PianOMG's loop.
@@ -104,6 +111,8 @@ export class CopyMeSession {
   /** Notes heard in the pupil's turn (and just after it), and silent turns in a row. */
   private heardInTry = 0;
   private silentTurns = 0;
+  /** When the music began waiting with nothing heard this turn (page clock, seconds), or null. */
+  private waitingSince: number | null = null;
 
   constructor(private readonly host: CopyMeHost) {
     const { player } = host;
@@ -210,6 +219,8 @@ export class CopyMeSession {
 
   private halt() {
     this.turn++;
+    this.host.player.holdAt(null);
+    this.waitingSince = null;
     this.stopping = false;
     this.host.player.setStopAtLoopEnd(false);
     window.clearTimeout(this.timer);
@@ -247,6 +258,7 @@ export class CopyMeSession {
         this.banner(this.who, 'pupil');
       }
       if (this.started && this.scorer && player.state === 'playing') this.scorer.update(at);
+      this.waitForPupil(at);
       // Just before the loop ends (before the player schedules going round): if the try so far would move
       // the pupil on (or slow down), stop at the end of it instead of going round into PianOMG's loop.
       const left = (loop.end - at) * (60 / Math.max(1, player.tempo.currentBpm));
@@ -264,6 +276,34 @@ export class CopyMeSession {
       if (at < this.lastPos - 1e-6) this.banner(null);
     }
     this.lastPos = at;
+  }
+
+  /**
+   * Wait for me, in the pupil's turn: hold the music at their next note in the chunk. Waiting with nothing heard
+   * at all this turn for a few seconds: perhaps the piano isn't reaching the app, so stop and say so.
+   */
+  private waitForPupil(at: number) {
+    const { player, coach, score } = this.host;
+    const scorer = this.scorer;
+    if (!scorer || !this.host.waits?.()) {
+      if (player.holdBeat !== null) player.holdAt(null);
+      return;
+    }
+    const chunk = coach.chunk;
+    const due = scorer.due(score.measures[chunk.from]?.start ?? 0);
+    const end = (score.measures[chunk.to]?.start ?? 0) + (score.measures[chunk.to]?.duration ?? 0);
+    if (!due || due.beat >= end - 1e-6 || at < (score.measures[chunk.from]?.start ?? 0) - 1e-6) player.holdAt(null);
+    else player.holdAt(due.beat, Math.min(scorer.waitBuffer(), due.next === null ? Infinity : (due.next - due.beat) * 0.6));
+    if (player.waiting && this.heardInTry === 0) {
+      const now = performance.now() / 1000;
+      this.waitingSince ??= now;
+      if (now - this.waitingSince >= SILENT_WAIT) {
+        this.waitingSince = null;
+        this.halt();
+        player.pause();
+        this.host.silent?.(true);
+      }
+    } else this.waitingSince = null;
   }
 
   /** PianOMG's loop plays everything; the pupil's loop leaves their part out, with a click. */
@@ -286,8 +326,9 @@ export class CopyMeSession {
     player.setLoopCountIn(0);
     this.heardInTry = 0;
     this.host.newTry?.();
-    const scorer = new FlowScorer(score, this.timeline(), { hands: learner });
+    const scorer = new FlowScorer(score, this.timeline(), { hands: learner, waiting: () => !!this.host.waits?.() && player.waiting });
     this.scorer = scorer;
+    this.waitingSince = null;
     if (this.host.result) {
       const show = this.host.result;
       const chunk = this.host.coach.chunk;
@@ -329,6 +370,7 @@ export class CopyMeSession {
   /** The pupil's loop ends `left` seconds from now: mark it once a late last note has had a moment. */
   private finishTry(left: number) {
     const { player } = this.host;
+    player.holdAt(null);
     this.endedAt = performance.now() / 1000 + left;
     this.phase = 'judging';
     this.lastPos = player.position;

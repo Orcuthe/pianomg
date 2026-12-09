@@ -171,7 +171,9 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       return copying;
     };
 
-    // Each hand on its own first, where both hands play and a hand has a real part: Copy me, then the notes.
+    // Each hand on its own first, where both hands play and a hand has a real part: Copy me. Copy me passes only
+    // with the notes right and in time, so no separate Learn the notes step follows it (it's the fallback when
+    // Play in time finds wrong notes).
     const separate = !along.length && !noneFromScratch ? separateHands(input, p) : [];
     let alone: Step | null = null;
     for (const h of separate) {
@@ -179,8 +181,6 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       const copying = copyStep(input.handCopy?.[h], h);
       if (copying) {
         alone = { ...copying, hands: h, why: `${word} alone: ${copying.why[0]!.toLowerCase()}${copying.why.slice(1)}` };
-      } else if (!runsOn(sessions, h, 'wait', p.from, p.to).some((r) => r.score >= GOOD)) {
-        alone = { activity: 'wait', bars: [p.from, p.to], speed: 1, hands: h, section: mine[0], why: `${word} alone: every note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' };
       }
       if (alone) {
         take(alone, p.index, h);
@@ -206,11 +206,9 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       continue;
     }
 
-    // Hands together: the notes over the whole phrase, at the pupil's own pace.
-    if (!along.length && !noneFromScratch && !notes.some((r) => r.score >= GOOD)) {
-      take({ activity: 'wait', bars: [p.from, p.to], speed: 1, section: mine[0], why: `${hands === 'both' ? 'Hands together: e' : 'E'}very note right in ${words}, at your own pace`, goal: 'Every note right: 90% or more and this step is done.' }, p.index, 'notes');
-      continue;
-    }
+    // Hands together, after each hand alone: no Copy me with both, so the first go together is Play in time slowly,
+    // which waits for the pupil below full speed (the ladder below starts there).
+    const together = separate.length > 0 && hands === 'both';
 
     // Each tricky spot in the phrase on its own, in time, slowly.
     if (!allSecured) {
@@ -229,7 +227,8 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     // Up to speed: the phrase in time, a step faster after each good run.
     const atFull = lastAlong && lastAlong.score >= GOOD && lastAlong.run.speed >= 0.995;
     if (!atFull) {
-      take(ladder(input, p, lastAlong, allSecured ? 0.9 : noneFromScratch ? 0.7 : SLOWEST), p.index, 'inTime');
+      const step = ladder(input, p, lastAlong, allSecured ? 0.9 : noneFromScratch ? 0.7 : SLOWEST);
+      take(together && !lastAlong ? { ...step, why: `Hands together, slowly: ${words} in time, and the music waits for you` } : step, p.index, 'inTime');
       continue;
     }
 
