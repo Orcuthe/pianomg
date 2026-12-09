@@ -187,7 +187,7 @@ async function start() {
   function applyDeviceTiming() {
     if (timingBusy) return;
     const device = nowDevice();
-    if (device) listening.setLatency(device.kind, timingFor(device, prefs.deviceTimings, prefs.latency));
+    if (device) listening.setLatency(device.kind, timingFor(device, prefs.deviceTimings, prefs.latency, { now: audio.soundDelay, reported: audio.reportedDelay }));
     const offer = shouldOfferCheck(device, prefs.deviceTimings, prefs.timingDeclined);
     $('timingAsk').hidden = !offer;
     if (offer)
@@ -204,7 +204,7 @@ async function start() {
     const key = device ? deviceKey(device) : null;
     prefs = await library.savePrefs({
       latency: { ...prefs.latency, [kind]: seconds },
-      deviceTimings: key && device ? { ...prefs.deviceTimings, [key]: { ...device, seconds, at: Date.now() } } : prefs.deviceTimings,
+      deviceTimings: key && device ? { ...prefs.deviceTimings, [key]: { ...device, seconds, at: Date.now(), soundDelay: audio.soundDelay } } : prefs.deviceTimings,
       timingDeclined: prefs.timingDeclined.filter((k) => k !== key),
     });
   }
@@ -454,6 +454,7 @@ async function start() {
     audio.soundDelaySet = seconds;
     renderSettings();
     offerLineUp();
+    applyDeviceTiming();
   }
 
   /**
@@ -506,6 +507,7 @@ async function start() {
   $('syncAuto').addEventListener('click', async () => {
     prefs = await library.savePrefs({ soundDelay: null });
     audio.soundDelaySet = null;
+    applyDeviceTiming();
     renderSettings();
   });
   const ms = (s: number) => `${Math.round(s * 1000)} ms`;

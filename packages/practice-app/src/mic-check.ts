@@ -138,7 +138,9 @@ export async function runMicCheck(
 export async function clickTest(listening: ListeningSwitch, expected?: number): Promise<{ taps: { clicks: number[]; times: number[] }; heard: number }> {
   const ctx = audio.ensure();
   const first = ctx.currentTime + 1;
-  const pageOffset = performance.now() / 1000 - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0);
+  // Each click as heard: the sound delay (as lined up, else as the device reports) is the speaker's, not the
+  // piano's, so it isn't counted in the piano's (or microphone's) own delay.
+  const pageOffset = performance.now() / 1000 - ctx.currentTime + audio.soundDelay;
   const clicks: number[] = [];
   for (let i = 0; i < CLICKS; i++) {
     audio.click.click(first + i * CLICK_BEAT, i % 4 === 0);

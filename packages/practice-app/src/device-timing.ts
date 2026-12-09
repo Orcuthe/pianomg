@@ -15,6 +15,11 @@ export interface DeviceTiming {
   seconds: number;
   /** When it was checked (ms since 1970). */
   at: number;
+  /**
+   * The sound delay taken off when it was checked (seconds). Absent for checks from before: they took off the
+   * delay the device reported.
+   */
+  soundDelay?: number;
 }
 
 /** Saved timings, keyed by `deviceKey`. */
@@ -38,8 +43,18 @@ export function currentDevice(mode: string, pianos: readonly string[], micLabel:
  * The delay to allow for with a device: its own, if it has been checked, otherwise the last one
  * measured for that kind of input (as the app did before it knew one device from another).
  */
-export function timingFor(device: TimingDevice, saved: DeviceTimings, fallback: Record<TimedInput, number>): number {
-  return saved[deviceKey(device)]?.seconds ?? fallback[device.kind];
+export function timingFor(
+  device: TimingDevice,
+  saved: DeviceTimings,
+  fallback: Record<TimedInput, number>,
+  sound: { now: number; reported: number } = { now: 0, reported: 0 },
+): number {
+  const entry = saved[deviceKey(device)];
+  // A check measures the whole round trip less the sound delay of the day: if that delay has since been lined up
+  // differently, the device's own delay is what's left over now.
+  // (Unknown for older checks: the delay the device reports now, if it can say yet.)
+  const before = entry?.soundDelay ?? (sound.reported || sound.now);
+  return Math.max(0, (entry?.seconds ?? fallback[device.kind]) + before - sound.now);
 }
 
 /** Whether to offer the timing check: only for a device never checked, and only until "Not now". */

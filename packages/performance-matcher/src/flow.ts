@@ -55,10 +55,16 @@ export interface PlayerClock {
  * A timeline from a player. `now` must be the clock heard notes use: `performance.now() / 1000` by default.
  * The player's own audio clock is different, so this converts by asking "where is the player right now?".
  */
-export function playerTimeline(player: PlayerClock, now: () => number = () => performance.now() / 1000): Timeline {
+export function playerTimeline(
+  player: PlayerClock,
+  now: () => number = () => performance.now() / 1000,
+  soundDelay: () => number = () => 0,
+): Timeline {
   const spb = () => 60 / Math.max(1, player.tempo.currentBpm);
   return {
-    beatAt: (time) => player.position - (now() - time) / spb(),
+    // Where the music was, as heard, when the note was played: the pupil plays with what they hear, and the sound
+    // takes `soundDelay` seconds to leave the device's speaker.
+    beatAt: (time) => player.position - (now() - time + soundDelay()) / spb(),
     secondsPerBeat: spb,
   };
 }

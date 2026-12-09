@@ -268,3 +268,13 @@ describe('reports', () => {
     expect(r.summary).toContain('bar 2 at 75% speed');
   });
 });
+
+describe('playerTimeline', () => {
+  it('times notes against the music as heard, allowing for the sound delay', () => {
+    const player = { position: 8, tempo: { currentBpm: 120 } };
+    expect(playerTimeline(player, () => 10).beatAt(10)).toBe(8);
+    // Half a beat of sound delay at 120 bpm: a note played now was with the music half a beat back.
+    expect(playerTimeline(player, () => 10, () => 0.25).beatAt(10)).toBe(7.5);
+  });
+});
+

@@ -33,3 +33,18 @@ describe('timing for each device', () => {
     expect(savedDevices(saved).map((d) => d.key)).toEqual(['piano:Roland FP-30X', 'mic:Phone microphone']);
   });
 });
+
+describe('timingFor and the sound delay', () => {
+  const device = { kind: 'piano' as const, name: 'FP-10' };
+  const saved = (soundDelay?: number) => ({ [deviceKey(device)]: { ...device, seconds: 0.08, at: 1, ...(soundDelay === undefined ? {} : { soundDelay }) } });
+  it('keeps a check as it was while the sound delay is the same', () => {
+    expect(timingFor(device, saved(0.05), { piano: 0, mic: 0 }, { now: 0.05, reported: 0.05 })).toBeCloseTo(0.08);
+  });
+  it('allows for a sound delay lined up since: the rest of the round trip is the piano', () => {
+    expect(timingFor(device, saved(0.02), { piano: 0, mic: 0 }, { now: 0.06, reported: 0.02 })).toBeCloseTo(0.04);
+    // An older check took off the delay the device reports.
+    expect(timingFor(device, saved(), { piano: 0, mic: 0 }, { now: 0.06, reported: 0.02 })).toBeCloseTo(0.04);
+    expect(timingFor(device, saved(0.0), { piano: 0, mic: 0 }, { now: 0.2, reported: 0 })).toBe(0);
+  });
+});
+
