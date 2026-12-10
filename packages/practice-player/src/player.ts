@@ -281,6 +281,10 @@ export class PracticePlayer {
    * learner: hold at the note they are due to play, and move the hold on when they play it.
    */
   holdAt(beat: number | null, buffer = 0): void {
+    // The same hold again (callers may set it every frame): nothing to change, and the music's easing towards
+    // the stop must carry on, not start again at full speed.
+    const next = beat === null ? null : clamp(beat, 0, this.score.duration);
+    if (next === this.hold && (next === null || Math.abs(Math.max(0, buffer) - this.holdBuffer) < 1e-9)) return;
     const was = this.activeHold();
     const waiting = was !== null && this.waiting;
     // Moved on (or let go) while easing past the old hold: back to full speed from here.

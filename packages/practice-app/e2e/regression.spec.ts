@@ -252,11 +252,6 @@ test.describe('speed and the learning style', () => {
 test.describe('Show Me and Perform are Play Along runs', () => {
   test('"I’ve already started" plays along At My Own Pace, marked as it goes', async ({ page }) => {
     await openPiece(page);
-    // Right hand only (its first notes are on the letter keys), chosen before the run: changing hands restarts it.
-    const id = await page.evaluate(() => location.hash.split('/').pop());
-    await page.evaluate(`window.__pianomg.library.saveSettings(${JSON.stringify(id)}, { youPlay: 'right' })`);
-    await page.evaluate(() => (location.hash = '#/'));
-    await page.evaluate((pid) => (location.hash = `#/piece/${pid}`), id);
     await page.locator('#ppStyleAsk button[data-style=traditional]').click();
     await page.locator('#ppStartedAsk button[data-started=bit]').click();
     await page.locator('#ppCarry').click();
@@ -265,8 +260,14 @@ test.describe('Show Me and Perform are Play Along runs', () => {
     expect(await app(page, (a) => [a.practice.mode, a.practice.settings.ownPace, a.practice.player.speed, !!a.practice.showMe])).toEqual(['along', true, 0.8, true]);
     await page.click('#playButton');
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await expect.poll(() => app(page, (a) => a.practice.player.position), { timeout: 30_000 }).toBeGreaterThan(7.5);
-    await page.keyboard.press('KeyD');
+    // At My Own Pace: the music waits at the first note due (whichever hands the run is for). Play it.
+    await expect.poll(() => app(page, (a) => a.practice.player.waiting), { timeout: 30_000 }).toBe(true);
+    await app(page, (a) => {
+      const scorer = a.practice.scorer;
+      const due = scorer.due(0);
+      for (const n of scorer.expected.filter((e: { start: number; id: string }) => Math.abs(e.start - due.beat) < 1e-6 && !scorer.matched.has(e.id)))
+        a.practice.heard({ type: 'on', midi: n.pitch.midi, velocity: 80, time: performance.now() / 1000 });
+    });
     // Marked on the music as it goes, as in any Play Along run.
     await expect.poll(() => app(page, (a) => a.practice.sheet.marked.length)).toBeGreaterThan(0);
     await page.click('#showMeStop');

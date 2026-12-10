@@ -1,12 +1,17 @@
-// Checks that the built package loads in plain Node (ESM) and runs Wait mode through a piece.
+// Checks that the built package loads in plain Node (ESM) and marks a play-along run through a piece.
 import { readFileSync } from 'node:fs';
 import { loadScore } from '@pianomg/score-model';
-import { WaitMode, waitReport } from '../dist/index.js';
+import { FlowScorer, flowReport } from '../dist/index.js';
 
 const score = loadScore(readFileSync(new URL('../../score-model/test/fixtures/test-piece.musicxml', import.meta.url)));
-const wait = new WaitMode(score);
-let t = 0;
-while (!wait.finished) for (const midi of wait.waitingFor) wait.heard({ midi, time: (t += 0.5) });
-const report = waitReport(score, wait.results);
+// A steady 1 beat per second: play every note exactly on time.
+let now = 0;
+const scorer = new FlowScorer(score, { beatAt: (time) => time, secondsPerBeat: () => 1 });
+for (const n of score.notes) {
+  now = n.start;
+  scorer.heard({ midi: n.pitch.midi, time: now });
+}
+scorer.finish();
+const report = flowReport(score, scorer.results);
 if (report.overall !== 100) throw new Error(`expected a perfect run, got ${report.overall}`);
-console.log(`smoke ok: ${wait.allSteps.length} steps, ${report.summary}`);
+console.log(`smoke ok: ${scorer.results.length} notes, ${report.summary}`);

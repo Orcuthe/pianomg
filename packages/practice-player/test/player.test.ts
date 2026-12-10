@@ -457,6 +457,17 @@ describe('holding for the learner (Wait mode)', () => {
     expect(player.position).toBeCloseTo(1.5);
   });
 
+  it('with a buffer, keeps slowing when the same hold is set again and again (as Play Along does every frame)', () => {
+    player.holdAt(1, 0.5);
+    player.play();
+    for (let t = 0.6; t <= 4; t += 0.02) {
+      advanceTo(t);
+      player.holdAt(1, 0.5);
+    }
+    expect(player.waiting).toBe(true);
+    expect(player.position).toBeCloseTo(1.5);
+  });
+
   it('with a buffer, a note played a little late keeps the music going, at full speed again', () => {
     player.holdAt(1, 0.5);
     player.play();
