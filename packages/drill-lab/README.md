@@ -2,7 +2,7 @@
 
 A note-reading RPG for young pianists, and the place the PianOMG drill engine is tried on a real piano.
 
-It runs as one offline web page, and as its own Android app, **KeyQuest**, through [Capacitor](https://capacitorjs.com/). Part of [PianOMG](../../README.md). MIT licensed. Not published to npm.
+It is built as one offline web page, which PianOMG opens from its KeyQuest button (on the web and in PianOMG's Android app). Part of [PianOMG](../../README.md). MIT licensed. Not published to npm.
 
 ## What it does
 
@@ -27,18 +27,8 @@ Then open `packages/drill-lab/dist/index.html`. It is one self-contained file an
 
 A digital piano needs Chrome or Edge (Web MIDI). The microphone needs the page to be opened from a web address or a file, not inside another app.
 
-## Android app
+## In PianOMG
 
-The app's icon, a steel shield with a gold-inlaid quaver, is built from `design/icons` (see `design/icons/make-icons.py`).
+KeyQuest lives inside PianOMG (December 2026): PianOMG's build copies `dist/index.html` in and opens it from its KeyQuest button. There is no separate KeyQuest app any more, and CI no longer builds one.
 
-CI builds a debug APK of KeyQuest, `KeyQuest-debug.apk`, for every pull request (in the `keyquest-android-debug` download on the run's Summary page). It installs alongside the PianOMG practice app.
-
-In the app, a digital piano connects by USB cable (an OTG adapter on most tablets) through [`@pianomg/native-midi`](../native-midi), because Android's WebView has no Web MIDI. The microphone asks for permission the first time it is chosen.
-
-To build it yourself (needs the Android SDK and Java 21):
-
-```sh
-pnpm build
-cd packages/drill-lab && npx cap sync android
-cd android && ./gradlew assembleDebug
-```
+Progress from the old KeyQuest app carries over: in the old app, Settings › "Move to PianOMG" gives a code; in KeyQuest inside PianOMG, Settings › "Bring progress from the KeyQuest app" takes it, and asks who each player is.

@@ -53,7 +53,7 @@ Put first by Sam on 7 December 2026, ahead of the rest of the one-app plan. Blue
 
 Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai/artifact/ErXE4mtGaGgx1yDk21MkXo) (7 December 2026), from Sam's Traditional learning path assessment and his KeyQuest evolution notes. Decided:
 
-- **One app**: KeyQuest sits inside PianOMG behind a KeyQuest button (visible by default; a parent can hide it), sharing pupils, pieces, input and the note record. The KeyQuest app is retired once progress is merged. Nothing is shared between siblings: each pupil has their own quests.
+- **One app**: KeyQuest sits inside PianOMG behind a KeyQuest button (visible by default; a parent can hide it), sharing pupils, pieces, input and the note record. The separate KeyQuest app is retired: progress carries over by code (old app: Settings › "Move to PianOMG"; inside PianOMG: Settings › "Bring progress from the KeyQuest app"), and CI stopped building its APK on 10 December 2026. Nothing is shared between siblings: each pupil has their own quests.
 - **Starting a piece**: Traditional asks "Have you started learning this?"; if so, one Show me play-through at 80% (no stopping, no live marks, "That's as far as I've got") sets where each section starts.
 - **Show me, Play it through, Perform**: one play of the piece with less support each time; Perform (count-in only, no app playing, no live marks, keep going through slips, a cold run, recording) is also KeyQuest's boss fight.
 - **A shared diagnostic engine**: from the score (map, repeats, a probably-hardest bar, tie-safe loops, unpitched notes as taps) and from the playing (why a section went wrong: notes, rhythm, one hand, a join, speed, recovery), choosing the fix.

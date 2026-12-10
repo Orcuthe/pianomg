@@ -2,7 +2,7 @@
   "name": "@pianomg/drill-lab",
   "version": "0.1.0",
   "private": true,
-  "description": "KeyQuest: note-reading drills on a grand stave, as an offline web page and an Android app. Played on a digital piano (USB MIDI), an acoustic piano through the microphone, or the screen. Runs on @pianomg/drill-engine.",
+  "description": "KeyQuest: note-reading drills and games on a grand stave, built as one offline page that PianOMG opens from its KeyQuest button. Played on a digital piano, an acoustic piano through the microphone, or the screen. Runs on @pianomg/drill-engine.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -26,8 +26,6 @@
     "vexflow": "5.0.0"
   },
   "devDependencies": {
-    "@capacitor/android": "8.6.2",
-    "@capacitor/cli": "8.6.2",
     "@types/node": "^22.10.0",
     "esbuild": "0.25.10",
     "happy-dom": "^21.0.4",

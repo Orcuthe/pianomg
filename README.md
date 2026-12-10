@@ -43,7 +43,7 @@ Each package's README shows how to use it. They are ES modules with TypeScript t
 
 Build, then open [`packages/practice-app/dist/index.html`](packages/practice-app) in a browser: it is the whole app in one offline page. CI also builds an Android debug APK for every pull request. [`examples/demo`](examples/demo) is the simpler page used to try phases 1 to 3.
 
-The drill lab, [`packages/drill-lab/dist/index.html`](packages/drill-lab), is a second offline page: note-reading drills on a grand stave. CI also builds it as its own Android app, KeyQuest.
+The drill lab, [`packages/drill-lab/dist/index.html`](packages/drill-lab), is KeyQuest: note-reading drills and games on a grand stave. PianOMG opens it from its KeyQuest button; there is no separate KeyQuest app any more.
 
 See [ROADMAP.md](ROADMAP.md) for what's built, what's next and the ideas parked for later.
 
