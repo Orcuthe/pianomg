@@ -15,6 +15,12 @@ export interface Shared {
   current: string | null;
   /** PianOMG's input: KeyQuest uses the same. */
   input: 'piano' | 'mic' | 'keys' | 'off';
+  /**
+   * How late a note played in time with what is heard arrives, in seconds, for that input: the sound's delay
+   * reaching the pupil and the piano's (or microphone's) own, from PianOMG's timing check. `checked` is false while
+   * either is still a guess. KeyQuest uses it rather than a check of its own.
+   */
+  timing?: { seconds: number; checked: boolean };
 }
 
 const KEY = 'pianomg-shared';
@@ -32,7 +38,9 @@ export function readShared(): Shared | null {
     if (!d || !Array.isArray(d.pupils)) return null;
     const pupils = d.pupils.filter((p): p is SharedPupil => !!p && typeof p.id === 'string' && typeof p.name === 'string');
     const input = d.input === 'piano' || d.input === 'mic' || d.input === 'keys' || d.input === 'off' ? d.input : 'keys';
-    return { pupils, current: typeof d.current === 'string' ? d.current : null, input };
+    const t = d.timing;
+    const timing = t && typeof t.seconds === 'number' && Number.isFinite(t.seconds) ? { seconds: Math.max(0, t.seconds), checked: !!t.checked } : undefined;
+    return { pupils, current: typeof d.current === 'string' ? d.current : null, input, ...(timing ? { timing } : {}) };
   } catch {
     return null;
   }

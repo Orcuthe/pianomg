@@ -174,7 +174,7 @@ async function start() {
     $('inputAbout').textContent = INPUT_ABOUT[kind];
     $('pianoCard').hidden = kind !== 'midi';
     $('micCheck').hidden = kind !== 'mic';
-    $('timingCard').hidden = kind !== 'midi' && kind !== 'mic';
+    // The timing check shows for every input: lining up the sound matters on the screen keys too.
     showIndicator();
   }
   showInputParts();
@@ -195,7 +195,7 @@ async function start() {
     if (offer)
       $('timingAskText').textContent =
         device.kind === 'piano'
-          ? `New piano: ${device.name}. A 20-second timing check helps Play along judge your timing fairly.`
+          ? `New piano: ${device.name}. A 20-second timing check helps Play Along (and KeyQuest) judge your timing fairly.`
           : `New microphone: ${device.name}. The microphone check (about 20 seconds) helps the app hear you and judge your timing fairly.`;
   }
   listening.onDevices(() => applyDeviceTiming());
@@ -222,10 +222,15 @@ async function start() {
     go('settings');
     // Once Settings is showing, start the right check: the microphone check measures the timing too.
     requestAnimationFrame(() => {
-      $<HTMLDetailsElement>('advanced').open = true;
-      const card = device?.kind === 'mic' ? 'micCheck' : 'timingCard';
-      $(card).scrollIntoView({ behavior: 'smooth', block: 'center' });
-      $(device?.kind === 'mic' ? 'micCheckStart' : 'checkTiming').click();
+      if (device?.kind === 'mic') {
+        $<HTMLDetailsElement>('advanced').open = true;
+        $('micCheck').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $('micCheckStart').click();
+        return;
+      }
+      openTimingCard();
+      // Never lined up on this tablet: both steps; otherwise just this piano.
+      void timingCheck(prefs.soundDelay ? ['input'] : ['sound', 'input']);
     });
   });
 
@@ -427,13 +432,8 @@ async function start() {
     $<HTMLSelectElement>('set-sheetLayout').value = prefs.sheetLayout;
     for (const key of LOOK_KEYS) $<HTMLInputElement>(`set-${key}`).checked = prefs.look[key];
     showSuggestChoice();
-    const device = nowDevice();
-    const own = device ? prefs.deviceTimings[deviceKey(device)] : undefined;
-    $('latencyNow').textContent = !device
-      ? 'Connect a digital piano or choose Microphone under Input, then check its timing.'
-      : own
-        ? `Listening to ${deviceWords(device)}: ${ms(own.seconds)} behind, checked ${timeAgo(own.at)}. Start checks it again.`
-        : `Listening to ${deviceWords(device)}, not checked yet. Start checks it.`;
+    $('timingSummary').textContent = timingWords();
+    $<HTMLButtonElement>('checkTiming').hidden = !nowDevice();
     $('deviceTimings').innerHTML = savedDevices(prefs.deviceTimings)
       .map(
         (t) => `<li><span><b>${esc(t.name)}</b><span class="muted">${t.kind === 'piano' ? 'Piano' : 'Microphone'}, ${ms(t.seconds)} behind, checked ${esc(timeAgo(t.at))}</span></span>
@@ -443,22 +443,45 @@ async function start() {
     const check = prefs.micCheck;
     $('micCheckLast').textContent = check ? `Last checked ${timeAgo(check.at)} with ${check.micLabel}.` : 'Not checked yet.';
     $('micCheckReset').hidden = !check;
-    const sync = prefs.soundDelay;
-    $('syncNow').textContent = sync
-      ? `Lined up ${timeAgo(sync.at)}: the sound takes ${ms(sync.seconds)} to reach you, and the marker allows for it.`
-      : `Not lined up yet: the marker allows for the ${ms(audio.reportedDelay)} this tablet reports.`;
-    $('syncAuto').hidden = !sync;
+    $('syncAuto').hidden = !prefs.soundDelay;
   }
 
-  /** Line up the sound and the picture, and keep what was found for this tablet. */
-  async function lineUpSound() {
+  /** Where the timing stands, in a line: "Sound: lined up, 180 ms late · Roland FP-10: 35 ms late". */
+  function timingWords(): string {
+    const sync = prefs.soundDelay;
+    const reported = audio.reportedDelay;
+    const sound = sync ? `Sound: lined up, ${ms(sync.seconds)} late` : `Sound: not lined up yet${reported > 0 ? ` (the tablet says ${ms(reported)})` : ''}`;
+    const device = nowDevice();
+    if (!device) return listening.mode === 'keys' ? `${sound} · Screen keys: nothing more to check` : `${sound} · Piano: connect it (or choose the microphone) under Input to check it`;
+    const own = prefs.deviceTimings[deviceKey(device)];
+    const name = device.kind === 'piano' ? device.name : 'Microphone';
+    return `${sound} · ${name}: ${own ? `${ms(own.seconds)} late, checked ${timeAgo(own.at)}` : 'not checked yet'}`;
+  }
+
+  /** The timing check: line up the sound, then (with a piano or microphone) the eight clicks. */
+  async function timingCheck(steps: Array<'sound' | 'input'> = ['sound', 'input']) {
+    if (steps.includes('sound')) {
+      $('timingResult').textContent = 'First, the sound…';
+      if (!(await lineUpSound())) {
+        $('timingResult').textContent = '';
+        return;
+      }
+    }
+    if (steps.includes('input') && nowDevice()) await checkInputTiming();
+    else $('timingResult').textContent = 'Done.';
+    renderSettings();
+  }
+
+  /** Line up the sound and the picture, and keep what was found for this tablet. True if it was saved. */
+  async function lineUpSound(): Promise<boolean> {
     const seconds = await lineUp(audio.soundDelay);
-    if (seconds === null) return;
+    if (seconds === null) return false;
     prefs = await library.savePrefs({ soundDelay: { seconds, reported: audio.reportedDelay, at: Date.now() }, soundDelayDeclined: false });
     audio.soundDelaySet = seconds;
     renderSettings();
     offerLineUp();
     applyDeviceTiming();
+    return true;
   }
 
   /**
@@ -478,13 +501,15 @@ async function start() {
   listening.onStatus(() => offerLineUp());
   $('syncAskYes').addEventListener('click', () => {
     $('syncAsk').hidden = true;
-    void lineUpSound();
+    openTimingCard();
+    void timingCheck();
   });
   $('syncAskNo').addEventListener('click', async () => {
     $('syncAsk').hidden = true;
     prefs = await library.savePrefs({ soundDelayDeclined: true });
   });
-  $('syncStart').addEventListener('click', () => void lineUpSound());
+  $('syncStart').addEventListener('click', () => void timingCheck(['sound']));
+  $('timingStart').addEventListener('click', () => void timingCheck());
 
   // Battery: the sound engine rests when silent, unless the music is playing or the microphone is listening.
   audio.keepRunning = () => practice.busy || listening.mode === 'mic';
@@ -535,7 +560,11 @@ async function start() {
   }
   showKeyquestLink();
   $('toKeyquest').addEventListener('click', () => {
-    writeShared({ pupils: prefs.pupils.map((p) => ({ id: p.id, name: p.name })), current: prefs.pupil, input: prefs.listening });
+    // The timing too: KeyQuest uses PianOMG's timing check, not one of its own.
+    const device = nowDevice();
+    const input = device ? timingFor(device, prefs.deviceTimings, prefs.latency, { now: audio.soundDelay, reported: audio.reportedDelay }) : 0;
+    const checked = !!prefs.soundDelay && (!device || !!prefs.deviceTimings[deviceKey(device)]);
+    writeShared({ pupils: prefs.pupils.map((p) => ({ id: p.id, name: p.name })), current: prefs.pupil, input: prefs.listening, timing: { seconds: input + audio.soundDelay, checked } });
   });
   $<HTMLInputElement>('set-keyquest').checked = prefs.keyquest;
   $<HTMLInputElement>('set-keyquest').addEventListener('change', async (e) => {
@@ -639,7 +668,19 @@ async function start() {
   });
 
   // Timing check: eight clicks; the learner plays any note on each. The typical gap is the input's delay.
-  $('checkTiming').addEventListener('click', async () => {
+  /** Open the timing check in Settings (it is under Advanced). */
+  function openTimingCard() {
+    go('settings');
+    $<HTMLDetailsElement>('advanced').open = true;
+    requestAnimationFrame(() => $('timingCard').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+  // KeyQuest's Settings send pupils here for the timing check.
+  if (new URLSearchParams(location.search).has('timing')) requestAnimationFrame(() => openTimingCard());
+
+  $('checkTiming').addEventListener('click', () => void timingCheck(['input']));
+
+  /** The eight clicks: how late this piano or microphone is, kept for it. */
+  async function checkInputTiming() {
     const input = listening.mode === 'mic' ? 'mic' : listening.mode === 'piano' ? 'piano' : null;
     if (!input) {
       $('timingResult').textContent = 'Choose Digital piano (MIDI) or Microphone under Input first, then check the timing.';
@@ -669,7 +710,7 @@ async function start() {
     applyDeviceTiming();
     $('timingResult').textContent = `Done. ${device ? (device.kind === 'piano' ? device.name : 'The microphone') : `Your ${input === 'mic' ? 'microphone' : 'digital piano'}`} is ${ms(value)} behind, and the app now allows for it.`;
     renderSettings();
-  });
+  }
 
   $('resetData').addEventListener('click', async (e) => {
     const button = e.target as HTMLButtonElement;
