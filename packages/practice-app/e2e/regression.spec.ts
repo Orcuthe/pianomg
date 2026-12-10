@@ -326,6 +326,8 @@ test.describe('a wobbling sound delay (Bluetooth on Android)', () => {
     });
     // One figure while it wobbles; a real change (headphones on) still comes through.
     expect(seen).toEqual([1, 0.3]);
+  });
+});
 
 test.describe('one timing check', () => {
   test('Start lines up the sound (then the piano, when there is one), and says where things stand', async ({ page }) => {
