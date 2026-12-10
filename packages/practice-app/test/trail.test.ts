@@ -44,7 +44,7 @@ describe('the Traditional trail, on Hip-hop', () => {
     const copied = { copy: { from: 8, to: 9, speed: 0.6, finished: false } };
     expect(trailStep(input(copied))).toMatchObject({ activity: 'rhythm', bars: [0, 7], speed: 0.8 });
     expect(trailStages(input(copied))[0]).toBe('rhythm');
-    // Not done until "Great!"; then in time (Copy me has proved the notes).
+    // Not done until "Great!"; then in time (Copy Me has proved the notes).
     expect(trailStep(input({ ...copied, rhythm: { [rhythmKey('both', 0, 7)]: 80 } })).activity).toBe('rhythm');
     expect(trailStep(input({ ...copied, rhythm: { [rhythmKey('both', 0, 7)]: 92 } })).activity).toBe('along');
     // Kept per hands: the right hand alone taps its own rhythm.
@@ -55,7 +55,7 @@ describe('the Traditional trail, on Hip-hop', () => {
     expect(trailStep(input({ copy: { from: 8, to: 9, speed: 0.6, finished: false }, rhythmic: new Set() }))).toMatchObject({ activity: 'along', bars: [3, 3] });
   });
 
-  it('has no Learn the notes step after Copy me: Copy me passes only with the notes right and in time', () => {
+  it('has no Learn the Notes step after Copy Me: Copy Me passes only with the notes right and in time', () => {
     const step = trailStep(input({ copy: { from: 8, to: 9, speed: 0.6, finished: false }, rhythm: { [rhythmKey('both', 0, 7)]: 95 } }));
     expect(step.activity).not.toBe('wait');
   });
@@ -90,7 +90,7 @@ describe('the Traditional trail, on Hip-hop', () => {
   });
 
   it('says when it skips music already known, and gives each step its pass rule', () => {
-    // Copy me has reached bars 21-22; next, 27-30, after 23-26 (the opening again).
+    // Copy Me has reached bars 21-22; next, 27-30, after 23-26 (the opening again).
     const doneUpTo22 = [
       ...firstPhrase(),
       run('wait', 8, 15, 95), run('along', 8, 15, 95), run('along', 7, 8, 95), run('along', 7, 8, 95),
@@ -141,11 +141,11 @@ describe('the Traditional trail: each hand on its own, then together', () => {
   });
 
   it('then the right hand’s notes, then the left hand the same way, then together', () => {
-    // Copy me proves the notes: straight on to the left hand.
+    // Copy Me proves the notes: straight on to the left hand.
     const rightDone = real({ handCopy: { right: copied } });
     expect(trailStep(rightDone)).toMatchObject({ activity: 'copy', hands: 'left' });
     expect(trailStages(rightDone)[0]).toBe('left');
-    // Both hands learnt: no Copy me together; the rhythm, then together slowly in time (the music waits).
+    // Both hands learnt: no Copy Me together; the rhythm, then together slowly in time (the music waits).
     const both = real({ handCopy: { right: copied, left: copied } });
     expect(trailStep(both)).toMatchObject({ activity: 'rhythm', bars: [0, 7] });
     const step = trailStep({ ...both, rhythm: { [rhythmKey('both', 0, 7)]: 95 } });

@@ -1,6 +1,6 @@
 import { parseMusicXml } from '@pianomg/score-model';
 import { describe, expect, it } from 'vitest';
-import { FlowScorer, WaitMode, buildSteps, flowReport, playerTimeline, waitReport, type NoteResult, type Timeline } from '../src/index.js';
+import { FlowScorer, buildSteps, flowReport, playerTimeline, type NoteResult, type Timeline } from '../src/index.js';
 
 // Three bars of 4/4 at 120 bpm (0.5 s a beat).
 // Bar 1: right C5 D5 E5 F5 over a left C3+G3 chord (whole). Bar 2: right G5 (whole), left E3. Bar 3: right C5 E5 (halves), left C3.
@@ -21,74 +21,6 @@ describe('steps', () => {
     expect(buildSteps(score).map((s) => s.keys)).toEqual([[C3, G3, C5], [D5], [E5], [F5], [E3, G5], [C3, C5], [E5]]);
     expect(buildSteps(score, { hands: ['left'] }).map((s) => s.keys)).toEqual([[C3, G3], [E3], [C3]]);
     expect(buildSteps(score, { hands: ['right'], bars: [1, 1] }).map((s) => [s.beat, s.keys])).toEqual([[4, [G5]]]);
-  });
-});
-
-describe('Wait mode', () => {
-  const play = (w: WaitMode, midi: number, time = 0) => w.heard({ midi, time });
-
-  it('waits for every note of a chord, in any order', () => {
-    const w = new WaitMode(score);
-    expect(w.waitingFor).toEqual([C3, G3, C5]);
-    expect(play(w, C5)).toBe('correct');
-    expect(play(w, G3)).toBe('correct');
-    expect(w.position).toBe(0);
-    expect(play(w, C3)).toBe('correct');
-    expect(w.position).toBe(1);
-    expect(w.waitingFor).toEqual([D5]);
-  });
-
-  it('counts wrong notes without moving on, and forgives repeats', () => {
-    const w = new WaitMode(score, { hands: ['right'] });
-    const wrong: number[] = [];
-    w.on('wrong', (e) => wrong.push(e.midi));
-    expect(play(w, D5, 1)).toBe('wrong');
-    expect(play(w, C5, 2)).toBe('correct');
-    expect(play(w, C5, 2.1)).toBe('ignored'); // still ringing from the last step
-    expect(play(w, C5, 3)).toBe('wrong'); // too late to be an echo
-    expect(wrong).toEqual([D5, C5]);
-    expect(w.results).toEqual([{ measureIndex: 0, steps: 1, wrong: 2, seconds: 1 }]);
-  });
-
-  it('ignores note-offs and unsure notes from a microphone', () => {
-    const w = new WaitMode(score, { hands: ['right'] });
-    expect(w.heard({ midi: D5, time: 0, confidence: 0.3, source: 'mic' })).toBe('ignored');
-    expect(w.heard({ midi: C5, time: 0, type: 'off' })).toBe('ignored');
-    expect(w.heard({ midi: C5, time: 0, confidence: 0.9, source: 'mic' })).toBe('correct');
-  });
-
-  it('plays to the end and reports', () => {
-    const w = new WaitMode(score, { hands: ['right'] });
-    let finished = false;
-    w.on('finished', () => (finished = true));
-    for (const midi of [C5, D5, E5, F5, G5, C5, E5]) play(w, midi);
-    expect(finished).toBe(true);
-    expect(w.finished).toBe(true);
-    expect(w.position).toBe(score.duration);
-  });
-
-  it('loops chosen bars', () => {
-    const w = new WaitMode(score, { hands: ['right'], loopBars: [1, 2] });
-    const loops: unknown[] = [];
-    w.on('loop', (l) => loops.push(l));
-    expect(w.position).toBe(4);
-    expect(w.settings).toEqual({ mutedHands: ['left'], loop: { start: 4, end: 12 } });
-    for (const midi of [G5, C5, E5]) play(w, midi);
-    expect(loops).toEqual([{ from: 1, to: 2 }]);
-    expect(w.position).toBe(4);
-  });
-
-  it('can skip, go back, jump to a bar and change hands', () => {
-    const w = new WaitMode(score, { hands: ['right'] });
-    w.skip();
-    expect(w.waitingFor).toEqual([D5]);
-    w.back();
-    expect(w.waitingFor).toEqual([C5]);
-    w.seekToBar(2);
-    expect(w.position).toBe(8);
-    w.setHands(['left']);
-    expect(w.waitingFor).toEqual([C3]);
-    expect(w.hands).toEqual(['left']);
   });
 });
 
@@ -258,15 +190,6 @@ describe('reports', () => {
     expect(r.summary).toBe('Brilliant! Every bar went well.');
   });
 
-  it('reports Wait mode too', () => {
-    const r = waitReport(score, [
-      { measureIndex: 0, steps: 4, wrong: 0, seconds: 3 },
-      { measureIndex: 1, steps: 1, wrong: 1, seconds: 4 },
-    ]);
-    expect(r.bars.map((b) => b.score)).toEqual([100, 50]);
-    expect(r.suggestedLoop).toEqual({ from: 1, to: 1 });
-    expect(r.summary).toContain('bar 2 at 75% speed');
-  });
 });
 
 describe('playerTimeline', () => {

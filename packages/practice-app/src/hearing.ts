@@ -10,15 +10,15 @@ export type Silence = 'fine' | 'quiet' | 'stop';
 export interface HearingRules {
   /** Seconds of nothing heard, while the pupil should be playing, before saying so. */
   quietAfter: number;
-  /** Seconds before stopping. Infinity never stops (Learn the notes waits anyway). */
+  /** Seconds before stopping. Infinity never stops (Learn the Notes waits anyway). */
   stopAfter: number;
   /** Notes that must have gone by unplayed too, so a rest or a slow start isn't taken for silence. */
   minDue: number;
 }
 
-/** Play in time: the music moves on, so after a while it slows, then stops. */
+/** Play Along: the music moves on, so after a while it slows, then stops. */
 export const PLAY_IN_TIME: HearingRules = { quietAfter: 6, stopAfter: 15, minDue: 3 };
-/** Learn the notes: the music waits for each note, so there's nothing to stop; just say so, after longer. */
+/** Learn the Notes: the music waits for each note, so there's nothing to stop; just say so, after longer. */
 export const LEARN_NOTES: HearingRules = { quietAfter: 12, stopAfter: Infinity, minDue: 0 };
 
 /**

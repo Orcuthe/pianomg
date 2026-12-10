@@ -5,7 +5,7 @@ import { moreToGo, times } from './modes.js';
 import { FlowScorer, flowReport, playerTimeline, type HeardNote, type NoteResult, type Timeline } from '@pianomg/performance-matcher';
 import type { Chunk, CopyMeCoach, CopyOutcome } from '@pianomg/practice-coach';
 
-/** What a Copy me session needs from the practice screen. */
+/** What a Copy Me session needs from the practice screen. */
 export interface CopyMeHost {
   player: PracticePlayer;
   score: Score;
@@ -13,7 +13,7 @@ export interface CopyMeHost {
   learner: Hand[];
   coach: CopyMeCoach;
   /**
-   * "Wait for me" in the pupil's turn: the music eases to a stop a little after a note they haven't played, and
+   * "Wait for Me" in the pupil's turn: the music eases to a stop a little after a note they haven't played, and
    * waits. A note it had to wait for counts as late, so passing still needs the notes in time.
    */
   waits?: () => boolean;
@@ -23,8 +23,8 @@ export interface CopyMeHost {
   /** " (92%)" when percentages are shown (for grown-ups), else nothing. */
   percent?(score: number): string;
   /**
-   * Bars passed that move Copy me on. Return true when that finishes what the pupil came to do (such as
-   * a section Carry on chose): Copy me then stops there, and the app offers what's next.
+   * Bars passed that move Copy Me on. Return true when that finishes what the pupil came to do (such as
+   * a section Carry on chose): Copy Me then stops there, and the app offers what's next.
    */
   passed?(chunk: Chunk, outcome: CopyOutcome): boolean;
   /** Show a try's result big over the music for a moment. */
@@ -43,12 +43,12 @@ export interface CopyMeHost {
   newTry?(): void;
   /**
    * Nothing at all was heard in the pupil's turn (not marked: it may be the piano, not the pupil).
-   * `stopped`: two turns in a row, so Copy me has stopped.
+   * `stopped`: two turns in a row, so Copy Me has stopped.
    */
   silent?(stopped: boolean): void;
 }
 
-/** Silent turns in a row before Copy me stops and says it can't hear. */
+/** Silent turns in a row before Copy Me stops and says it can't hear. */
 const SILENT_TURNS = 2;
 /** Waiting for the pupil's first note of a turn this long (seconds) with nothing heard: stop and say so. */
 const SILENT_WAIT = 4;
@@ -77,9 +77,9 @@ const barsName = (score: Score, from: number, to: number) => {
 };
 
 /**
- * Copy me, as alternating loops of the same bars. "PianOMG plays": the app plays the pupil's part and
+ * Copy Me, as alternating loops of the same bars. "PianOMG plays": the app plays the pupil's part and
  * the other hand. Straight on, "Tom plays": the app plays only the other hand and a click, while the
- * pupil plays their part, marked like Play in time. The last beats of PianOMG's loop count the pupil
+ * pupil plays their part, marked like Play Along. The last beats of PianOMG's loop count the pupil
  * in: 3, 2, 1. After the pupil's loop a bar of clicks leads back round to PianOMG's, so another go
  * keeps the beat. Moving on or slowing down stops and starts afresh, after a bar of clicks.
  * Two good loops in a row (90% or more) move on; the coach (package 18) decides the rest.
@@ -190,7 +190,7 @@ export class CopyMeSession {
     });
   }
 
-  /** Stop where it is: Pause, or leaving Copy me. */
+  /** Stop where it is: Pause, or leaving Copy Me. */
   stop(): void {
     this.halt();
     this.host.player.pause();
@@ -279,7 +279,7 @@ export class CopyMeSession {
   }
 
   /**
-   * Wait for me, in the pupil's turn: hold the music at their next note in the chunk. Waiting with nothing heard
+   * Wait for Me, in the pupil's turn: hold the music at their next note in the chunk. Waiting with nothing heard
    * at all this turn for a few seconds: perhaps the piano isn't reaching the app, so stop and say so.
    */
   private waitForPupil(at: number) {

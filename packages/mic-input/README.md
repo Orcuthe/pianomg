@@ -16,16 +16,13 @@ npm install @pianomg/mic-input
 
 ```ts
 import { MicInput } from '@pianomg/mic-input';
-import { WaitMode } from '@pianomg/performance-matcher';
+import { FlowScorer, playerTimeline } from '@pianomg/performance-matcher';
 
-const wait = new WaitMode(score);
+const scorer = new FlowScorer(score, playerTimeline(player));
 const mic = await MicInput.request(); // call from a tap: the browser asks permission
 
-mic.expect(wait.waitingFor);
-mic.on('note', (note) => {
-  wait.heard(note);
-  mic.expect(wait.waitingFor); // the next step's notes
-});
+mic.expect(notesComingUp()); // the notes due next, so they're heard more readily
+mic.on('note', (note) => scorer.heard(note));
 mic.on('level', (level) => meter.style.width = `${level * 100}%`);
 ```
 

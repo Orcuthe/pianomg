@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HearingGuard, LEARN_NOTES, PLAY_IN_TIME, cantHear } from '../src/hearing.js';
 
 describe('noticing when nothing is heard', () => {
-  it('Play in time: quiet after 6 s with notes going by unplayed, then stop at 15 s', () => {
+  it('Play Along: quiet after 6 s with notes going by unplayed, then stop at 15 s', () => {
     const g = new HearingGuard(PLAY_IN_TIME);
     g.arm(0);
     expect(g.check(7)).toBe('fine'); // no notes due yet (a rest, a slow start)
@@ -36,7 +36,7 @@ describe('noticing when nothing is heard', () => {
     expect(g.check(60)).toBe('fine');
   });
 
-  it('Learn the notes: says so after 12 s of waiting, never stops', () => {
+  it('Learn the Notes: says so after 12 s of waiting, never stops', () => {
     const g = new HearingGuard(LEARN_NOTES);
     g.arm(0);
     expect(g.check(11)).toBe('fine');

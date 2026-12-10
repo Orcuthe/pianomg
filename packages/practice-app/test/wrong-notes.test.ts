@@ -3,7 +3,7 @@ import { pitchFromSpelling } from '@pianomg/score-model';
 import { describeWrong, showsWrongNotes } from '../src/wrong-notes.js';
 
 describe('wrong notes', () => {
-  it('shows them in Wait for me by default, in Play along only when asked, and never in Listen', () => {
+  it('shows them in Wait for Me by default, in Play along only when asked, and never in Listen', () => {
     expect(showsWrongNotes('wait', 'wait')).toBe(true);
     expect(showsWrongNotes('wait', 'along')).toBe(false);
     expect(showsWrongNotes('both', 'along')).toBe(true);

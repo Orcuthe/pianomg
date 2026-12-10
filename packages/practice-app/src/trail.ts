@@ -8,11 +8,11 @@ import { startLevels, type ShowMeResult, type Started } from './show-me.js';
  * The Traditional trail: a teacher's way through a piece, phrase by phrase.
  *
  * - Preview: hear the whole piece once (the piece page shows its map).
- * - Rhythm and chunks: Copy me on each chunk (about four bars). A chunk like an earlier one is learnt by spotting
- *   the difference: Copy me only on the bars that differ. A chunk that repeats an earlier one is skipped.
- * - Hands together: Learn the notes on the whole phrase (about eight bars), then each tricky spot on its own, in
+ * - Rhythm and chunks: Copy Me on each chunk (about four bars). A chunk like an earlier one is learnt by spotting
+ *   the difference: Copy Me only on the bars that differ. A chunk that repeats an earlier one is skipped.
+ * - Hands together: Learn the Notes on the whole phrase (about eight bars), then each tricky spot on its own, in
  *   time and slowly.
- * - Up to speed: Play in time on the phrase, 60% up to full speed (+10% to 80%, then +5%). When a run goes badly,
+ * - Up to speed: Play Along on the phrase, 60% up to full speed (+10% to 80%, then +5%). When a run goes badly,
  *   what went wrong decides the drop-back: wrong notes back to the notes on those bars, a hold-up at a barline to
  *   that join, anything else a little slower.
  * - The join onto the phrase before, clean twice at full speed.
@@ -30,7 +30,7 @@ export interface TrailInput {
   likenesses: ReadonlyMap<number, Likeness>;
   /** What each hand has to play in some bars, for learning hands separately (see `handPart`). */
   part?: (hand: Hand, from: number, to: number) => HandPart;
-  /** Copy me's progress for each hand on its own. */
+  /** Copy Me's progress for each hand on its own. */
   handCopy?: Partial<Record<Hand, CopyProgress>>;
   /** Bars with a rhythm worth tapping before the notes. */
   rhythmic?: ReadonlySet<number>;
@@ -135,8 +135,8 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     const along = runsOn(sessions, hands, 'along', p.from, p.to);
     const lastAlong = along.at(-1);
 
-    // Rhythm and chunks: Copy me each chunk still to learn (the differences only, for one like an earlier chunk),
-    // with these hands' Copy me progress.
+    // Rhythm and chunks: Copy Me each chunk still to learn (the differences only, for one like an earlier chunk),
+    // with these hands' Copy Me progress.
     const copyStep = (copy: CopyProgress | undefined, hand?: Hand): Step | null => {
       // Bars where the hands copied have nothing to play (a left-hand introduction, say) are skipped.
       const copied: Hand[] = hand ? [hand] : hands === 'both' ? ['right', 'left'] : [hands];
@@ -171,9 +171,9 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       return copying;
     };
 
-    // Each hand on its own first, where both hands play and a hand has a real part: Copy me. Copy me passes only
-    // with the notes right and in time, so no separate Learn the notes step follows it (it's the fallback when
-    // Play in time finds wrong notes).
+    // Each hand on its own first, where both hands play and a hand has a real part: Copy Me. Copy Me passes only
+    // with the notes right and in time, so no separate Learn the Notes step follows it (it's the fallback when
+    // Play Along finds wrong notes).
     const separate = !along.length && !noneFromScratch ? separateHands(input, p) : [];
     let alone: Step | null = null;
     for (const h of separate) {
@@ -189,7 +189,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     }
     if (alone) continue;
 
-    // Copy me with the whole part (hands that were learnt on their own aren't copied again together).
+    // Copy Me with the whole part (hands that were learnt on their own aren't copied again together).
     if (!along.length && !noneFromScratch && !separate.length) {
       const copying = copyStep(copy);
       if (copying) {
@@ -206,7 +206,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
       continue;
     }
 
-    // Hands together, after each hand alone: no Copy me with both, so the first go together is Play in time slowly,
+    // Hands together, after each hand alone: no Copy Me with both, so the first go together is Play Along slowly,
     // which waits for the pupil below full speed (the ladder below starts there).
     const together = separate.length > 0 && hands === 'both';
 
@@ -263,7 +263,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
     }
     return { step: { activity: 'through', bars: null, speed: 1, band: true, why: 'Up to speed: the whole piece at full speed, with the band', goal: '“Great!” at full speed, and it’s learnt.' }, stages };
   }
-  return { step: { activity: 'through', bars: null, speed: 1, band: true, why: 'Learnt! Play it through now and then to keep it fresh' }, stages };
+  return { step: { activity: 'through', bars: null, speed: 1, band: true, why: 'Learnt! Play Along now and then to keep it fresh' }, stages };
 }
 
 /**

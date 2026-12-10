@@ -73,7 +73,7 @@ export function keyMakesSound(setting: KeySound, listening: Listening): boolean 
   return setting === 'auto' ? listening === 'keys' : setting === 'on';
 }
 
-/** Where to show which wrong note was played: in Wait for me only, in Play along too, or nowhere. */
+/** Where to show which wrong note was played: in Wait for Me only, in Play along too, or nowhere. */
 export type WrongNotes = 'wait' | 'both' | 'off';
 
 /** Remembered for each piece, so it opens as it was left. */
@@ -90,16 +90,16 @@ export interface PieceSettings {
    * together), or one hand only, for a pupil who only ever plays that hand. Both when unset.
    */
   part?: HandChoice;
-  /** No longer used: Listen plays the hands ticked (`hear`); to play along, Play in time. Kept for old saves. */
+  /** No longer used: Listen plays the hands ticked (`hear`); to play along, Play Along. Kept for old saves. */
   joinIn: boolean;
   /** In Listen, the hands heard (the hand boxes there). Both when unset. */
   hear?: HandChoice;
   /**
-   * Play in time at the pupil's own pace: the music waits for each note (this was Learn the notes). Runs are kept as
+   * Play Along at the pupil's own pace: the music waits for each note (this was Learn the Notes). Runs are kept as
    * notes runs (mode 'wait'), up to two stars. The trail sets it for a notes step.
    */
   ownPace?: boolean;
-  /** In Play in time, play the pupil's own part quietly as a guide (not while the microphone could hear it). */
+  /** In Play Along, play the pupil's own part quietly as a guide (not while the microphone could hear it). */
   guideNotes: boolean;
   /** The older choice of view, kept to read pieces saved before `shown`. */
   view: ViewMode;
@@ -144,9 +144,9 @@ export interface Session {
   loopBars: [number, number] | null;
   /** Who played it (a `Pupil` id). Runs from before pupils were added belong to the first pupil. */
   pupil?: string;
-  /** A Perform: the whole piece with no help. */
+  /** An old Perform run (Perform was stood down, then folded into Play Along in December 2026): read, not written. */
   perform?: boolean;
-  /** What went wrong, from the diagnosis (Play in time): kinds and the bars they're about. */
+  /** What went wrong, from the diagnosis (Play Along): kinds and the bars they're about. */
   problems?: Array<{ kind: ProblemKind; bars: [number, number]; hand?: Hand }>;
 }
 
@@ -176,7 +176,7 @@ export interface Prefs {
   /** Note names have been chosen (either way), so they no longer follow the learning style (on in Casual). */
   noteNamesChosen?: boolean;
   /**
-   * Play in time speeds a loop up as it goes round: each good round a step faster, a poor one a step slower, up to
+   * Play Along speeds a loop up as it goes round: each good round a step faster, a poor one a step slower, up to
    * full speed. `style`: on in Casual, off in Traditional.
    */
   loopSpeedUp: 'style' | 'on' | 'off';
@@ -185,11 +185,11 @@ export interface Prefs {
   /** Show which wrong note was played, in pink on the keyboard and the music. */
   wrongNotes: WrongNotes;
   /**
-   * Play in time waits for the pupil ("wait for me"): on learning runs below full speed (`learning`), on every run,
+   * Play Along waits for the pupil ("wait for me"): on learning runs below full speed (`learning`), on every run,
    * or never. A full-speed run keeps a steady tempo by default, as it's the run for stars.
    */
   waitInTime: 'learning' | 'always' | 'off';
-  /** Copy me waits for the pupil in their turn. */
+  /** Copy Me waits for the pupil in their turn. */
   waitInCopy: boolean;
   /** How the sheet music is laid out: as the piece's learning style suggests (Casual: scrolling line), a page, or a scrolling line. */
   sheetLayout: SheetLayout;
@@ -455,7 +455,7 @@ export class Library {
     const saved = await this.store.get<Partial<Prefs>>('prefs', 'app');
     // Before December 2026 the count-in defaulted to 1 bar, too short to get ready in 2/4 or 3/4: move up to 2.
     if (saved && saved.countIn === 1 && !saved.countInChosen) saved.countIn = 2;
-    // Before December 2026 wrong keys showed only in Learn the notes: now in every marked mode, unless chosen.
+    // Before December 2026 wrong keys showed only in Learn the Notes: now in every marked mode, unless chosen.
     if (saved && saved.wrongNotes === 'wait' && !saved.wrongNotesChosen) saved.wrongNotes = 'both';
     const prefs = { ...DEFAULT_PREFS, ...saved, latency: { ...DEFAULT_PREFS.latency, ...saved?.latency }, look: { ...DEFAULT_PREFS.look, ...saved?.look } };
     // A pupil who was removed elsewhere is not left chosen.
@@ -488,7 +488,7 @@ export class Library {
     return `copy2:${this.pupil ?? 'anyone'}:${pieceId}:${hands}`;
   }
 
-  /** Where Copy me got to on a piece, for the pupil practising now and these hands. */
+  /** Where Copy Me got to on a piece, for the pupil practising now and these hands. */
   async copyState<T>(pieceId: string, hands: HandChoice): Promise<T | undefined> {
     return this.store.get<T>('prefs', this.copyKey(pieceId, hands));
   }
@@ -529,7 +529,7 @@ export class Library {
 
 /**
  * The most stars a run can earn. Three stars means playing the section in time at full speed, so
- * that is only open to Play along at 100% speed or faster; Wait for me and slower runs earn up to two.
+ * that is only open to Play along at 100% speed or faster; Wait for Me and slower runs earn up to two.
  */
 export function starLimit(run: Pick<Session, 'mode' | 'speed'>): Stars {
   return run.mode === 'along' && run.speed >= 0.995 ? 3 : 2;

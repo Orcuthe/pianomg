@@ -2,7 +2,7 @@ import type { Hand, NoteEvent, Score } from '@pianomg/score-model';
 
 /**
  * Tap the rhythm: the trail's rhythm step. The pupil taps the bars' rhythm on any key, with the click: one
- * tap where each note (or chord, or both hands together) starts. It's marked by Play in time's own scorer,
+ * tap where each note (or chord, or both hands together) starts. It's marked by Play Along's own scorer,
  * on a copy of the score with one note per onset, all on this key, and every key heard counted as this key.
  */
 export const TAP_KEY = 60;
