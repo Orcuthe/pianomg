@@ -37,6 +37,8 @@ export interface CopyMeHost {
   ready?(): Promise<void>;
   /** Each of the pupil's notes as it is judged, to show on the music. */
   result?(r: NoteResult): void;
+  /** A long note settled: held long enough, or let go too soon (`r.hold`). */
+  held?(r: NoteResult): void;
   /** The pupil's turn is starting: clear the last one's marks. */
   newTry?(): void;
   /**
@@ -204,8 +206,18 @@ export class CopyMeSession {
 
   heard(note: HeardNote): void {
     if (note.type === 'on' && (this.phase === 'try' || this.phase === 'judging')) this.heardInTry++;
-    if (this.phase !== 'try' || note.type !== 'on') return;
+    // A key let go: how long a long note was held (on a digital piano), through the end of the turn too.
+    if (note.type === 'off') {
+      if (this.phase === 'try' || this.phase === 'judging') this.scorer?.release(note);
+      return;
+    }
+    if (this.phase !== 'try') return;
     this.scorer?.heard(note);
+  }
+
+  /** The sustain pedal: a note let go while it's down is held until it comes up. */
+  pedal(down: boolean, time: number): void {
+    this.scorer?.pedal(down, time);
   }
 
   dispose(): void {
@@ -326,6 +338,7 @@ export class CopyMeSession {
     this.host.newTry?.();
     const scorer = new FlowScorer(score, this.timeline(), { hands: learner, waiting: () => !!this.host.waits?.() && player.waiting });
     this.scorer = scorer;
+    scorer.onHold((r) => this.host.held?.(r));
     this.waitingSince = null;
     if (this.host.result) {
       const show = this.host.result;

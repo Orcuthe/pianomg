@@ -201,3 +201,57 @@ describe('playerTimeline', () => {
   });
 });
 
+
+describe('holding notes for their length', () => {
+  const timeline: Timeline = { beatAt: (t) => (t - 10) / 0.5, secondsPerBeat: () => 0.5 };
+  const at = (beat: number) => 10 + beat * 0.5;
+  const piano = (midi: number, beat: number, type: 'on' | 'off' = 'on') => ({ midi, time: at(beat), type, source: 'midi' });
+
+  it('judges long notes from a digital piano: full, a little short, or cut off very early', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    // G5 (bar 2, a semibreve, beats 4 to 8): let go at beat 7.2 is 80%, long enough.
+    expect(f.heard(piano(G5, 4))?.hold).toEqual({ from: 4, to: null });
+    expect(f.release(piano(G5, 7.2, 'off'))?.hold).toEqual({ from: 4, to: expect.closeTo(7.2, 6), verdict: 'full' });
+    // Bar 3's minims (beats 8 and 10): C5 let go after one beat is half its length, a little short; E5 after a
+    // quarter of a beat is cut off.
+    f.heard(piano(C5, 8));
+    expect(f.release(piano(C5, 9, 'off'))?.hold?.verdict).toBe('short');
+    f.heard(piano(E5, 10));
+    expect(f.release(piano(E5, 10.5, 'off'))?.hold?.verdict).toBe('cut');
+  });
+
+  it("doesn't judge short notes, or the microphone and screen keys", () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    expect(f.heard(piano(C5, 0))?.hold).toBeUndefined(); // a crotchet
+    expect(f.release(piano(C5, 0.1, 'off'))).toBeNull();
+    expect(f.heard({ midi: G5, time: at(4), source: 'mic' })?.hold).toBeUndefined();
+    expect(f.heard({ midi: C5, time: at(8), source: 'screen' })?.hold).toBeUndefined();
+  });
+
+  it('counts the sustain pedal as holding, and a note held to its end as full', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    const settled: NoteResult[] = [];
+    f.onHold((r) => settled.push(r));
+    f.heard(piano(G5, 4));
+    f.pedal(true, at(4.5));
+    expect(f.release(piano(G5, 5, 'off'))).toBeNull(); // the pedal holds it
+    f.pedal(false, at(7.5));
+    expect(settled.at(-1)?.hold?.verdict).toBe('full');
+    // C5 (bar 3) still held when its length is over: full, without waiting for the key to come up.
+    f.heard(piano(C5, 8));
+    f.update(10.01);
+    expect(settled.at(-1)).toMatchObject({ midi: C5, hold: { to: 10, verdict: 'full' } });
+  });
+
+  it('a note let go too soon costs part of it in the report, and the summary says so', () => {
+    const f = new FlowScorer(score, timeline, { hands: ['right'] });
+    f.heard(piano(C5, 8));
+    f.release(piano(C5, 8.5, 'off')); // cut off: half the note
+    f.heard(piano(E5, 10));
+    f.release(piano(E5, 12, 'off')); // full
+    const bar3 = flowReport(score, f.results).bars.find((b) => b.measureIndex === 2)!;
+    expect(bar3.score).toBe(75);
+    expect(bar3.shortHeld).toBe(1);
+    expect(flowReport(score, f.results).summary).toContain('One long note was let go too soon');
+  });
+});

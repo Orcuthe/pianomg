@@ -54,4 +54,13 @@ export interface NoteResult {
    * itself; the note it was meant for counts as missed if it isn't played in time.
    */
   rightKey?: 'early' | 'late';
+  /**
+   * How long a right note was held, for notes whose length is judged (see `FlowOptions.holds`): from the beat it was
+   * played to the beat it was let go (null while still held), and, once settled, whether that was long enough:
+   * `full`, `short` (let go a little early) or `cut` (let go very early). Held with the sustain pedal counts as held.
+   */
+  hold?: { from: number; to: number | null; verdict?: HoldVerdict };
 }
+
+/** How long a note was held: its full length, a little short, or cut off very early. */
+export type HoldVerdict = 'full' | 'short' | 'cut';

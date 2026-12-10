@@ -128,6 +128,10 @@ export class PracticeScreen {
     private prefs: Prefs,
   ) {
     listening.onNote((note) => this.heard(note));
+    listening.onPedal((down, time) => {
+      if (this.copy) this.copy.pedal(down, time);
+      else this.scorer?.pedal(down, time);
+    });
     listening.onStatus((status) => {
       $('listenStatus').textContent = status.text;
       $('listenStatus').dataset.problem = String(status.problem);
@@ -514,8 +518,11 @@ export class PracticeScreen {
       const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), {
         hands: tap ? ['right'] : learner,
         waiting: () => waits() && player.waiting,
+        // Tapping a rhythm: taps, so how long a key is held isn't judged.
+        ...(tap ? { holds: () => false } : {}),
       });
       this.scorer = scorer;
+      this.unhook.push(scorer.onHold((r) => this.held(r)));
       const barAt = (beat: number) => Math.max(0, score.measures.findIndex((m) => m.start + m.duration > beat + 1e-6));
       // What this attempt (or this round of a loop) is marked on: only its own results, and only the bars
       // being practised. Notes before where the pupil started (or before a loop, such as its lead-in bar)
@@ -673,8 +680,11 @@ export class PracticeScreen {
 
   private heard(note: HeardNote) {
     if (note.type !== 'on') {
-      // Releases aren't marked yet, but they're recorded: how long notes are held matters for the timing work.
-      if (note.type === 'off' && this.recorder) this.recorder.heard(note, this.player?.isPlaying ? this.player.position : null);
+      if (note.type !== 'off') return;
+      // A key let go: recorded, and (on a digital piano) how long a long note was held is judged.
+      if (this.recorder) this.recorder.heard(note, this.player?.isPlaying ? this.player.position : null);
+      if (this.copy) this.copy.heard(note);
+      else this.scorer?.release(note);
       return;
     }
     // Something arrived from the input, right or wrong: it can hear.
@@ -814,6 +824,7 @@ export class PracticeScreen {
       },
       show: () => this.showCopy(),
       ready: () => this.layoutReady(),
+      held: (r) => this.held(r),
       result: (r) => {
         this.markOnSheet(r);
         // A wrong key shows pink with its name, as in Play Along.
@@ -1187,7 +1198,7 @@ export class PracticeScreen {
           })
         : null;
     if (!target) return;
-    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands(), sounding: this.soundingHands(), marks: this.rollMarks(), hits: this.hitKeys() })));
+    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands(), sounding: this.soundingHands(), marks: this.rollMarks(), hits: this.hitKeys(), holds: this.rollHolds() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target, () => ({ sounding: this.soundingHands() })));
   }
 
@@ -1981,7 +1992,11 @@ export class PracticeScreen {
     // The falling notes: only a note near where the music is now (one judged missed just after a loop has gone round
     // belongs to the round before, which has gone).
     const heard = this.player?.heardPosition ?? 0;
-    if (r.noteId && r.beat <= heard + 1) this.noteMarks.set(r.noteId, mark);
+    if (r.noteId && r.beat <= heard + 1) {
+      this.noteMarks.set(r.noteId, mark);
+      // A long note (on a digital piano): its hold, followed as it goes, for the falling notes.
+      if (r.hold) this.noteHolds.set(r.noteId, r);
+    }
     if (mark !== 'missed') this.keyHits.set(r.midi, { mark: mark === 'perfect' ? 'perfect' : 'hit', at: performance.now() });
   }
 
@@ -1991,10 +2006,27 @@ export class PracticeScreen {
   /** The loop round the falling notes' marks belong to: a new round starts them afresh. */
   private marksRound = -1;
 
+  /** Long notes being held or let go, by note id: their results, whose `hold` the judging updates. */
+  private noteHolds = new Map<string, NoteResult>();
+
+  /** A long note settled: let go too soon is said, so the pupil knows to hold it. */
+  private held(r: NoteResult) {
+    const verdict = r.hold?.verdict;
+    if (verdict === 'short' || verdict === 'cut') this.say(verdict === 'cut' ? 'Hold long notes for their full length' : 'Hold it a little longer', 'meh');
+  }
+
+  /** The falling notes' holds for this frame (as their marks). */
+  private rollHolds(): ReadonlyMap<string, NonNullable<NoteResult['hold']>> {
+    const out = new Map<string, NonNullable<NoteResult['hold']>>();
+    for (const [id, r] of this.noteHolds) if (r.hold && this.noteMarks.has(id)) out.set(id, r.hold);
+    return out;
+  }
+
   /** Clear the marks on the sheet music and the falling notes. */
   private clearMarks() {
     this.sheet?.clearNoteMarks();
     this.noteMarks.clear();
+    this.noteHolds.clear();
     this.keyHits.clear();
   }
 
@@ -2004,6 +2036,7 @@ export class PracticeScreen {
     if (round !== this.marksRound) {
       this.marksRound = round;
       this.noteMarks.clear();
+      this.noteHolds.clear();
     }
     return this.noteMarks;
   }

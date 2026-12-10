@@ -17,6 +17,8 @@ export interface BarReport {
   offBeat: number;
   /** Right notes bang on the beat, graded Perfect (Flow mode only). */
   perfect: number;
+  /** Long notes let go too soon (a little short, or cut off very early): only where note lengths are judged. */
+  shortHeld?: number;
 }
 
 export interface Report {
@@ -41,14 +43,20 @@ const GOOD_ENOUGH = 90;
 
 /** Turn Flow mode results into a report. */
 export function flowReport(score: Score, results: readonly NoteResult[]): Report {
-  const bars = new Map<number, { points: number; expected: number; right: number; wrong: number; missed: number; offBeat: number; perfect: number }>();
+  const bars = new Map<number, { points: number; expected: number; right: number; wrong: number; missed: number; offBeat: number; perfect: number; shortHeld: number }>();
   const bar = (i: number) => {
     let b = bars.get(i);
-    if (!b) bars.set(i, (b = { points: 0, expected: 0, right: 0, wrong: 0, missed: 0, offBeat: 0, perfect: 0 }));
+    if (!b) bars.set(i, (b = { points: 0, expected: 0, right: 0, wrong: 0, missed: 0, offBeat: 0, perfect: 0, shortHeld: 0 }));
     return b;
   };
   for (const r of results) {
     const b = bar(r.measureIndex);
+    // A long note let go too soon: a quarter of the note off if a little short, half if cut off very early.
+    const verdict = r.hold?.verdict;
+    if (verdict === 'short' || verdict === 'cut') {
+      b.points -= verdict === 'cut' ? 0.5 : 0.25;
+      b.shortHeld++;
+    }
     switch (r.grade) {
       case 'perfect':
         b.points += 1;
@@ -83,7 +91,8 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
   const reports = [...bars.entries()].map(([i, b]) => {
     // A wrong note costs a quarter of a note: enough to notice, not enough to discourage.
     const raw = b.expected ? (b.points - 0.25 * b.wrong) / b.expected : b.wrong ? 0 : 1;
-    return toBar(score, i, raw, b.right, b.wrong, b.missed, b.offBeat, b.perfect);
+    const report = toBar(score, i, raw, b.right, b.wrong, b.missed, b.offBeat, b.perfect);
+    return b.shortHeld ? { ...report, shortHeld: b.shortHeld } : report;
   });
   return finish(reports);
 }
@@ -134,8 +143,10 @@ function finish(bars: BarReport[]): Report {
 function summarise(overall: number, bars: BarReport[], loop: Report['suggestedLoop'], speed: number | null): string {
   if (bars.length === 0) return 'Nothing played yet.';
   const opening = overall >= 95 ? 'Brilliant!' : overall >= 80 ? 'Great playing!' : overall >= 60 ? 'Good work.' : 'A good start.';
-  if (!loop || speed === null) return `${opening} Every bar went well.`;
+  const short = bars.reduce((n, b) => n + (b.shortHeld ?? 0), 0);
+  const hold = short ? ` ${short === 1 ? 'One long note was' : `${short} long notes were`} let go too soon: hold each for its full length.` : '';
+  if (!loop || speed === null) return `${opening} Every bar went well.${hold}`;
   const name = (i: number) => bars.find((b) => b.measureIndex === i)?.measureNumber ?? String(i + 1);
   const which = loop.from === loop.to ? `bar ${name(loop.from)}` : `bars ${name(loop.from)} and ${name(loop.to)}`;
-  return `${opening} Next, try looping ${which} at ${Math.round(speed * 100)}% speed.`;
+  return `${opening} Next, try looping ${which} at ${Math.round(speed * 100)}% speed.${hold}`;
 }

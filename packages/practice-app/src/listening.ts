@@ -57,6 +57,13 @@ export class ListeningSwitch {
     return () => this.noteListeners.delete(listener);
   }
 
+  /** The digital piano's sustain pedal going down or up (time in seconds, page clock, delay allowed for). */
+  onPedal(listener: (down: boolean, time: number) => void): () => void {
+    this.pedalListeners.add(listener);
+    return () => this.pedalListeners.delete(listener);
+  }
+  private readonly pedalListeners = new Set<(down: boolean, time: number) => void>();
+
   onStatus(listener: (status: ListeningStatus) => void): () => void {
     this.statusListeners.add(listener);
     listener(this.status);
@@ -192,6 +199,9 @@ export class ListeningSwitch {
         this.offMidi.push(
           this.midi.on('note', (n) => {
             if (this.mode === 'piano') this.emit(n);
+          }),
+          this.midi.on('pedal', (p) => {
+            if (this.mode === 'piano') for (const listener of this.pedalListeners) listener(p.down, p.time);
           }),
           this.midi.on('devicechange', (devices) => {
             this.setDevices(devices);

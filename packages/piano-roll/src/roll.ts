@@ -65,6 +65,12 @@ export interface RollFrame {
   marks?: ReadonlyMap<string, RollMark>;
   /** Keys just played right: each lights up for a moment, gold for perfect, green otherwise. */
   hits?: ReadonlyArray<{ midi: number; mark: 'perfect' | 'hit' }>;
+  /**
+   * Long notes whose length is judged, by note id: from the beat played to the beat let go (null while held), and
+   * once let go whether that was long enough. A marked note keeps its colour while held; let go too soon, the rest of
+   * it goes grey (`short`) or red (`cut`).
+   */
+  holds?: ReadonlyMap<string, { from: number; to: number | null; verdict?: 'full' | 'short' | 'cut' }>;
 }
 
 /** How a note the learner was due to play went: perfect, right (`hit`, or `close`: a little early or late), or missed. */
@@ -307,9 +313,26 @@ export class PianoRoll {
         g.fillStyle = mark === 'perfect' ? c.perfect : mark === 'hit' || mark === 'close' ? c.hit : mark === 'missed' ? c.missed : n.hand === 'right' ? c.rightHand : c.leftHand;
         const grow = (Math.max(this.swellOf(n.id), mark ? this.markSwellOf(n.id, mark) : 1) - 1) * w;
         const radius = Math.min(4, w / 3, h / 2);
-        roundRect(g, x - grow / 2, bottom - h, w + grow, h, radius);
-        g.fill();
-        if (mark === 'perfect') {
+        const hold = mark && mark !== 'missed' ? f.holds?.get(n.id) : undefined;
+        if (hold) {
+          // A long note: in its mark's colour while held (the part already held has sunk under the keys); let go too
+          // soon, the rest of it turns grey (a little short) or red (cut off very early), the held part keeping its colour.
+          const markColour = g.fillStyle;
+          g.fillStyle = hold.verdict === 'cut' ? c.missed : hold.verdict === 'short' ? c.short : markColour;
+          roundRect(g, x - grow / 2, bottom - h, w + grow, h, radius);
+          g.fill();
+          const heldTo = Math.min(n.start + n.duration, hold.to ?? Math.max(pos, n.start));
+          const fillH = Math.max(0, Math.min(h, bottom - y(heldTo)));
+          if (fillH > 0) {
+            g.fillStyle = markColour;
+            roundRect(g, x - grow / 2, bottom - fillH, w + grow, fillH, Math.min(radius, fillH / 2));
+            g.fill();
+          }
+        } else {
+          roundRect(g, x - grow / 2, bottom - h, w + grow, h, radius);
+          g.fill();
+        }
+        if (mark === 'perfect' && !hold) {
           // Metallic, as on the sheet music: a lighter sheen down the left, a darker edge down the right.
           const alpha = g.globalAlpha;
           g.globalAlpha = alpha * 0.45;
@@ -431,6 +454,7 @@ export class PianoRoll {
         f.sounding ?? null,
         f.marks ? [...f.marks] : null,
         f.hits ?? null,
+        f.holds ? [...f.holds].map(([id, h]) => [id, h.to, h.verdict ?? null]) : null,
         canvas ? [canvas.width, canvas.height] : null,
       ]);
       const now = clock();
