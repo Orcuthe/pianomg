@@ -190,6 +190,74 @@ test.describe('loops', () => {
   });
 });
 
+test.describe('one layout for every exercise', () => {
+  test('Done keeps the bars chosen, as Loop these bars does', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Play Along');
+    await page.click('#loopToggle');
+    await page.selectOption('#loopFromBar', { value: '2' });
+    await page.selectOption('#loopToBar', { value: '3' });
+    await page.click('#loopDone');
+    await expect(page.locator('#loopSheet')).toBeHidden();
+    const loop = await app(page, (a) => a.practice.player.loop);
+    expect(loop).not.toBeNull();
+    expect(loop.start).toBe(await app(page, (a) => a.practice.score.measures[2].start));
+  });
+
+  test('Copy Me: a section picked is learnt two bars at a time, said plainly', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Copy Me');
+    await page.click('#loopToggle');
+    const first = page.locator('#loopSections button').first();
+    await expect(first).toContainText('two bars at a time');
+    await first.click();
+    await expect(page.locator('#loopSheet')).toBeHidden();
+    await expect(page.locator('#feedback')).toContainText('two bars at a time');
+  });
+
+  test('the start card says the real bars and its rows change the settings', async ({ page }) => {
+    await openPiece(page);
+    await page.locator('#ppCards li', { hasText: 'Copy Me' }).first().locator('button').first().click();
+    await expect(page.locator('#introRows')).toBeVisible();
+    const chunk = await app(page, (a) => [a.practice.score.measures[a.practice.coach.chunk.from].number, a.practice.score.measures[a.practice.coach.chunk.to].number]);
+    await expect(page.locator('#introLine')).toContainText(`I’ll play bars ${chunk[0]}–${chunk[1]}`);
+    await expect(page.locator('#introBars')).toContainText(`Bars ${chunk[0]}–${chunk[1]}`);
+    await expect(page.locator('#introOwnLabel')).toHaveText('Wait for Me');
+    // Speed changed on the card is Copy Me's speed.
+    const before = await app(page, (a) => a.practice.coach.speed);
+    await page.click('#introSlower');
+    expect(await app(page, (a) => a.practice.coach.speed)).toBeCloseTo(before - 0.1, 5);
+    await expect(page.locator('#introSpeed')).toHaveText(`${Math.round((before - 0.1) * 100)}%`);
+    // A hand taken off on the card is taken off the exercise.
+    await page.click('#introLeft');
+    expect(await app(page, (a) => a.practice.settings.youPlay)).toBe('right');
+    await expect(page.locator('#introLeft')).toHaveAttribute('aria-pressed', 'false');
+    // Wait for Me changed on the card is the same setting as on the strip.
+    const wait = await app(page, (a) => a.practice.prefs.waitInCopy);
+    await page.click('#introOwn');
+    await expect.poll(() => app(page, (a) => a.practice.prefs.waitInCopy)).toBe(!wait);
+    await expect(page.locator('#introOwn')).toHaveText(!wait ? 'On' : 'Off');
+    await page.click('#introClose');
+    await expect(page.locator('#waitForMe')).toHaveAttribute('aria-pressed', String(!wait));
+  });
+
+  test('Loop sits in the same place in all three, off in Listen and Play Along and on in Copy Me', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Listen');
+    const where: Record<string, [string, number]> = {};
+    for (const [name, mode] of [['Listen', 'listen'], ['Play Along', 'along'], ['Copy Me', 'copy']] as const) {
+      await switchTo(page, mode);
+      const order = await page.evaluate(() => [...document.querySelectorAll('.handsStrip .hands, .handsStrip .speeds, #loopToggle')].filter((e) => (e as HTMLElement).offsetParent).map((e) => e.id || (e.classList.contains('hands') ? 'hands' : 'speeds')));
+      expect(order, name).toEqual(['hands', 'speeds', 'loopToggle']);
+      await expect(page.locator('.handsStrip .speeds'), name).toBeVisible();
+      where[name] = [(await page.locator('#loopToggle').getAttribute('aria-pressed')) ?? '', 0];
+    }
+    expect(where['Listen']![0]).toBe('false');
+    expect(where['Play Along']![0]).toBe('false');
+    expect(where['Copy Me']![0]).toBe('true');
+  });
+});
+
 test.describe('buttons and keys', () => {
   test('middle C presses Play', async ({ page }) => {
     await openPiece(page);

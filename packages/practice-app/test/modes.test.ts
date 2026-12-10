@@ -12,8 +12,9 @@ describe('practice modes', () => {
   it('say who does what, by name when the app knows it', () => {
     expect(modeLine('listen', 'Tom')).toBe('Tom, you listen while I play.');
     expect(modeLine('wait', 'Tom')).toBe('Tom, you play, and I’ll wait for each note.');
-    expect(modeLine('copy', 'Tom')).toBe('Tom, I’ll play two bars, then you copy them.');
-    expect(modeLine('copy', null)).toBe('I’ll play two bars, then you copy them.');
+    expect(modeLine('copy', 'Tom', 'bars 3–4')).toBe('Tom, I’ll play bars 3–4, then you copy them.');
+    expect(modeLine('copy', null, 'bar 5')).toBe('I’ll play bar 5, then you copy it.');
+    expect(modeLine('copy', null)).toBe('I’ll play a few bars, then you copy them.');
     expect(modeLine('along', null)).toBe('We’ll play together, and I’ll keep time.');
     expect(modeLine('listen', '  ')).toBe('You listen while I play.');
   });
