@@ -65,7 +65,6 @@ const BACKING_PARTS: Record<Backing, BackingParts> = {
 
 /** The practice screen: sheet music, falling notes, controls, Wait mode, Play along, the report and history. */
 /** Speeds the pupil can start Copy Me at. */
-const COPY_SPEEDS = [0.5, 0.6, 0.75, 0.9, 1];
 
 export class PracticeScreen {
   piece: PieceRecord | null = null;
@@ -183,6 +182,8 @@ export class PracticeScreen {
 
   setPrefs(prefs: Prefs): void {
     this.prefs = prefs;
+    $('waitForMe').setAttribute('aria-pressed', String(prefs.waitInCopy));
+    if ($<HTMLDialogElement>('modes').open) this.showIntroRows();
     this.listening.keySound = prefs.keySound;
     $<ViewModeElement>('keySound').value = prefs.keySound;
     $<ViewModeElement>('lowNotes').value = prefs.lowNotes;
@@ -941,7 +942,10 @@ export class PracticeScreen {
     void this.library.saveCopyState(this.piece!.id, this.settings!.youPlay, this.coach.state);
     this.showCopy();
     const section = learnableSections(this.sections)[chunk.section];
-    this.say(section ? `${sectionName(section)}, ${whole ? 'the whole section' : 'from the start'}. Press Play.` : 'Press Play.', '');
+    const n = (i: number) => this.score?.measures[i]?.number ?? String(i + 1);
+    const bars = chunk.from === chunk.to ? `bar ${n(chunk.from)}` : `bars ${n(chunk.from)}–${n(chunk.to)}`;
+    // Said plainly: a section still to learn is copied two bars at a time, starting with its first two.
+    this.say(section ? (whole ? `${sectionName(section)}, the whole section. Press Play.` : `${sectionName(section)}, two bars at a time: ${bars} first. Press Play.`) : 'Press Play.', '');
   }
 
   /**
@@ -967,7 +971,10 @@ export class PracticeScreen {
     const where = coach.finished ? 'All learnt' : chunk.from === chunk.to ? `Bar ${n(chunk.from)}` : `Bars ${n(chunk.from)}–${n(chunk.to)}`;
     const { good, needed } = coach.tries;
     const dots = coach.finished ? '' : ` <i class="tries" aria-label="${good} of ${needed} good loops">${'●'.repeat(good)}${'○'.repeat(Math.max(0, needed - good))}</i>`;
-    $('copyInfo').innerHTML = `<b>${esc(where)}${coach.practising ? ' (in one go)' : chunk.kind === 'section' && !coach.finished ? ' (whole section)' : ''}${dots}</b><span>${learnt} of ${total} bars learnt · ${Math.round(coach.speed * 100)}% speed</span>`;
+    // The bars and speed show on Loop and the speed control, as in every exercise: here, how it's going.
+    const how = coach.finished ? 'All learnt' : coach.practising ? 'In one go' : chunk.kind === 'section' ? 'Whole section' : 'Learning';
+    void where;
+    $('copyInfo').innerHTML = `<b>${esc(how)}${dots}</b><span>${learnt} of ${total} bars learnt</span>`;
     $('copySkip').hidden = coach.finished;
     this.showSpeedLoop();
   }
@@ -1002,7 +1009,11 @@ export class PracticeScreen {
 
   /** What the app says when this mode starts: who does what. */
   private modeLine(): string {
-    return modeLine(this.feel(), this.pupilName);
+    // Copy Me says the bars it's on ("I'll play bars 3–4"), not always "two bars".
+    const chunk = this.mode === 'copy' && this.coach && !this.coach.finished ? this.coach.chunk : null;
+    const n = (i: number) => this.score?.measures[i]?.number ?? String(i + 1);
+    const bars = chunk ? (chunk.from === chunk.to ? `bar ${n(chunk.from)}` : `bars ${n(chunk.from)}–${n(chunk.to)}`) : undefined;
+    return modeLine(this.feel(), this.pupilName, bars);
   }
 
   /**
@@ -1071,6 +1082,44 @@ export class PracticeScreen {
     if (!dialog.open) dialog.showModal();
   }
 
+  /**
+   * The start card's rows, the same in every exercise: the bars (and whether they loop), the hands, the speed, and
+   * the exercise's own setting (At My Own Pace in Play Along, Wait for Me in Copy Me; none in Listen).
+   */
+  private showIntroRows() {
+    const score = this.score;
+    const s = this.settings;
+    if (!score || !s) return;
+    const n = (i: number) => score.measures[i]?.number ?? String(i + 1);
+    const barsOf = (b: [number, number]) => (b[0] === b[1] ? `Bar ${n(b[0])}` : `Bars ${n(b[0])}–${n(b[1])}`);
+    let bars: string;
+    if (this.copy && this.coach) {
+      const chunk = this.coach.chunk;
+      const sec = learnableSections(this.sections)[chunk.section];
+      const twoAtATime = !this.coach.practising && chunk.kind !== 'section' && sec && (sec.from !== chunk.from || sec.to !== chunk.to);
+      bars = this.coach.finished ? 'All learnt' : `${barsOf([chunk.from, chunk.to])}${twoAtATime ? ` (${sectionName(sec)}, two bars at a time)` : ''} · Loop on`;
+    } else {
+      const loop = this.player?.loop;
+      bars = loop ? `${barsOf(this.loopBars(loop))} · Loop on` : 'The whole piece · Loop off';
+    }
+    $('introBars').textContent = bars;
+    const listen = this.mode === 'listen';
+    $('introHandsLabel').textContent = listen ? 'You hear' : 'Your part';
+    const hands = listen ? (s.hear ?? 'both') : s.youPlay;
+    $('introLeft').setAttribute('aria-pressed', String(hands !== 'right'));
+    $('introRight').setAttribute('aria-pressed', String(hands !== 'left'));
+    const speed = this.copy && this.coach ? this.coach.speed : (this.player?.speed ?? 1);
+    $('introSpeed').textContent = `${Math.round(speed * 100)}%`;
+    const own = this.mode === 'along' ? { label: 'At My Own Pace', on: !!s.ownPace } : this.mode === 'copy' ? { label: 'Wait for Me', on: this.prefs.waitInCopy } : null;
+    $('introOwnRow').hidden = !own;
+    if (own) {
+      $('introOwnLabel').textContent = own.label;
+      $('introOwn').textContent = own.on ? 'On' : 'Off';
+      $('introOwn').setAttribute('aria-pressed', String(own.on));
+    }
+    $('introLine').textContent = this.modeLine();
+  }
+
   /** A mode was picked: switch to it, then say who does what, with one tap to begin. */
   private pickMode(mode: PracticeMode) {
     this.setPractice(mode);
@@ -1078,9 +1127,9 @@ export class PracticeScreen {
   }
 
   /** The "who does what" card, with what this go is (bars, hands, speed) when the piece page chose it. */
-  private showIntro(detail: string) {
-    $('introDetailText').textContent = detail;
-    $('introDetail').hidden = !detail;
+  private showIntro(_detail: string) {
+    // What this go is (bars, hands, speed) is in the card's rows, which can be changed there and then.
+    this.showIntroRows();
     $('introWhy').hidden = true;
     $('introIcon').textContent = MODES[this.mode].icon;
     $('introName').textContent = MODES[this.mode].name;
@@ -1343,6 +1392,12 @@ export class PracticeScreen {
     }
   }
 
+  /** A hand tapped on the start card: as its box on the strip. */
+  private introHand(hand: 'left' | 'right') {
+    $(hand === 'left' ? 'tickLeft' : 'tickRight').click();
+    this.showIntroRows();
+  }
+
   /** Show where this mode's exercise is set: the hands, and the speed and loop, or in Copy Me where to copy. */
   private pointAtSettings() {
     const copy = this.mode === 'copy';
@@ -1356,26 +1411,6 @@ export class PracticeScreen {
     if (!this.changing) return;
     this.changing = false;
     this.lookHere($('playButton'));
-  }
-
-  /** Copy Me: pick a section to copy. */
-  private openCopyBars() {
-    const coach = this.coach;
-    if (!coach) return;
-    const learnable = learnableSections(this.sections);
-    const at = coach.chunk;
-    $('copySpeeds').innerHTML = COPY_SPEEDS.map((s) => `<button type="button" data-speed="${s}" aria-pressed="${Math.abs(coach.speed - s) < 0.001}">${Math.round(s * 100)}%</button>`).join('');
-    $('copyBarsList').innerHTML = learnable
-      .map((sec) => `<li><button type="button" data-section="${sec.index}" aria-current="${at.from >= sec.from && at.from <= sec.to}"><b>${sectionName(sec)}</b> <span class="muted">${barsText(sec)}</span></button></li>`)
-      .join('');
-    for (const b of $('copyBarsList').querySelectorAll<HTMLButtonElement>('button')) {
-      b.addEventListener('click', () => {
-        $<HTMLDialogElement>('copyBarsSheet').close();
-        this.copySection(Number(b.dataset.section));
-        this.changed();
-      });
-    }
-    $<HTMLDialogElement>('copyBarsSheet').showModal();
   }
 
   /** Copy Me's speed, chosen by the pupil: it goes on rising from there as each bit is passed. */
@@ -1815,6 +1850,13 @@ export class PracticeScreen {
   private stepSpeedBy(dir: 1 | -1) {
     const player = this.player;
     if (!player) return;
+    // Copy Me: its own speed, which rises by itself as each bit is passed (10% steps).
+    if (this.copy && this.coach) {
+      const next = stepSpeed(this.coach.speed, dir, 0.1);
+      if (Math.abs(next - this.coach.speed) >= 1e-3) this.setCopySpeed(next);
+      this.showSpeedLoop();
+      return;
+    }
     const next = stepSpeed(player.speed, dir, speedStep(this.style));
     if (Math.abs(next - player.speed) < 1e-3) return;
     player.setSpeed(next);
@@ -1824,7 +1866,8 @@ export class PracticeScreen {
   /** The speed (between − and +) and the Loop button show what the player is doing. */
   private showSpeedLoop() {
     const player = this.player;
-    const speed = player?.speed ?? 1;
+    // In Copy Me, its own speed (the one it plays and listens at).
+    const speed = this.copy && this.coach ? this.coach.speed : (player?.speed ?? 1);
     const pct = Math.round(speed * 100);
     const more = $('speedMore');
     more.textContent = `${pct}%`;
@@ -1832,11 +1875,12 @@ export class PracticeScreen {
     $<HTMLButtonElement>('speedDown').disabled = speed <= SLOWEST_STEP + 1e-3;
     $<HTMLButtonElement>('speedUp').disabled = speed >= 0.995;
     const loop = $('loopToggle');
-    const practising = this.copy ? (this.coach?.practising ?? false) : null;
-    const looping = practising ?? !!player?.loop;
+    // Copy Me always goes round its bars: Loop is on, showing them.
+    const copying = this.copy && this.coach ? ([this.coach.chunk.from, this.coach.chunk.to] as [number, number]) : null;
+    const looping = !!copying || !!player?.loop;
     const pressed = looping || this.loopPick !== null;
     loop.setAttribute('aria-pressed', String(pressed));
-    const bars = practising !== null ? (practising && this.coach ? ([this.coach.chunk.from, this.coach.chunk.to] as [number, number]) : null) : player?.loop && this.score ? this.loopBars(player.loop) : null;
+    const bars = copying ?? (player?.loop && this.score ? this.loopBars(player.loop) : null);
     const nums = bars ? bars.map((b) => this.score!.measures[b]?.number ?? String(b + 1)) : null;
     const time = bars && this.score ? timeWords(this.score, bars) : '';
     loop.textContent = this.loopPick !== null ? 'Loop: pick bars' : nums ? (nums[0] === nums[1] ? `Loop bar ${nums[0]}${time}` : `Loop bars ${nums[0]}–${nums[1]}${time}`) : 'Loop';
@@ -1902,11 +1946,48 @@ export class PracticeScreen {
     $<HTMLSelectElement>('loopToBar').value = String(to);
     const n = (i: number) => measures[i]?.number ?? String(i + 1);
     const what = this.copy ? 'copying' : 'looping';
-    $('loopNowWords').textContent = now ? `Now ${what} ${now[0] === now[1] ? `bar ${n(now[0])}` : `bars ${n(now[0])}–${n(now[1])}`}.` : this.copy ? 'Choose bars to copy as one go.' : 'Choose bars to go round and round.';
+    const copyAt = this.copy && this.coach ? this.coach.chunk : null;
+    $('loopNowWords').textContent = copyAt
+      ? `Now copying ${copyAt.from === copyAt.to ? `bar ${n(copyAt.from)}` : `bars ${n(copyAt.from)}–${n(copyAt.to)}`}. Choose a section, or your own bars to copy as one go.`
+      : now
+        ? `Now ${what} ${now[0] === now[1] ? `bar ${n(now[0])}` : `bars ${n(now[0])}–${n(now[1])}`}.`
+        : 'Choose a section, or your own bars, to go round and round.';
+    // The piece's sections, to pick with one tap (in Copy Me, one still to learn is learnt two bars at a time, and says so).
+    const coach = this.coach;
+    $('loopSections').innerHTML = learnableSections(this.sections)
+      .map((sec) => {
+        const place = this.coachIndex(sec.index);
+        const learnt = !!coach && !!this.copySections[place] && coach.isLearnt(this.copySections[place]!.from, this.copySections[place]!.to);
+        const how = this.copy && !learnt ? ' · two bars at a time' : '';
+        const current = copyAt ? copyAt.from >= sec.from && copyAt.from <= sec.to : now ? now[0] === sec.from && now[1] === sec.to : false;
+        return `<li><button type="button" data-section="${sec.index}" aria-current="${current}"><b>${sectionName(sec)}</b> <span class="muted">${barsText(sec)}${how}</span></button></li>`;
+      })
+      .join('');
     $('loopStop').hidden = !now;
     $('loopStop').textContent = this.copy ? 'Back to learning' : 'Stop looping';
     $('loopApply').textContent = this.copy ? 'Copy these bars' : 'Loop these bars';
-    $<HTMLDialogElement>('loopSheet').showModal();
+    this.loopSheetChanged = false;
+    const sheet = $<HTMLDialogElement>('loopSheet');
+    if (!sheet.open) sheet.showModal();
+  }
+
+  /** The From and To bars were changed in the Bars panel: Done keeps them, as "Loop these bars" does. */
+  private loopSheetChanged = false;
+
+  /** A section picked in the Bars panel: loop it (in Copy Me, copy it). */
+  private pickSection(index: number) {
+    $<HTMLDialogElement>('loopSheet').close();
+    const sec = this.sections[index];
+    if (!sec) return;
+    if (this.copy) this.copySection(index);
+    else this.applyLoop(sec.from, sec.to);
+    this.afterBarsChosen();
+  }
+
+  /** The bars were chosen: the start card (if open) shows them; otherwise Play is next. */
+  private afterBarsChosen() {
+    if ($<HTMLDialogElement>('modes').open) this.showIntroRows();
+    else this.changed();
   }
 
   /** The bars going round now, or null: in Copy Me, bars chosen to practise whole. */
@@ -2268,22 +2349,26 @@ export class PracticeScreen {
     });
     $('introBack').addEventListener('click', () => this.openModes());
     $('introClose').addEventListener('click', () => $<HTMLDialogElement>('modes').close());
-    // Change, on the start card: close it and show where the bars, hands and speed are set.
-    $('introDetail').addEventListener('click', () => {
-      $<HTMLDialogElement>('modes').close();
-      this.pointAtSettings();
+    // The start card's rows, each changed there and then (the strip's own controls do the work).
+    $('introBars').addEventListener('click', () => this.toggleLoop());
+    $('introLeft').addEventListener('click', () => this.introHand('left'));
+    $('introRight').addEventListener('click', () => this.introHand('right'));
+    $('introSlower').addEventListener('click', () => {
+      this.stepSpeedBy(-1);
+      this.showIntroRows();
     });
-    $('copyInfo').addEventListener('click', () => this.openCopyBars());
-    $('copySpeeds').addEventListener('click', (e) => {
-      const b = (e.target as Element).closest<HTMLButtonElement>('button[data-speed]');
-      if (!b) return;
-      for (const other of $('copySpeeds').querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === b));
-      this.setCopySpeed(Number(b.dataset.speed));
+    $('introFaster').addEventListener('click', () => {
+      this.stepSpeedBy(1);
+      this.showIntroRows();
     });
-    $('copyChooseBars').addEventListener('click', () => {
-      $<HTMLDialogElement>('copyBarsSheet').close();
-      this.toggleLoop();
+    $('introOwn').addEventListener('click', () => {
+      if (this.mode === 'along') this.toggleOwnPace();
+      // Wait for Me in Copy Me is a setting kept for every piece: changed through Settings' own box, so both agree.
+      else if (this.mode === 'copy') $<HTMLInputElement>('waitInCopy').click();
+      this.showIntroRows();
     });
+    // Copy Me's bars: the same chooser as the Loop button's.
+    $('copyInfo').addEventListener('click', () => this.toggleLoop());
     // After a run: back to the piece page, where Carry on says what's next.
     $('sectionStars').addEventListener('click', (e) => {
       const part = (e.target as Element).closest<HTMLButtonElement>('button.ppPart');
@@ -2350,16 +2435,33 @@ export class PracticeScreen {
     $('tickRight').addEventListener('change', () => this.tickHands('right'));
     // − and + move a step (5% in Casual, 10% in Traditional); the speed between them opens the speed sheet.
     for (const [id, dir] of [['speedDown', -1], ['speedUp', 1]] as const) $(id).addEventListener('click', () => this.stepSpeedBy(dir));
-    $('speedMore').addEventListener('click', () => $<HTMLDialogElement>('speedSheet').showModal());
+    // Any speed, on the slider (Copy Me's speed is set with − and +).
+    $('speedMore').addEventListener('click', () => {
+      if (!this.copy) $<HTMLDialogElement>('speedSheet').showModal();
+    });
     $('loopToggle').addEventListener('click', () => this.toggleLoop());
     $('ownPace').addEventListener('click', () => this.toggleOwnPace());
+    // Wait for Me, Copy Me's own: kept for every piece, through Settings' own box so both agree.
+    $('waitForMe').addEventListener('click', () => $<HTMLInputElement>('waitInCopy').click());
     $('loopApply').addEventListener('click', () => {
       $<HTMLDialogElement>('loopSheet').close();
       this.applyLoop(Number($<HTMLSelectElement>('loopFromBar').value), Number($<HTMLSelectElement>('loopToBar').value));
+      this.afterBarsChosen();
+    });
+    for (const id of ['loopFromBar', 'loopToBar']) $(id).addEventListener('change', () => (this.loopSheetChanged = true));
+    // Done keeps bars that were changed, as "Loop these bars" does: closing never throws a choice away.
+    $('loopDone').addEventListener('click', () => {
+      if (this.loopSheetChanged) return $('loopApply').click();
+      $<HTMLDialogElement>('loopSheet').close();
+    });
+    $('loopSections').addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>('button[data-section]');
+      if (b) this.pickSection(Number(b.dataset.section));
     });
     $('loopStop').addEventListener('click', () => {
       $<HTMLDialogElement>('loopSheet').close();
       this.stopLoop();
+      this.afterBarsChosen();
     });
     $('loopPickMusic').addEventListener('click', () => {
       $<HTMLDialogElement>('loopSheet').close();

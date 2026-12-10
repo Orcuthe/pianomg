@@ -111,6 +111,14 @@ Also part of it (agreed 9 December 2026): judge against the music as heard, not 
 
 Next: the proper fix, matching what was played to the music after the run (sequence alignment), designed and tested against the recordings. Its report: notes right, steadiness and drift, pauses and where, note lengths, restarts. Then a performance run (as Play Along settings) could come: the click off after a one-bar count-in, a pass on any steady speed within about 15–20% of the marked tempo, and a restart making it a rehearsal.
 
+### One layout for Listen, Copy Me and Play Along (agreed 10 December 2026)
+
+The three exercises had grown apart: Copy Me's card said "two bars" whatever the bars, the start card had no way to change anything unless the piece page had chosen the step, Done in the Loop panel threw the choice away, and picking a section in Copy Me quietly started with its first two bars. Agreed:
+- **One start card**: the same rows in the same order, each changed on the card itself (Start begins with what it shows): Bars (with Loop on or off), Hands (your part; in Listen, what you hear), Speed, and one row of the exercise's own (At My Own Pace in Play Along, Wait for Me in Copy Me). The words use the real bars ("I'll play bars 3–4, then you copy them").
+- **One strip while practising**: Your part, Speed, Loop, then the exercise's own row, in the same places in all three. Loop starts off in Listen and Play Along, on in Copy Me (which always goes round its bars). Copy Me's own panel goes; its speed is the shared control.
+- **One bars chooser**: sections and "choose your own bars", from the Loop button and the card's Bars row alike. Done keeps what was chosen; only Stop looping undoes it.
+- **Copy Me and new sections**: a section not yet learnt is still learnt two bars at a time, but said plainly ("Section 1, two bars at a time: bars 1–2 first").
+
 ## Later
 
 1. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
