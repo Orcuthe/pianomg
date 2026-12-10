@@ -419,7 +419,7 @@ test.describe('holding notes for their length', () => {
     expect(letGo).toBe(true);
     const c5 = await app(page, (a) => a.practice.scorer.results.find((r: { midi: number; hold?: unknown }) => r.midi === 72 && r.hold)?.hold);
     expect(c5).toMatchObject({ verdict: 'cut' });
-    await expect(page.locator('#feedback')).toHaveText('Hold long notes for their full length');
+    await expect(page.locator('#feedback')).toHaveText('Hold that one a little longer');
     expect(await app(page, (a) => [...a.practice.rollHolds().values()].some((h: { verdict?: string }) => h.verdict === 'cut'))).toBe(true);
     await page.click('#playButton');
   });

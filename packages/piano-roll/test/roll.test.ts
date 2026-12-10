@@ -246,9 +246,9 @@ describe('drawing', () => {
     expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand && r.y < 320).length).toBeGreaterThan(3);
   });
 
-  it('keeps a long note in its colour while held; let go too soon, the rest goes grey (a little short) or red (cut off)', () => {
+  it('keeps a long note in its colour while held; cut off very early, the rest goes grey', () => {
     const g5 = score.notes.find((n) => n.pitch.midi === 79)!; // a semibreve, beats 4 to 8
-    const draw = (hold: { from: number; to: number | null; verdict?: 'full' | 'short' | 'cut' }, beat: number) => {
+    const draw = (hold: { from: number; to: number | null; verdict?: 'full' | 'cut' }, beat: number) => {
       const { context, rects } = recorder();
       new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84], beatsVisible: 8 }).render({
         beat,
@@ -262,12 +262,11 @@ describe('drawing', () => {
     const held = draw({ from: 4, to: null }, 6);
     expect(held(DEFAULT_COLORS.hit)).toBe(1);
     expect(held(DEFAULT_COLORS.rightHand)).toBe(0);
-    // Let go at beat 6 (half its length): a little short, so the rest is grey.
-    const short = draw({ from: 4, to: 6, verdict: 'short' }, 6.5);
-    expect(short(DEFAULT_COLORS.short)).toBe(1);
-    expect(short(DEFAULT_COLORS.hit)).toBe(0);
-    // Cut off very early: the rest is red.
-    expect(draw({ from: 4, to: 4.5, verdict: 'cut' }, 6.5)(DEFAULT_COLORS.missed)).toBe(1);
+    // Cut off very early: the rest is grey, not red (gentle).
+    const cut = draw({ from: 4, to: 4.5, verdict: 'cut' }, 6.5);
+    expect(cut(DEFAULT_COLORS.short)).toBe(1);
+    expect(cut(DEFAULT_COLORS.hit)).toBe(0);
+    expect(cut(DEFAULT_COLORS.missed)).toBe(0);
     // Held in full: green to the end.
     expect(draw({ from: 4, to: 8, verdict: 'full' }, 6.5)(DEFAULT_COLORS.hit)).toBeGreaterThan(0);
     expect(draw({ from: 4, to: 8, verdict: 'full' }, 6.5)(DEFAULT_COLORS.short)).toBe(0);

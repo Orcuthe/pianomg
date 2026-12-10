@@ -2009,10 +2009,9 @@ export class PracticeScreen {
   /** Long notes being held or let go, by note id: their results, whose `hold` the judging updates. */
   private noteHolds = new Map<string, NoteResult>();
 
-  /** A long note settled: let go too soon is said, so the pupil knows to hold it. */
+  /** A long note settled: cut off very early is said, gently, so the pupil knows to hold it. */
   private held(r: NoteResult) {
-    const verdict = r.hold?.verdict;
-    if (verdict === 'short' || verdict === 'cut') this.say(verdict === 'cut' ? 'Hold long notes for their full length' : 'Hold it a little longer', 'meh');
+    if (r.hold?.verdict === 'cut') this.say('Hold that one a little longer', 'meh');
   }
 
   /** The falling notes' holds for this frame (as their marks). */

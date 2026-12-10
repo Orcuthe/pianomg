@@ -57,10 +57,13 @@ export interface NoteResult {
   /**
    * How long a right note was held, for notes whose length is judged (see `FlowOptions.holds`): from the beat it was
    * played to the beat it was let go (null while still held), and, once settled, whether that was long enough:
-   * `full`, `short` (let go a little early) or `cut` (let go very early). Held with the sustain pedal counts as held.
+   * `full`, or `cut` (let go very early, before 40% of its length). Held with the sustain pedal counts as held.
    */
   hold?: { from: number; to: number | null; verdict?: HoldVerdict };
 }
 
-/** How long a note was held: its full length, a little short, or cut off very early. */
-export type HoldVerdict = 'full' | 'short' | 'cut';
+/**
+ * How long a note was held: long enough, or cut off very early. Deliberately forgiving (agreed 10 December 2026):
+ * right notes matter far more than exact lengths, and a length far wrong would sound wrong to the pupil anyway.
+ */
+export type HoldVerdict = 'full' | 'cut';

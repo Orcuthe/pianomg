@@ -67,10 +67,10 @@ export interface RollFrame {
   hits?: ReadonlyArray<{ midi: number; mark: 'perfect' | 'hit' }>;
   /**
    * Long notes whose length is judged, by note id: from the beat played to the beat let go (null while held), and
-   * once let go whether that was long enough. A marked note keeps its colour while held; let go too soon, the rest of
-   * it goes grey (`short`) or red (`cut`).
+   * once let go whether that was long enough. A marked note keeps its colour while held; cut off very early, the
+   * rest of it goes grey (gently: right notes matter far more than exact lengths).
    */
-  holds?: ReadonlyMap<string, { from: number; to: number | null; verdict?: 'full' | 'short' | 'cut' }>;
+  holds?: ReadonlyMap<string, { from: number; to: number | null; verdict?: 'full' | 'cut' }>;
 }
 
 /** How a note the learner was due to play went: perfect, right (`hit`, or `close`: a little early or late), or missed. */
@@ -315,10 +315,10 @@ export class PianoRoll {
         const radius = Math.min(4, w / 3, h / 2);
         const hold = mark && mark !== 'missed' ? f.holds?.get(n.id) : undefined;
         if (hold) {
-          // A long note: in its mark's colour while held (the part already held has sunk under the keys); let go too
-          // soon, the rest of it turns grey (a little short) or red (cut off very early), the held part keeping its colour.
+          // A long note: in its mark's colour while held (the part already held has sunk under the keys); cut off very
+          // early, the rest of it turns grey, the held part keeping its colour.
           const markColour = g.fillStyle;
-          g.fillStyle = hold.verdict === 'cut' ? c.missed : hold.verdict === 'short' ? c.short : markColour;
+          g.fillStyle = hold.verdict === 'cut' ? c.short : markColour;
           roundRect(g, x - grow / 2, bottom - h, w + grow, h, radius);
           g.fill();
           const heldTo = Math.min(n.start + n.duration, hold.to ?? Math.max(pos, n.start));

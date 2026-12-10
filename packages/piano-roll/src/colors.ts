@@ -24,7 +24,7 @@ export interface RollColors {
   hit: string;
   /** A note that was due and not played. */
   missed: string;
-  /** The rest of a long note let go a little too soon (see `RollFrame.holds`). Cut off very early, it's `missed`. */
+  /** The rest of a long note cut off very early (see `RollFrame.holds`). */
   short: string;
 }
 

@@ -39,17 +39,18 @@ export interface FlowOptions {
   holds?: (source: string | undefined) => boolean;
 }
 
-/** Notes this long or longer (in beats) have their length judged: a minim played as a crotchet isn't right. */
-export const HOLD_FROM_BEATS = 1.5;
-/** Held for this share of its written length or more: long enough. */
-const HOLD_FULL = 0.75;
-/** Below this share: cut off very early. Between the two: a little short. */
-const HOLD_CUT = 0.45;
+/** Notes this long or longer (in beats) have their length judged: a minim or longer. */
+export const HOLD_FROM_BEATS = 2;
+/**
+ * Let go before this share of its written length: cut off, such as a minim let go within its first beat. Anything
+ * longer is fine: broad on purpose, as right notes matter far more than exact lengths.
+ */
+const HOLD_CUT = 0.4;
 
 /** How long a note was held, as a share of its written length, judged. */
-export function holdVerdict(heldBeats: number, writtenBeats: number): 'full' | 'short' | 'cut' {
+export function holdVerdict(heldBeats: number, writtenBeats: number): 'full' | 'cut' {
   const share = writtenBeats > 0 ? heldBeats / writtenBeats : 1;
-  return share >= HOLD_FULL ? 'full' : share >= HOLD_CUT ? 'short' : 'cut';
+  return share >= HOLD_CUT ? 'full' : 'cut';
 }
 
 /**
@@ -240,7 +241,7 @@ export class FlowScorer {
     const offset = (beat - best.start) * spb;
     // The music stopped to wait for this note: it was late, whatever the position says.
     const waitedFor = this.waiting() && best.start <= beat + 1e-6;
-    // A long note (from a dotted crotchet) on an input whose releases can be trusted: how long it's held is judged too.
+    // A long note (a minim or longer) on an input whose releases can be trusted: how long it's held is judged too.
     const judged = best.duration >= HOLD_FROM_BEATS - 1e-9 && !best.articulations.some((a) => a.startsWith('stacc') || a === 'spiccato') && this.judgesHolds(note.source);
     const result: NoteResult = {
       grade: waitedFor ? 'late' : grade(offset, this.windows, extra),
