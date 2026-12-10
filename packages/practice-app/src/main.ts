@@ -27,6 +27,7 @@ import odeToJoy from './pieces/ode-to-joy.musicxml';
 import twinkle from './pieces/twinkle.musicxml';
 import lightlyRow from './pieces/lightly-row.musicxml';
 import { audio } from './audio.js';
+import { suggestionWords, suggestions } from './suggestions.js';
 import { lineUp } from './sync-check.js';
 import { watchSleep } from './sleep.js';
 import { Library, readPieceFile, type Listening, type PieceRecord, type Prefs } from './library.js';
@@ -351,6 +352,15 @@ async function start() {
 
   async function renderLibrary() {
     const pieces = await library.list();
+    // Come back to: a piece with stars still to win, and a learnt one to keep fresh, once each has been left a while.
+    const back = suggestions(pieces);
+    $('comeBack').hidden = !back.length;
+    $('comeBackList').innerHTML = back
+      .map((s) => {
+        const words = suggestionWords(s);
+        return `<li><a href="#/piece/${esc(s.summary.piece.id)}" data-kind="${s.kind}"><span class="icon" aria-hidden="true">${s.kind === 'stars' ? '⭐' : '🔁'}</span><strong>${esc(s.summary.piece.title)}</strong><span class="muted">${esc(words.title)} · ${esc(words.detail)}</span></a></li>`;
+      })
+      .join('');
     $('pieces').innerHTML = pieces
       .map(({ piece, best, sessions, lastPractised, stars }) => {
         const facts = [piece.composer, `${piece.bars} bars`, lastPractised ? `practised ${timeAgo(lastPractised)}` : 'not practised yet'].filter(Boolean);

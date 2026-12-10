@@ -452,3 +452,25 @@ test.describe('gold', () => {
     await expect(page.locator('#sectionStars li').nth(1)).toContainText('Flawless!');
   });
 });
+
+test.describe('coming back to pieces', () => {
+  test('a piece with stars still to win, left a few days, is suggested on Your pieces', async ({ page }) => {
+    await openPiece(page);
+    const id = await page.evaluate(() => location.hash.split('/').pop());
+    // A run four days ago that earned some of the stars.
+    await page.evaluate(async (pieceId) => {
+      const lib = (window as any).__pianomg.library;
+      const bars = Array.from({ length: 8 }, (_, i) => ({ measureIndex: i, measureNumber: String(i + 1), score: i < 4 ? 96 : 60 }));
+      const at = Date.now() - 4 * 24 * 60 * 60 * 1000;
+      await lib.store.put('sessions', `old-${pieceId}`, { id: `old-${pieceId}`, pieceId, at, hands: 'both', mode: 'along', speed: 1, overall: 78, bars, loopBars: null, listening: 'keys', ...(lib.pupil ? { pupil: lib.pupil } : {}) });
+    }, id);
+    await page.evaluate(() => (location.hash = '#/settings'));
+    await page.evaluate(() => (location.hash = '#/'));
+    await expect(page.locator('#comeBack')).toBeVisible();
+    await expect(page.locator('#comeBackList li')).toHaveCount(1);
+    await expect(page.locator('#comeBackList li')).toContainText('Regression Tune');
+    await expect(page.locator('#comeBackList li')).toContainText(/stars? to win · last played 4 days ago/);
+    await page.locator('#comeBackList a').click();
+    await expect(page).toHaveURL(new RegExp(`#/piece/${id}$`));
+  });
+});

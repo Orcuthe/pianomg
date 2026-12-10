@@ -279,6 +279,8 @@ export interface PieceSummary {
   last?: number;
   /** Stars earned (best in each section, for the hands last practised) out of the stars there are. */
   stars?: { earned: number; total: number };
+  /** When it was last played (a marked run), as opposed to opened. */
+  lastPlayed?: number;
 }
 
 export interface BuiltInPiece {
@@ -414,6 +416,7 @@ export class Library {
           piece,
           sessions: mine.length,
           lastPractised: when || undefined,
+          lastPlayed: last?.at,
           best: mine.length ? Math.max(...mine.map((s) => s.overall)) : undefined,
           last: last?.overall,
           ...(stars ? { stars } : {}),
