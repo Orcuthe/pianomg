@@ -206,6 +206,9 @@ type Listener = (measureIndex: number) => void;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const UNIT = 10; // OpenSheetMusicDisplay draws 10 pixels per unit at zoom 1.
+/** How far back, in beats, the music must go to count as the next round of a written-out loop. */
+const ROUND_BACK = 0.5;
+
 /** The line layout's place marker, in pixels at zoom 1: as wide as the page's cursor over a note, and how far it starts before the note. */
 const MARKER_WIDTH = 24;
 const MARKER_LEAD = 6;
@@ -935,8 +938,10 @@ export class ScoreView {
       const last = measures[written.to];
       const loopEnd = last ? last.start + last.duration : loopStart;
       const previous = this.lastBeat;
-      // The music went back: the next round has begun.
-      if (!Number.isNaN(previous) && beat < previous - 1e-3 && previous >= loopStart - 1e-6) {
+      // The music went back: the next round has begun. Only a real step back counts (half a beat or more): the
+      // place followed can wobble back a little, such as when a tablet's reported sound delay varies, and each
+      // wobble taken for a new round sent the marker (and the marks) leaping from copy to copy.
+      if (!Number.isNaN(previous) && beat < previous - ROUND_BACK && previous >= loopStart - 1e-6) {
         this.round++;
         const copies = this.options.layout === 'line' ? LINE_COPIES : written.copies;
         // Going back keeps the same place in a list of lead-ins: LINE_BACK and the wrap are even, and so is the page's.

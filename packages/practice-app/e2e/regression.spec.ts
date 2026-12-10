@@ -274,3 +274,38 @@ test.describe('Show Me and Perform are Play Along runs', () => {
     await expect(page.locator('#reportSheet')).toBeVisible();
   });
 });
+
+test.describe('a wobbling sound delay (Bluetooth on Android)', () => {
+  test('Copy Me: the marker stays in its round, not leaping from copy to copy', async ({ page }) => {
+    await openPiece(page, 'minuet-endings.musicxml');
+    await openExercise(page, 'Copy Me');
+    // The delay the place marker follows, wobbling from frame to frame as some tablets report it.
+    await page.evaluate(() => Object.defineProperty((window as any).__pianomg.audio, 'soundDelay', { get: () => 0.15 + Math.random() * 0.08 }));
+    await page.click('#playButton');
+    await expect.poll(() => app(page, (a) => a.practice.player.state), { timeout: 15_000 }).toBe('playing');
+    const rounds = new Set<number>();
+    for (let i = 0; i < 25; i++) {
+      rounds.add(await app(page, (a) => a.practice.sheet.round));
+      await page.waitForTimeout(100);
+    }
+    expect([...rounds]).toEqual([0]);
+    await page.click('#playButton');
+  });
+
+  test('the delay the tablet reports is held steady', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Play Along');
+    await page.click('#playButton');
+    const seen = await page.evaluate(async () => {
+      const au = (window as any).__pianomg.audio;
+      au.soundDelaySet = null;
+      Object.defineProperty(au.ctx, 'outputLatency', { configurable: true, get: () => 0.15 + Math.random() * 0.025 });
+      const out = new Set<number>();
+      for (let i = 0; i < 50; i++) out.add(au.soundDelay);
+      Object.defineProperty(au.ctx, 'outputLatency', { get: () => 0.3 });
+      return [out.size, au.soundDelay];
+    });
+    // One figure while it wobbles; a real change (headphones on) still comes through.
+    expect(seen).toEqual([1, 0.3]);
+  });
+});
