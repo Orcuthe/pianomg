@@ -101,6 +101,7 @@ body[data-screen=practice] .stage{flex:1;min-height:0}
 .syncButtons{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .syncButtons output{font-weight:600;font-variant-numeric:tabular-nums}
 .deviceTimings{list-style:none;padding:0;margin:8px 0 0}
+.timingSummary{font-weight:600;margin:10px 0}
 .deviceTimings li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--edge)}
 .deviceTimings li>span{flex:1;min-width:0}
 .deviceTimings li .muted{display:block;font-size:14px}
@@ -524,7 +525,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
   <main class="wrap">
     <!-- Offered once for each new piano or microphone -->
     <div id="sleep" class="sleep" role="status" hidden><p class="sleepWord">Asleep</p><p id="sleepText">Tap the screen to wake.</p></div>
-    <div id="syncAsk" class="timingAsk" role="status" hidden><span id="syncAskText"></span><span class="timingAskButtons"><button id="syncAskYes" type="button" class="primary">Line up</button><button id="syncAskNo" type="button">Not now</button></span></div>
+    <div id="syncAsk" class="timingAsk" role="status" hidden><span id="syncAskText"></span><span class="timingAskButtons"><button id="syncAskYes" type="button" class="primary">Timing check</button><button id="syncAskNo" type="button">Not now</button></span></div>
     <dialog id="syncSheet" class="sheet small" aria-labelledby="syncTitle">
       <div class="sheetTop"><h2 id="syncTitle">Line up the sound and the picture</h2><button id="syncCancel" type="button">Cancel</button></div>
       <p>Listen to the clicks and watch the marker. Move it until it crosses each line just as you hear the click.</p>
@@ -891,17 +892,13 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <p class="muted" id="micCheckLast"></p>
           </div>
           <div class="advPart" id="timingCard">
-            <h3>Piano and microphone timing</h3>
-            <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play Along then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
-            <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
-            <p class="muted" id="latencyNow"></p>
+            <h3>Timing check</h3>
+            <p class="muted">About a minute, so the place marker keeps time with what you hear and your playing is judged fairly. First, line up the sound: a tablet takes a moment to get sound out of its speaker. Then play any note on eight clicks: every piano and microphone has a small delay of its own, and Bluetooth adds a little more. KeyQuest uses the same timing.</p>
+            <p id="timingSummary" class="timingSummary"></p>
+            <div class="row"><button id="timingStart" type="button" class="primary">Start</button><button id="syncStart" type="button">Line up the sound only</button><button id="checkTiming" type="button">Check the piano only</button></div>
+            <p id="timingResult" aria-live="polite"></p>
             <ul id="deviceTimings" class="deviceTimings"></ul>
-          </div>
-          <div class="advPart" id="syncCard">
-            <h3>Sound and picture</h3>
-            <p class="muted">A tablet takes a moment to get sound out of its speaker, so the orange place marker can look a little ahead of the music. Line them up once on each tablet (again if you switch to headphones or a Bluetooth speaker).</p>
-            <div class="row"><button id="syncStart" type="button">Line up</button><button id="syncAuto" type="button" class="linkish">Use the tablet's own figure</button></div>
-            <p class="muted" id="syncNow"></p>
+            <p class="muted"><button id="syncAuto" type="button" class="linkish">Forget the line-up, and use the tablet's own figure</button></p>
           </div>
           <div class="advPart">
             <h3>KeyQuest</h3>

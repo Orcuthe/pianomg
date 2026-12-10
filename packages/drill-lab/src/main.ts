@@ -404,7 +404,17 @@ function renderSettings() {
   $('micBox').hidden = current !== 'mic';
   $('timingBox').hidden = current === 'screen';
   const t = deviceLatency();
-  $('timingStatus').textContent = t.checked ? `Checked: ${Math.round(t.seconds * 1000)} ms late.` : 'Not checked yet for this piano or microphone.';
+  const inside = !!store.pianomg;
+  // Inside PianOMG there is one timing check, in PianOMG's Settings: this goes there.
+  $('timingCheck').hidden = inside;
+  $('timingInPianomg').hidden = !inside;
+  $('timingStatus').textContent = inside
+    ? t.checked
+      ? `Checked in PianOMG: ${Math.round(t.seconds * 1000)} ms late, sound and piano together.`
+      : 'Not checked yet. PianOMG\'s timing check takes about a minute, and KeyQuest uses it too.'
+    : t.checked
+      ? `Checked: ${Math.round(t.seconds * 1000)} ms late.`
+      : 'Not checked yet for this piano or microphone.';
   renderPlayerAdmin();
 }
 
@@ -1607,6 +1617,9 @@ function deviceName(): string | null {
 }
 /** How late the device's notes arrive: the check's answer, or a fair guess until it's done. */
 function deviceLatency(): { seconds: number; checked: boolean } {
+  // Inside PianOMG: PianOMG's timing check (the sound and the piano together) is the one used.
+  const shared = store.pianomg?.timing;
+  if (shared) return shared;
   const input = store.device.input;
   const name = deviceName();
   const saved = name ? store.device.timings[name] : undefined;
@@ -1782,6 +1795,12 @@ $('travelChange').addEventListener('click', () => show('travel'));
  * The timing check: eight clicks; play any key with each. How late the notes arrive, typically,
  * is kept for this piano or microphone.
  */
+$('timingInPianomg').addEventListener('click', async () => {
+  store.persist();
+  if (Capacitor.isNativePlatform()) await ScreenOrientation.unlock().catch(() => undefined);
+  handBack();
+  location.href = 'index.html?timing#/settings';
+});
 $('timingCheck').addEventListener('click', async () => {
   const button = $<HTMLButtonElement>('timingCheck');
   const status = $('timingStatus');

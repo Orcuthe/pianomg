@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { app, openExercise, openPiece, switchTo } from './app.js';
+import { APP, app, openExercise, openPiece, switchTo } from './app.js';
 
 // The regression suite: things that have gone wrong before, checked in the real app.
 
@@ -272,5 +272,35 @@ test.describe('Show Me and Perform are Play Along runs', () => {
     await expect.poll(() => app(page, (a) => a.practice.sheet.marked.length)).toBeGreaterThan(0);
     await page.click('#showMeStop');
     await expect(page.locator('#reportSheet')).toBeVisible();
+  });
+});
+
+test.describe('one timing check', () => {
+  test('Start lines up the sound (then the piano, when there is one), and says where things stand', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => (location.hash = '#/settings'));
+    await page.locator('#listeningSetting button[data-value=keys]').click();
+    await page.evaluate(() => ((document.getElementById('advanced') as HTMLDetailsElement).open = true));
+    await expect(page.locator('#timingSummary')).toContainText('Sound: not lined up yet');
+    await page.click('#timingStart');
+    await expect(page.locator('#syncSheet')).toBeVisible();
+    await page.click('#syncLater');
+    await page.click('#syncSave');
+    // Screen keys have no delay of their own to check: lined up is all there is.
+    await expect(page.locator('#timingResult')).toHaveText('Done.');
+    await expect(page.locator('#timingSummary')).toContainText(/Sound: lined up, \d+ ms late/);
+    await expect(page.locator('#checkTiming')).toBeHidden();
+  });
+
+  test('KeyQuest uses PianOMG’s timing, and sends pupils to its check', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'piano', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.locator('#toSettings').click();
+    await expect(page.locator('#timingInPianomg')).toBeVisible();
+    await expect(page.locator('#timingCheck')).toBeHidden();
+    await expect(page.locator('#timingStatus')).toContainText('Checked in PianOMG: 210 ms late');
   });
 });
