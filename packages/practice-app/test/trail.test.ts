@@ -78,7 +78,7 @@ describe('the Traditional trail, on Hip-hop', () => {
     const before = [run('wait', 0, 7, 95), run('along', 3, 3, 95, 0.7)];
     const bad = run('along', 0, 7, 50, 0.8, { problems: [{ kind: 'notes', bars: [1, 2] }] });
     const step = trailStep(input({ copy: done, sessions: [...before, bad] }));
-    expect(step).toMatchObject({ activity: 'wait', bars: [1, 2] });
+    expect(step).toMatchObject({ activity: 'wait', bars: [1, 2], speed: 0.6 });
     expect(step.why).toBe('Bars 2–3 had wrong notes: back to the notes');
     expect(trailStep(input({ copy: done, sessions: [...before, bad, run('wait', 1, 2, 95)] }))).toMatchObject({ activity: 'along', bars: [0, 7], speed: 0.7 });
   });

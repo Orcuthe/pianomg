@@ -18,11 +18,13 @@ export interface ModeInfo {
 export const MODES: Record<PracticeMode, ModeInfo> = {
   listen: { name: 'Listen', was: 'Hear it', icon: '🎧', about: 'I play the music, both hands or one. Not marked. To play along, choose Play in time.', marked: false },
   copy: { name: 'Copy me', was: '', icon: '🦜', about: 'Turn about, two bars at a time: I play them, then you copy them, moving on a bar at a time. Starts slowly. Shows bars learnt, not stars.', marked: true },
-  wait: { name: 'Learn the notes', was: 'Wait for me', icon: '👣', about: 'You set the pace: the music waits for each note. Marked on the notes, up to 2 stars.', marked: true },
-  along: { name: 'Play in time', was: 'Play along', icon: '🥁', about: 'The music keeps time, at your speed. Marked on notes and timing; 3 stars at 100% speed.', marked: true },
+  // Not offered as an exercise since December 2026: Play in time's "At my own pace" switch (and Show me, which waits).
+  wait: { name: 'At my own pace', was: 'Learn the notes', icon: '👣', about: 'You set the pace: the music waits for each note. Up to 2 stars.', marked: true },
+  along: { name: 'Play in time', was: 'Play along', icon: '🥁', about: 'The music keeps time, at your speed, or waits for each note at your own pace. Marked on notes and timing; 3 stars at 100% speed.', marked: true },
 };
 
-export const MODE_ORDER: PracticeMode[] = ['listen', 'copy', 'wait', 'along'];
+/** The exercises offered. Learn the notes became Play in time's "At my own pace" switch (December 2026). */
+export const MODE_ORDER: PracticeMode[] = ['listen', 'copy', 'along'];
 
 /** What the app says when a mode starts: who does what, by name when it knows the pupil's. */
 export function modeLine(mode: PracticeMode, name: string | null): string {
@@ -69,17 +71,17 @@ export function goalLine(mode: PracticeMode, ctx: GoalContext = {}): string {
   const target = ctx.target ?? null;
   if (target === null) {
     return mode === 'wait'
-      ? 'Play to the end. Notes right first time earn stars, up to 2.'
+      ? 'Play to the end, at your own pace. Right notes, in time, earn stars, up to 2.'
       : 'Play to the end. Right notes, in time, earn stars; 3 stars needs full speed.';
   }
-  const what = mode === 'wait' ? 'right first time' : 'right and in time';
+  const what = 'right and in time';
   return target >= 100
     ? `To finish: one round with every note ${what}.`
     : `To master it: one “Great!” round, with nearly every note ${what}.`;
 }
 
 /** After a round that hasn't reached the goal: what will. */
-export function roundAgainLine(mode: 'wait' | 'along', target: number): string {
-  if (target >= 100) return mode === 'wait' ? 'Every note right first time finishes it. Round again!' : 'Every note right and in time finishes it. Round again!';
+export function roundAgainLine(_mode: 'wait' | 'along', target: number): string {
+  if (target >= 100) return 'Every note right and in time finishes it. Round again!';
   return 'A “Great!” round masters it. Round again!';
 }

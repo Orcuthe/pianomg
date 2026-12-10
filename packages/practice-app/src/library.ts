@@ -94,6 +94,11 @@ export interface PieceSettings {
   joinIn: boolean;
   /** In Listen, the hands heard (the hand boxes there). Both when unset. */
   hear?: HandChoice;
+  /**
+   * Play in time at the pupil's own pace: the music waits for each note (this was Learn the notes). Runs are kept as
+   * notes runs (mode 'wait'), up to two stars. The trail sets it for a notes step.
+   */
+  ownPace?: boolean;
   /** In Play in time, play the pupil's own part quietly as a guide (not while the microphone could hear it). */
   guideNotes: boolean;
   /** The older choice of view, kept to read pieces saved before `shown`. */

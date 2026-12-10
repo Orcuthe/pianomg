@@ -217,7 +217,7 @@ function walk(input: TrailInput): { step: Step; stages: PhraseStage[] } {
         const tries = runsOn(sessions, hands, 'along', spot.from, spot.to);
         const struggling = tries.length >= 2 && tries.slice(-2).every((r) => r.score < OK);
         const s: Step = struggling
-          ? { activity: 'wait', bars: [spot.start, spot.to], speed: 1, section: mine[0], why: `Tricky spot, ${barsWords(spot.from, spot.to, n)}: the notes first`, goal: 'Every note right: 90% or more, then in time again.' }
+          ? { activity: 'wait', bars: [spot.start, spot.to], speed: SLOWEST, section: mine[0], why: `Tricky spot, ${barsWords(spot.from, spot.to, n)}: the notes first`, goal: 'Right notes, in time, at your own pace: 90% or more, then in time again.' }
           : { activity: 'along', bars: [spot.start, spot.to], speed: 0.7, section: mine[0], why: `Tricky spot: ${barsWords(spot.from, spot.to, n)} on its own`, goal: '“Great!” once at 70% and the tricky spot is done.' };
         take(s, p.index, 'tricky');
         continue;
@@ -303,12 +303,12 @@ function ladder(input: TrailInput, p: Phrase, last: RunOn | undefined, start: nu
   for (const problem of problemsIn(last.run, p.from, p.to)) {
     const [from, to] = [Math.max(p.from, problem.bars[0]), Math.min(p.to, problem.bars[1])];
     if (problem.kind === 'notes' && !since('wait', from, to)) {
-      return { activity: 'wait', bars: [from, to], speed: 1, section, why: `${capital(barsWords(from, to, n))} had wrong notes: back to the notes`, goal: 'Every note right: 90% or more, then back to playing in time.' };
+      return { activity: 'wait', bars: [from, to], speed: SLOWEST, section, why: `${capital(barsWords(from, to, n))} had wrong notes: back to the notes`, goal: 'Right notes, in time, at your own pace: 90% or more, then back to playing in time.' };
     }
     // One hand found it harder: that hand's notes on its own, where both hands are being learnt.
     if (problem.kind === 'weakHand' && problem.hand && input.hands === 'both' && !since('wait', from, to, problem.hand)) {
       const word = problem.hand === 'right' ? 'right' : 'left';
-      return { activity: 'wait', bars: [from, to], speed: 1, hands: problem.hand, section, why: `The ${word} hand found ${barsWords(from, to, n)} harder: that hand on its own`, goal: 'Every note right: 90% or more, then both hands in time again.' };
+      return { activity: 'wait', bars: [from, to], speed: SLOWEST, hands: problem.hand, section, why: `The ${word} hand found ${barsWords(from, to, n)} harder: that hand on its own`, goal: 'Right notes, in time, at your own pace: 90% or more, then both hands in time again.' };
     }
     if (problem.kind === 'join' && !since('along', from, to)) {
       return { activity: 'along', bars: [from, to], speed, section, why: `A hold-up going into bar ${n(to)}: join the two bars`, goal: '“Great!” once over the join, then the phrase again.' };
@@ -318,5 +318,5 @@ function ladder(input: TrailInput, p: Phrase, last: RunOn | undefined, start: nu
     const slower = round(Math.max(SLOWEST, speed - 0.1));
     return { activity: 'along', bars, speed: slower, section, why: 'A little slower', goal: goal(slower) };
   }
-  return { activity: 'wait', bars, speed: 1, section, why: 'Back to the notes, at your own pace' };
+  return { activity: 'wait', bars, speed: SLOWEST, section, why: 'Back to the notes, at your own pace' };
 }

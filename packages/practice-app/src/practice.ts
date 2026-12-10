@@ -187,7 +187,7 @@ export class PracticeScreen {
     $<ViewModeElement>('countIn').value = String(prefs.countIn);
     this.player?.setCountIn(prefs.countIn);
     this.summarise();
-    if (!showsWrongNotes(prefs.wrongNotes, this.mode)) this.clearWrong();
+    if (!showsWrongNotes(prefs.wrongNotes, this.feel())) this.clearWrong();
     this.restyle();
   }
 
@@ -207,6 +207,11 @@ export class PracticeScreen {
     if (id !== this.loadId) return;
     const score = this.score;
     const s = this.settings;
+    // Learn the notes is now Play in time at the pupil's own pace (December 2026).
+    if (s.practice === 'wait') {
+      s.practice = 'along';
+      s.ownPace = true;
+    }
 
     // A little more time in hand than the player's defaults: phones and tablets can stall the page for
     // a moment (a redraw, tidying memory), and notes handed over too late play late, out of time.
@@ -315,7 +320,8 @@ export class PracticeScreen {
     const s = this.settings;
     if (!player || !s) return;
     // Show me waits for the pupil for now (see show-me.ts), so drifting off the beat can't wreck it.
-    let mode: PracticeMode = step.activity === 'showme' ? 'wait' : step.activity === 'through' || step.activity === 'perform' || step.activity === 'shape' || step.activity === 'rhythm' ? 'along' : step.activity;
+    // A notes step ('wait') is Play in time at the pupil's own pace.
+    let mode: PracticeMode = step.activity === 'showme' ? 'wait' : step.activity === 'through' || step.activity === 'perform' || step.activity === 'shape' || step.activity === 'rhythm' || step.activity === 'wait' ? 'along' : step.activity;
     if (MODES[mode].marked && !this.listening.judging) mode = 'listen';
     // Listen, from a step, starts with both hands heard.
     if (mode === 'listen' && (s.hear ?? 'both') !== 'both') {
@@ -330,6 +336,13 @@ export class PracticeScreen {
     for (const off of this.unhook) off();
     this.unhook = [];
     this.step = step;
+    // At the pupil's own pace on a notes step, in time otherwise (they can still switch it).
+    const own = step.activity === 'wait';
+    if (!!s.ownPace !== own) {
+      s.ownPace = own;
+      this.save({ ownPace: own });
+      this.showOwnPace();
+    }
     // The hands for this step: one hand on its own, or the part being learnt. The hand boxes show it.
     const hands = step.hands ?? s.part ?? 'both';
     if (hands !== s.youPlay) {
@@ -475,6 +488,7 @@ export class PracticeScreen {
     document.body.dataset.practice = next;
     this.showMode();
     this.showHands();
+    this.showOwnPace();
     this.summarise();
     const player = this.player;
     const score = this.score;
@@ -595,7 +609,7 @@ export class PracticeScreen {
       // "Wait for me": below full speed (as set), the music slows and waits for a note the pupil hasn't played; at
       // full speed it keeps going, as that's the run for stars. Never while tapping, or in Show me or Perform.
       const waits = () =>
-        !tap && !this.showMe && !this.performing && (this.prefs.waitInTime === 'always' || (this.prefs.waitInTime === 'learning' && player.speed < 0.995));
+        !tap && !this.showMe && !this.performing && (!!this.settings?.ownPace || this.prefs.waitInTime === 'always' || (this.prefs.waitInTime === 'learning' && player.speed < 0.995));
       const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player, undefined, () => audio.soundDelay), {
         hands: tap ? ['right'] : learner,
         waiting: () => waits() && player.waiting,
@@ -642,7 +656,7 @@ export class PracticeScreen {
           // The right key, just too early or late to count: say so, not "Wrong note".
           if (r.rightKey) return this.say(r.rightKey === 'late' ? 'Right note, a bit late' : 'Right note, a bit early', 'meh');
           this.say(words[r.grade], r.grade === 'perfect' || r.grade === 'good' ? 'good' : r.grade === 'missed' || r.grade === 'wrong' ? 'bad' : 'meh');
-          if (r.grade === 'wrong') this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), score.measures[r.measureIndex]?.keyFifths), 'along');
+          if (r.grade === 'wrong') this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), score.measures[r.measureIndex]?.keyFifths), this.feel() === 'wait' ? 'wait' : 'along');
         }),
         // The player says a loop is coming round a moment before it is heard; settle the pass when it is.
         player.on('loop', (l) => (comingRound = l)),
@@ -1102,9 +1116,9 @@ export class PracticeScreen {
     if (mode === 'copy') return this.coach?.finished ? '' : goalLine('copy', { copyNeeded: this.coach?.tries.needed ?? 2 });
     // The trail's own pass rule for this step, while on it.
     const step = this.step;
-    const onStep = step?.goal && (step.activity === mode || (mode === 'along' && (step.activity === 'through' || step.activity === 'perform' || (step.activity === 'rhythm' && !!this.tapping)))) && this.onStepBars(step);
+    const onStep = step?.goal && (step.activity === mode || (mode === 'along' && (step.activity === 'wait' || step.activity === 'through' || step.activity === 'perform' || (step.activity === 'rhythm' && !!this.tapping)))) && this.onStepBars(step);
     if (onStep) return step.goal!;
-    if (mode === 'wait' || mode === 'along') return goalLine(mode, { target: this.player?.loop ? this.stepTarget(mode) : null });
+    if (mode === 'wait' || mode === 'along') return goalLine(this.feel(), { target: this.player?.loop ? this.stepTarget(mode) : null });
     return '';
   }
 
@@ -1125,7 +1139,35 @@ export class PracticeScreen {
 
   /** What the app says when this mode starts: who does what. */
   private modeLine(): string {
-    return modeLine(this.mode, this.pupilName);
+    return modeLine(this.feel(), this.pupilName);
+  }
+
+  /**
+   * How the exercise feels, for what is said and shown: Play in time at the pupil's own pace is 'wait' (the music
+   * waits for each note, as Learn the notes did), otherwise the mode itself.
+   */
+  private feel(): PracticeMode {
+    const own = this.mode === 'along' && !!this.settings?.ownPace && !this.tapping && !this.showMe && !this.performing;
+    return own ? 'wait' : this.mode;
+  }
+
+  /** The "At my own pace" switch, beside the speed in Play in time. */
+  private showOwnPace() {
+    const on = !!this.settings?.ownPace;
+    const b = $('ownPace');
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'The music waits for each of your notes. Tap to play in time.' : 'Tap for the music to wait for each of your notes';
+  }
+
+  private toggleOwnPace() {
+    const s = this.settings;
+    if (!s) return;
+    s.ownPace = !s.ownPace;
+    this.save({ ownPace: s.ownPace });
+    this.showOwnPace();
+    this.showGoal();
+    if (!this.player?.isPlaying) this.say(this.modeLine(), '');
+    this.summarise();
   }
 
   /** The "who does what" line gives way to the first prompt. */
@@ -1197,7 +1239,7 @@ export class PracticeScreen {
   private stepTarget(mode: 'wait' | 'along'): number {
     const step = this.step;
     const loop = this.player?.loop;
-    const activity = step?.activity === 'rhythm' && this.tapping ? 'along' : step?.activity;
+    const activity = step?.activity === 'rhythm' && this.tapping ? 'along' : step?.activity === 'wait' && this.mode === 'along' ? 'along' : step?.activity;
     if (!step?.bars || activity !== mode || !loop) return 100;
     const [from, to] = this.loopBars(loop);
     return from === step.bars[0] && to === step.bars[1] ? GOOD : 100;
@@ -1656,6 +1698,9 @@ export class PracticeScreen {
     if (this.tapping) return this.finishTapping(report, show);
     const loop = this.player.loop;
     const piece = this.piece;
+    // A run at the pupil's own pace is kept as a notes run (as Learn the notes was): up to two stars, and the trail
+    // counts it for the notes, not for playing in time.
+    if (mode === 'along' && this.feel() === 'wait') mode = 'wait';
     const run = {
       mode,
       hands: this.settings.youPlay,
@@ -1737,7 +1782,7 @@ export class PracticeScreen {
       .join('');
     const box = $('history');
     if (!sessions.length) {
-      box.innerHTML = `<p class="muted">No runs yet. Play in Learn the notes or Play in time to earn up to three stars in each section.</p>`;
+      box.innerHTML = `<p class="muted">No runs yet. Play in time to earn up to three stars in each section.</p>`;
       return;
     }
     const recent = sessions.slice(-3).reverse();
@@ -2142,7 +2187,7 @@ export class PracticeScreen {
   private checkHearing() {
     const player = this.player;
     const now = performance.now() / 1000;
-    const mode = this.mode;
+    const mode = this.feel();
     const should =
       !!player && this.listening.judging && !document.querySelector('dialog[open]') &&
       ((mode === 'along' && player.isPlaying && player.state !== 'counting-in') || (mode === 'wait' && player.isPlaying));
@@ -2296,7 +2341,7 @@ export class PracticeScreen {
     $('backingNote').textContent =
       choice === 'off' ? 'A gentle band plays with the music, at your speed. Try it in Listen or Play in time.'
       : mic && choice === 'band' ? 'With the microphone on, the band leaves out its chords so they aren’t mistaken for your notes. Headphones help too.'
-      : this.mode === 'wait' ? 'Press Play and the band plays with you, waiting with the music for each of your notes.'
+      : this.feel() === 'wait' ? 'Press Play and the band plays with you, waiting with the music for each of your notes.'
       : 'The band follows your speed and the loop.';
   }
 
@@ -2433,6 +2478,7 @@ export class PracticeScreen {
     for (const [id, dir] of [['speedDown', -1], ['speedUp', 1]] as const) $(id).addEventListener('click', () => this.stepSpeedBy(dir));
     $('speedMore').addEventListener('click', () => $<HTMLDialogElement>('speedSheet').showModal());
     $('loopToggle').addEventListener('click', () => this.toggleLoop());
+    $('ownPace').addEventListener('click', () => this.toggleOwnPace());
     $('loopApply').addEventListener('click', () => {
       $<HTMLDialogElement>('loopSheet').close();
       this.applyLoop(Number($<HTMLSelectElement>('loopFromBar').value), Number($<HTMLSelectElement>('loopToBar').value));

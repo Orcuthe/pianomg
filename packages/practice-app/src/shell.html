@@ -172,6 +172,8 @@ button.copyInfo::after{content:'›';position:absolute;right:10px;top:50%;transf
 body:not([data-practice=listen]) .joinIn:not(.guideNotes){display:none}
 body:not([data-practice=along]) .guideNotes{display:none}
 .guideNotes:has(input:disabled){opacity:.5}
+/* At my own pace: a switch in Play in time only (it was Learn the notes) */
+body:not([data-practice=along]) #ownPace{display:none}
 /* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
 body[data-practice=copy] .speeds{display:none}
 body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip{display:none!important}
@@ -656,6 +658,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <button type="button" id="speedMore" class="speed speedNow" aria-haspopup="dialog" aria-controls="speedSheet" title="Choose any speed">100%</button>
             <button type="button" id="speedUp" class="speed speedStep" aria-label="Faster">+</button>
           </div>
+          <button type="button" id="ownPace" class="loopToggle ownPace" aria-pressed="false">👣 At my own pace</button>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Change where to copy, and the speed"></button>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
@@ -865,8 +868,8 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <div class="row"><label for="loopSpeedUp">A loop speeds up as you go</label><select id="loopSpeedUp"><option value="style">In Casual</option><option value="on">Always</option><option value="off">Never</option></select></div>
           <div class="row"><label class="check"><input type="checkbox" id="waitInCopy">Copy me waits for you in your turn</label></div>
           <p class="muted">Waiting: if you're a little late, the music slows and waits for your note. A note it had to wait for counts as late. At full speed Play in time keeps going, as that's the run for stars. A loop that speeds up goes a step faster after each good round (5% in Casual, 10% in Traditional) and a step slower after a poor one, up to full speed.</p>
-          <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="both">Whenever you're marked</option><option value="wait">Only in Learn the notes</option><option value="off">Off</option></select></div>
-          <p class="muted">A wrong note turns its key pink, with its name, and in Learn the notes it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
+          <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="both">Whenever you're marked</option><option value="wait">Only at my own pace</option><option value="off">Off</option></select></div>
+          <p class="muted">A wrong note turns its key pink, with its name, and at your own pace it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
         </div>
         <div class="card">
           <h3>Pupils</h3>
