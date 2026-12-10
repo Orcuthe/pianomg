@@ -387,6 +387,44 @@ test.describe('hits shown everywhere', () => {
   });
 });
 
+test.describe('holding notes for their length', () => {
+  test('a long note let go too soon on a digital piano is said, shown on the falling notes, and counted', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Play Along');
+    await page.click('#tickLeft');
+    await page.click('button.show[data-part=falling]');
+    await app(page, (a) => a.practice.player.setSpeed(1));
+    await page.click('#playButton');
+    await expect.poll(() => app(page, (a) => a.practice.player.state), { timeout: 15_000 }).toBe('playing');
+    // As a digital piano would: each note on time; the tied C5 (beats 10 to 14) let go after one beat.
+    const end = Date.now() + 9000;
+    let letGo = false;
+    while (Date.now() < end && !letGo) {
+      letGo = await app(page, (a) => {
+        const p = a.practice.player, sc = a.practice.scorer;
+        const t = performance.now() / 1000;
+        for (const n of sc.expected) {
+          if (sc.matched.has(n.id) || n.start > p.heardPosition + 0.02 || n.start < p.heardPosition - 0.3) continue;
+          a.practice.heard({ type: 'on', midi: n.pitch.midi, velocity: 80, time: t, source: 'midi' });
+          if (n.duration < 1.5) a.practice.heard({ type: 'off', midi: n.pitch.midi, velocity: 0, time: t + 0.2, source: 'midi' });
+        }
+        if (p.heardPosition >= 11) {
+          a.practice.heard({ type: 'off', midi: 72, velocity: 0, time: t, source: 'midi' });
+          return true;
+        }
+        return false;
+      });
+      await page.waitForTimeout(15);
+    }
+    expect(letGo).toBe(true);
+    const c5 = await app(page, (a) => a.practice.scorer.results.find((r: { midi: number; hold?: unknown }) => r.midi === 72 && r.hold)?.hold);
+    expect(c5).toMatchObject({ verdict: 'cut' });
+    await expect(page.locator('#feedback')).toHaveText('Hold that one a little longer');
+    expect(await app(page, (a) => [...a.practice.rollHolds().values()].some((h: { verdict?: string }) => h.verdict === 'cut'))).toBe(true);
+    await page.click('#playButton');
+  });
+});
+
 test.describe('gold', () => {
   test('a section played flawlessly at full speed gets its gold mark; perfect notes give off a gold cloud', async ({ page }) => {
     test.setTimeout(120_000);

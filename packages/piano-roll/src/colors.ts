@@ -24,6 +24,8 @@ export interface RollColors {
   hit: string;
   /** A note that was due and not played. */
   missed: string;
+  /** The rest of a long note cut off very early (see `RollFrame.holds`). */
+  short: string;
 }
 
 export const DEFAULT_COLORS: RollColors = {
@@ -42,6 +44,7 @@ export const DEFAULT_COLORS: RollColors = {
   perfect: '#e0a800',
   hit: '#17a34a',
   missed: '#d32f2f',
+  short: '#a3a3b2',
 };
 
 export const DARK_COLORS: RollColors = {
@@ -60,6 +63,7 @@ export const DARK_COLORS: RollColors = {
   perfect: '#f2be2a',
   hit: '#3ccf6e',
   missed: '#ff6b6b',
+  short: '#6c6c80',
 };
 
 const CSS_NAMES: Record<keyof RollColors, string> = {
@@ -78,6 +82,7 @@ const CSS_NAMES: Record<keyof RollColors, string> = {
   perfect: '--pianomg-perfect',
   hit: '--pianomg-hit',
   missed: '--pianomg-missed',
+  short: '--pianomg-short',
 };
 
 /**
