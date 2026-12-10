@@ -56,3 +56,16 @@ describe('layoutMusicXml', () => {
     expect(loopLayout(3, 4, 3, [1, 0])).toEqual([null, 3, 4, 3, 4, null, 3, 4]);
   });
 });
+
+describe('repairMusicXml', () => {
+  it('moves a bare tempo out of an empty direction (which would hide the bar’s notes), and leaves good music alone', async () => {
+    const { repairMusicXml } = await import('../src/layout-xml.js');
+    const bare = `<score-partwise><part id="P1"><measure number="1"><direction><sound tempo="120"/></direction>${note('C')}</measure></part></score-partwise>`;
+    const out = repairMusicXml(bare, tools);
+    expect(out).not.toContain('<direction>');
+    expect(out).toContain('<sound tempo="120"/>');
+    expect(out).toContain('<step>C</step>');
+    const good = `<score-partwise><part id="P1"><measure number="1"><direction><direction-type><words>Joyfully</words></direction-type><sound tempo="120"/></direction>${note('C')}</measure></part></score-partwise>`;
+    expect(repairMusicXml(good, tools)).toBe(good);
+  });
+});

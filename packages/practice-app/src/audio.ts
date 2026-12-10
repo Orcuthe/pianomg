@@ -108,10 +108,18 @@ export class Audio {
   soundDelaySet: number | null = null;
 
   /** The delay the device reports between sending a sound and it leaving the speaker, in seconds. */
+  /**
+   * The delay the device reports, held steady: Android (Bluetooth especially) reports a figure that wobbles from
+   * moment to moment, and the place marker and the judging both follow it. It only moves when it changes by more
+   * than 30 milliseconds, such as when headphones are connected.
+   */
   get reportedDelay(): number {
     const c = this.ctx;
-    return c ? c.outputLatency || c.baseLatency || 0 : 0;
+    const now = c ? c.outputLatency || c.baseLatency || 0 : 0;
+    if (this.steadyDelay === null || Math.abs(now - this.steadyDelay) > 0.03) this.steadyDelay = now;
+    return this.steadyDelay;
   }
+  private steadyDelay: number | null = null;
 
   /** How long a sound takes to be heard: as lined up on this tablet, else as the device reports. */
   get soundDelay(): number {

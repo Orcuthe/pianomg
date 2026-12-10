@@ -525,3 +525,39 @@ describe('holding for the learner (Wait mode)', () => {
     expect(piano.timeline().map(([n]) => n)).toEqual(['C3', 'C5', 'D5', 'E5', 'F5']);
   });
 });
+
+describe('as heard (the sound delay)', () => {
+  it('holds the place back by the sound delay while playing, not when stopped', () => {
+    player.soundDelay = () => 0.2;
+    player.seek(1);
+    expect(player.heardPosition).toBe(1);
+    player.play();
+    advanceTo(1.05);
+    // A beat every half second: 0.2 s is 0.4 of a beat.
+    expect(player.position).toBeCloseTo(3);
+    expect(player.heardPosition).toBeCloseTo(2.6);
+  });
+
+  it('counts the loop going round when the end of the round is heard, and only then', () => {
+    player.soundDelay = () => 0.2;
+    player.setLoop(0, 2);
+    player.play();
+    // Round one ends at 1.05 s on the clock, heard at 1.25 s.
+    advanceTo(1.2);
+    expect(player.heardRound).toBe(0);
+    advanceTo(1.3);
+    expect(player.heardRound).toBe(1);
+    advanceTo(2.3);
+    expect(player.heardRound).toBe(2);
+  });
+
+  it("doesn't count a round planned ahead but never played (moved before it came)", () => {
+    player.soundDelay = () => 0.3;
+    player.setLoop(0, 2);
+    player.play();
+    advanceTo(0.95); // going round at 1.05 s is already planned (the player looks ahead)
+    player.seek(0.5);
+    advanceTo(1.6);
+    expect(player.heardRound).toBe(0);
+  });
+});

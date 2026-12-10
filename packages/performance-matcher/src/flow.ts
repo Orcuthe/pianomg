@@ -49,6 +49,8 @@ export interface Timeline {
 export interface PlayerClock {
   readonly position: number;
   readonly tempo: { currentBpm: number };
+  /** Seconds the device's sound takes to be heard, if the player knows (PracticePlayer does). */
+  soundDelay?: () => number;
 }
 
 /**
@@ -58,7 +60,7 @@ export interface PlayerClock {
 export function playerTimeline(
   player: PlayerClock,
   now: () => number = () => performance.now() / 1000,
-  soundDelay: () => number = () => 0,
+  soundDelay: () => number = () => player.soundDelay?.() ?? 0,
 ): Timeline {
   const spb = () => 60 / Math.max(1, player.tempo.currentBpm);
   return {

@@ -213,6 +213,8 @@ export class PracticeScreen {
     // A little more time in hand than the player's defaults: phones and tablets can stall the page for
     // a moment (a redraw, tidying memory), and notes handed over too late play late, out of time.
     this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click, lookahead: 0.25, startDelay: 0.08 });
+    // The sound delay (lined up, or as the device reports), allowed for once, by the player, for all that follows it.
+    this.player.soundDelay = () => audio.soundDelay;
     this.player.setSpeed(s.speed);
     // A loop kept from last time, except in Listen, which starts with looping off.
     if (s.loopBars && s.practice !== 'listen') this.player.setLoopBars(s.loopBars[0], s.loopBars[1]);
@@ -509,7 +511,7 @@ export class PracticeScreen {
       // full speed it keeps going, as that's the run for stars. Never while tapping, or in Show me or Perform.
       const waits = () =>
         !tap && (!!this.showMe || !!this.settings?.ownPace || this.prefs.waitInTime === 'always' || (this.prefs.waitInTime === 'learning' && player.speed < 0.995));
-      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player, undefined, () => audio.soundDelay), {
+      const scorer = new FlowScorer(tap ? tapScore(score, learner) : score, playerTimeline(player), {
         hands: tap ? ['right'] : learner,
         waiting: () => waits() && player.waiting,
       });
@@ -625,7 +627,7 @@ export class PracticeScreen {
         // Not during a count-in: the lead-in before a loop comes round counts down from before the loop.
         if (player.isPlaying && player.state !== 'counting-in') {
           // Missed only once the music as heard has passed a note.
-          scorer.update(at - audio.soundDelay / (60 / Math.max(1, player.tempo.currentBpm)));
+          scorer.update(player.heardPosition);
           this.updateExpected();
         }
         // Wait for Me: hold the music at the pupil's next note, easing to a stop a little after it is due.
@@ -825,9 +827,6 @@ export class PracticeScreen {
           const what = input === 'mic' ? ' If you were playing, the microphone isn’t hearing you.' : input === 'piano' ? ' If you were playing, no notes are reaching me from the piano.' : '';
           this.say(`I didn’t hear you play. After the count of 3, 2, 1 it’s your turn.${what}`, 'bad');
         }
-      },
-      latency: () => {
-        return audio.soundDelay;
       },
     });
     this.copy = session;
@@ -1175,16 +1174,13 @@ export class PracticeScreen {
     for (const stop of this.stopFollowing) stop();
     this.stopFollowing = [];
     const player = this.player;
-    // The place marker follows what is heard: the device's audio takes a moment to reach the speaker (a tenth of a
-    // second or more on some tablets), so the marker is held back by that much, or it runs ahead of the music.
-    const lag = () => {
-      if (!player?.isPlaying) return 0;
-      return audio.soundDelay / (60 / Math.max(1, player.tempo.currentBpm));
-    };
+    // The place marker follows what is heard (the player allows for the sound delay), and the written-out music
+    // follows the loop's rounds as the player counts them, rather than guessing from the place going back.
     const target = player
         ? new Proxy(player, {
             get(t, key) {
-              if (key === 'position') return t.position - lag();
+              if (key === 'position') return t.heardPosition;
+              if (key === 'round') return t.heardRound;
               const value = Reflect.get(t, key, t) as unknown;
               return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(t) : value;
             },
