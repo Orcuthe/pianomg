@@ -36,7 +36,7 @@ let signsAfter = new Map<number, number>();
 }
 import { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';
 import { placeOnStaff, type ClefLike, type SpelledPitch } from './played-mark.js';
-import { layoutMusicXml, loopLayout, type LayoutBar } from './layout-xml.js';
+import { layoutMusicXml, loopLayout, repairMusicXml, type LayoutBar } from './layout-xml.js';
 
 export interface ScoreViewColors {
   rightHand: string;
@@ -200,13 +200,18 @@ export interface PositionSource {
   readonly settings?: { loop: { start: number; end: number } | null };
   /** While counting in, beats until the music starts: the `line` layout slides the music in during the count-in. */
   readonly countIn?: { beatsLeft?: number } | null;
+  /**
+   * How many times the loop has gone round, counting up. Given, a written-out loop moves to its next round when
+   * this goes up; otherwise it guesses, taking the music going back as the next round.
+   */
+  readonly round?: number;
 }
 
 type Listener = (measureIndex: number) => void;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const UNIT = 10; // OpenSheetMusicDisplay draws 10 pixels per unit at zoom 1.
-/** How far back, in beats, the music must go to count as the next round of a written-out loop. */
+/** When guessing (no `round` given): how far back, in beats, the music must go to count as the next round. */
 const ROUND_BACK = 0.5;
 
 /** The line layout's place marker, in pixels at zoom 1: as wide as the page's cursor over a note, and how far it starts before the note. */
@@ -280,7 +285,8 @@ export class ScoreView {
 
   private constructor(container: HTMLElement, score: Score, osmd: OpenSheetMusicDisplay, options: ScoreViewOptions, xml: string) {
     this.container = container;
-    this.xml = xml;
+    // Mended where OpenSheetMusicDisplay would leave notes out (see repairMusicXml).
+    this.xml = repairMusicXml(xml);
     this.score = score;
     this.osmd = osmd;
     this.byStart = score.notes.filter((n) => !n.grace).sort((a, b) => a.start - b.start);
@@ -790,8 +796,11 @@ export class ScoreView {
     let handle = 0;
     let running = true;
     this.soundedTo = Number.NaN;
+    this.sourceRound = Number.NaN;
+    this.roundsGiven = false;
     const frame = () => {
       if (!running) return;
+      if (source.round !== undefined) this.followRound(source.round);
       const lead = this.options.layout === 'line' ? (source.countIn?.beatsLeft ?? 0) : 0;
       this.moveTo(source.position - lead);
       this.sound(source.position - lead, extra?.().sounding);
@@ -812,6 +821,36 @@ export class ScoreView {
   restartLoop(): void {
     this.round = 0;
     this.lastBeat = Number.NaN;
+    this.sourceRound = Number.NaN;
+  }
+
+  /** The round count the source gave last (see `PositionSource.round`), and whether it gives one. */
+  private sourceRound = Number.NaN;
+  private roundsGiven = false;
+
+  /** Follow the source's count of rounds: each one it goes up is the next round of the written-out loop. */
+  private followRound(round: number) {
+    this.roundsGiven = true;
+    if (Number.isNaN(this.sourceRound) || round < this.sourceRound) {
+      this.sourceRound = round;
+      return;
+    }
+    for (; this.sourceRound < round; this.sourceRound++) this.nextRound();
+  }
+
+  /** The written-out loop's next round: which copy of the bars the music is in now. */
+  private nextRound() {
+    const written = this.written;
+    if (!written || !this.bars) return;
+    this.round++;
+    const copies = this.options.layout === 'line' ? LINE_COPIES : written.copies;
+    // Going back keeps the same place in a list of lead-ins: LINE_BACK and the wrap are even, and so is the page's.
+    const period = written.leadIn.length;
+    // With a lead-in before the first round only, going back never returns to the first round.
+    const lowest = written.first === undefined ? 0 : 1;
+    if (this.options.layout === 'line') {
+      if (this.round >= copies - LINE_AHEAD) this.round = LINE_BACK + ((this.round - LINE_BACK) % period);
+    } else if (this.round >= copies) this.round = Math.max(lowest, this.round % period);
   }
 
   /** Resolves once any reload of the sheet (a new layout or loop) has been drawn. */
@@ -941,17 +980,7 @@ export class ScoreView {
       // The music went back: the next round has begun. Only a real step back counts (half a beat or more): the
       // place followed can wobble back a little, such as when a tablet's reported sound delay varies, and each
       // wobble taken for a new round sent the marker (and the marks) leaping from copy to copy.
-      if (!Number.isNaN(previous) && beat < previous - ROUND_BACK && previous >= loopStart - 1e-6) {
-        this.round++;
-        const copies = this.options.layout === 'line' ? LINE_COPIES : written.copies;
-        // Going back keeps the same place in a list of lead-ins: LINE_BACK and the wrap are even, and so is the page's.
-        const period = written.leadIn.length;
-        // With a lead-in before the first round only, going back never returns to the first round.
-        const lowest = written.first === undefined ? 0 : 1;
-        if (this.options.layout === 'line') {
-          if (this.round >= copies - LINE_AHEAD) this.round = LINE_BACK + ((this.round - LINE_BACK) % period);
-        } else if (this.round >= copies) this.round = Math.max(lowest, this.round % period);
-      }
+      if (!this.roundsGiven && !Number.isNaN(previous) && beat < previous - ROUND_BACK && previous >= loopStart - 1e-6) this.nextRound();
       this.lastBeat = beat;
       const startIndex = this.roundStarts[this.round] ?? 0;
       const roundStart = drawn[startIndex]?.start ?? 0;
@@ -1255,6 +1284,8 @@ export class ScoreView {
     cursor.show();
     this.round = 0;
     this.lastBeat = Number.NaN;
+    // Newly drawn: count rounds on from wherever the source's count is now.
+    this.sourceRound = Number.NaN;
     const first = this.written ? this.written.from : this.onlyBars ? this.onlyBars[0] : 0;
     this.moveTo(this.written || this.onlyBars ? (this.score.measures[first]?.start ?? 0) : 0);
     this.lastBeat = Number.NaN;

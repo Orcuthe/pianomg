@@ -33,8 +33,6 @@ export interface CopyMeHost {
   save(): void;
   /** Show where the pupil has got to. */
   show(): void;
-  /** Seconds between the audio clock and the sound coming out of the speaker, so the sign keeps time with what is heard. */
-  latency(): number;
   /** Resolves once the screen is ready for the music to start (the sheet music redrawn for the new bars). */
   ready?(): Promise<void>;
   /** Each of the pupil's notes as it is judged, to show on the music. */
@@ -257,7 +255,7 @@ export class CopyMeSession {
         this.started = true;
         this.banner(this.who, 'pupil');
       }
-      if (this.started && this.scorer && player.state === 'playing') this.scorer.update(at - this.host.latency() / (60 / Math.max(1, player.tempo.currentBpm)));
+      if (this.started && this.scorer && player.state === 'playing') this.scorer.update(player.heardPosition);
       this.waitForPupil(at);
       // Just before the loop ends (before the player schedules going round): if the try so far would move
       // the pupil on (or slow down), stop at the end of it instead of going round into PianOMG's loop.
@@ -345,13 +343,13 @@ export class CopyMeSession {
    */
   private timeline(): Timeline {
     const { player } = this.host;
-    const base = playerTimeline(player, undefined, () => this.host.latency());
+    const base = playerTimeline(player);
     return {
       secondsPerBeat: () => base.secondsPerBeat(),
       beatAt: (time) => {
         const loop = player.loop;
         if (!loop) return base.beatAt(time);
-        if (this.endedAt !== null) return loop.end - (this.endedAt - time + this.host.latency()) / base.secondsPerBeat();
+        if (this.endedAt !== null) return loop.end - (this.endedAt - time + player.soundDelay()) / base.secondsPerBeat();
         const beat = base.beatAt(time);
         return !this.started && beat > loop.start + (loop.end - loop.start) / 2 ? beat - (loop.end - loop.start) : beat;
       },
@@ -517,7 +515,7 @@ export class CopyMeSession {
     const key = `${text}|${who}|${count}`;
     if (key === this.lastSign && !now) return;
     this.lastSign = key;
-    const delay = now ? 0 : this.host.latency();
+    const delay = now ? 0 : this.host.player.soundDelay();
     if (now) {
       for (const id of this.signs) window.clearTimeout(id);
       this.signs.clear();

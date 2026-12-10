@@ -275,6 +275,25 @@ test.describe('Show Me and Perform are Play Along runs', () => {
   });
 });
 
+test.describe('Copy Me turns', () => {
+  test("the marker moves into the pupil's copy of the bars when it's their turn, counted by the player", async ({ page }) => {
+    await openPiece(page, 'minuet-endings.musicxml');
+    await openExercise(page, 'Copy Me');
+    await page.click('#playButton');
+    await expect.poll(() => app(page, (a) => a.practice.player.state), { timeout: 15_000 }).toBe('playing');
+    expect(await app(page, (a) => a.practice.sheet.round)).toBe(0);
+    // PianOMG's turn goes round into the pupil's: the player counts it, and the sheet follows.
+    await expect.poll(() => app(page, (a) => a.practice.player.heardRound), { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect.poll(() => app(page, (a) => a.practice.sheet.round)).toBe(1);
+    // Once the music reaches the pupil's first note (after the lead-in bar), the marker is on their copy.
+    await expect
+      .poll(() => app(page, (a) => { const s = a.practice.sheet; return (s.map[s.current]?.beat ?? 0) >= (s.drawn[s.roundStarts[1] ?? 0]?.start ?? Infinity); }), { timeout: 15_000 })
+      .toBe(true);
+    expect(await app(page, (a) => a.practice.sheet.round)).toBe(1);
+    await page.click('#playButton');
+  });
+});
+
 test.describe('a wobbling sound delay (Bluetooth on Android)', () => {
   test('Copy Me: the marker stays in its round, not leaping from copy to copy', async ({ page }) => {
     await openPiece(page, 'minuet-endings.musicxml');
