@@ -431,6 +431,7 @@ export class ScoreView {
       if (mark !== 'missed') swell(el, SWELL[mark]);
       if (mark === 'perfect') this.glint(el);
     }
+    if (mark === 'perfect') this.goldCloud(heads[0]!);
     this.markStem(drawn, midi, mark);
     this.markTiedOn(drawn, beat, midi, mark);
   }
@@ -534,12 +535,69 @@ export class ScoreView {
     return id;
   }
 
-  /** A glint across a gold note as it's marked: a quick brightening, as light catching metal. */
+  /** A gold note as it's marked: one glowing pulse, a quick brightening with a gold glow, as light catching metal. */
   private glint(el: Element): void {
     const html = el as unknown as HTMLElement;
     if (typeof html.animate !== 'function' || reducedMotion()) return;
     const shadow = `drop-shadow(0 0.6px 0.5px ${GOLD.shadow})`;
-    html.animate([{ filter: `${shadow} brightness(1)` }, { filter: `${shadow} brightness(1.7)`, offset: 0.3 }, { filter: `${shadow} brightness(1)` }], { duration: 650, easing: 'ease-out' });
+    html.animate(
+      [
+        { filter: `${shadow} drop-shadow(0 0 0 rgba(255, 205, 60, 0)) brightness(1)` },
+        { filter: `${shadow} drop-shadow(0 0 3px rgba(255, 205, 60, 0.95)) brightness(1.6)`, offset: 0.3 },
+        { filter: `${shadow} drop-shadow(0 0 0 rgba(255, 205, 60, 0)) brightness(1)` },
+      ],
+      { duration: 700, easing: 'ease-out' },
+    );
+  }
+
+  /** A small gold cloud from a perfect note: it swells out from the note and fades away. */
+  private goldCloud(head: Element): void {
+    const svg = this.svg();
+    if (!svg || reducedMotion() || typeof (head as SVGGraphicsElement).getBBox !== 'function') return;
+    let box: DOMRect;
+    try {
+      box = (head as SVGGraphicsElement).getBBox();
+    } catch {
+      return;
+    }
+    if (!box.width) return;
+    const doc = svg.ownerDocument;
+    const id = 'pianomgGoldCloud';
+    if (!doc.getElementById(id)) {
+      let defs = svg.querySelector('defs');
+      if (!defs) defs = svg.insertBefore(doc.createElementNS(SVG_NS, 'defs'), svg.firstChild);
+      const grad = doc.createElementNS(SVG_NS, 'radialGradient');
+      grad.setAttribute('id', id);
+      for (const [offset, colour, opacity] of [['0', '#fff1b0', '0.95'], ['0.45', '#f2be2a', '0.6'], ['1', '#e0a800', '0']] as const) {
+        const stop = doc.createElementNS(SVG_NS, 'stop');
+        stop.setAttribute('offset', offset);
+        stop.setAttribute('stop-color', colour);
+        stop.setAttribute('stop-opacity', opacity);
+        grad.appendChild(stop);
+      }
+      defs.appendChild(grad);
+    }
+    const cloud = doc.createElementNS(SVG_NS, 'circle') as SVGCircleElement;
+    cloud.setAttribute('class', 'pianomg-spark');
+    cloud.setAttribute('pointer-events', 'none');
+    cloud.setAttribute('cx', String(box.x + box.width / 2));
+    cloud.setAttribute('cy', String(box.y + box.height / 2));
+    cloud.setAttribute('r', String(Math.max(box.width, box.height) * 0.9));
+    cloud.setAttribute('fill', `url(#${id})`);
+    cloud.setAttribute('style', 'transform-box: fill-box; transform-origin: center');
+    // Behind the music, so the note stays crisp in front of it.
+    svg.insertBefore(cloud, svg.firstChild?.nextSibling ?? null);
+    const html = cloud as unknown as HTMLElement;
+    if (typeof html.animate !== 'function') return cloud.remove();
+    html.animate(
+      [
+        { transform: 'scale(0.5)', opacity: 0 },
+        { transform: 'scale(1.3)', opacity: 0.9, offset: 0.2 },
+        { transform: 'scale(2.8)', opacity: 0 },
+      ],
+      { duration: 1000, easing: 'ease-out', fill: 'forwards' },
+    );
+    setTimeout(() => cloud.remove(), 1050);
   }
 
   /**

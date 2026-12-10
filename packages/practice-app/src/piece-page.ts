@@ -22,7 +22,8 @@ export interface PiecePageHost {
 }
 
 const HANDS_TEXT: Record<HandChoice, string> = { right: 'right hand', left: 'left hand', both: 'both hands' };
-const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const stars = (n: number, flawless = false) =>
+  `<span class="stars" aria-label="${n} of 3 stars${flawless ? ', flawless' : ''}">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}${flawless ? '<b class="flawlessMark" aria-hidden="true">✦</b>' : ''}</span>`;
 const sectionName = (s: Section) => (/^\d+$/.test(s.label) ? `Section ${s.label}` : s.label);
 
 /** "bars 3–4", by the numbers printed in the music. */
@@ -278,7 +279,7 @@ export class PiecePage {
         `<ul>${progress
           .map(
             (p) =>
-              `<li><button type="button" class="ppPart${p.section.index === tricky ? ' tricky' : ''}" data-from="${p.section.from}" data-to="${p.section.to}" data-section="${p.section.index}" aria-label="Practise ${esc(sectionName(p.section))} in Play Along"><b>${esc(sectionName(p.section))}</b>${p.section.index === tricky ? '<em>tricky</em>' : ''}${stars(p.best)}</button></li>`,
+              `<li><button type="button" class="ppPart${p.section.index === tricky ? ' tricky' : ''}" data-from="${p.section.from}" data-to="${p.section.to}" data-section="${p.section.index}" aria-label="Practise ${esc(sectionName(p.section))} in Play Along"><b>${esc(sectionName(p.section))}</b>${p.section.index === tricky ? '<em>tricky</em>' : ''}${stars(p.best, !!p.flawless)}</button></li>`,
           )
           .join('')}</ul>`) +
       (learnt ? `<span class="muted">${learnt.learnt} of ${learnt.total} bars copied</span>` : '');

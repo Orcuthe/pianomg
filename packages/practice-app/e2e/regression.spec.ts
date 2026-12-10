@@ -424,3 +424,31 @@ test.describe('holding notes for their length', () => {
     await page.click('#playButton');
   });
 });
+
+test.describe('gold', () => {
+  test('a section played flawlessly at full speed gets its gold mark; perfect notes give off a gold cloud', async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPiece(page);
+    await openExercise(page, 'Play Along');
+    await app(page, (a) => { a.practice.player.setSpeed(1); a.practice.player.clearLoop(); });
+    await page.click('#playButton');
+    await expect.poll(() => app(page, (a) => a.practice.player.state), { timeout: 15_000 }).toBe('playing');
+    let clouds = 0;
+    const end = Date.now() + 40_000;
+    while (Date.now() < end && !(await page.locator('#reportSheet').isVisible())) {
+      clouds = Math.max(clouds, await app(page, (a) => {
+        const p = a.practice.player, sc = a.practice.scorer;
+        for (const n of sc.expected) {
+          if (sc.matched.has(n.id) || n.start > p.heardPosition + 0.005 || n.start < p.heardPosition - 0.3) continue;
+          a.practice.heard({ type: 'on', midi: n.pitch.midi, velocity: 80, time: performance.now() / 1000 });
+        }
+        return document.querySelectorAll('#sheet circle.pianomg-spark').length;
+      }));
+      await page.waitForTimeout(10);
+    }
+    expect(clouds).toBeGreaterThan(0);
+    // Section 2 (bars 5 to 8, an empty bar among them) was played flawlessly.
+    await expect(page.locator('#sectionStars .flawless')).toHaveCount(1);
+    await expect(page.locator('#sectionStars li').nth(1)).toContainText('Flawless!');
+  });
+});

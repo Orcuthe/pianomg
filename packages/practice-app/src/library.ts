@@ -140,7 +140,8 @@ export interface Session {
   listening: Listening;
   speed: number;
   overall: number;
-  bars: Array<{ measureIndex: number; measureNumber: string; score: number }>;
+  /** Each bar's score; `flawless` when every note was right and tightly in time (see `barFlawless`). */
+  bars: Array<{ measureIndex: number; measureNumber: string; score: number; flawless?: true }>;
   loopBars: [number, number] | null;
   /** Who played it (a `Pupil` id). Runs from before pupils were added belong to the first pupil. */
   pupil?: string;
@@ -478,7 +479,7 @@ export class Library {
       ...run,
       ...(this.pupil ? { pupil: this.pupil } : {}),
       overall: report.overall,
-      bars: report.bars.map((b) => ({ measureIndex: b.measureIndex, measureNumber: b.measureNumber, score: b.score })),
+      bars: report.bars.map((b) => ({ measureIndex: b.measureIndex, measureNumber: b.measureNumber, score: b.score, ...(barFlawless(b) ? { flawless: true as const } : {}) })),
     };
     await this.store.put('sessions', session.id, session);
     return session;
@@ -535,12 +536,29 @@ export function starLimit(run: Pick<Session, 'mode' | 'speed'>): Stars {
   return run.mode === 'along' && run.speed >= 0.995 ? 3 : 2;
 }
 
-/** How a run went in each section, with the star limit for its mode and speed. */
+/**
+ * A bar played flawlessly: every note right and tightly in time (Perfect or Good: none early or late), none missed
+ * or wrong, no long note cut short. Above "Great!", like KeyQuest's Flawless victory.
+ */
+export function barFlawless(b: { right: number; wrong: number; missed: number; offBeat: number; shortHeld?: number }): boolean {
+  return b.right > 0 && !b.wrong && !b.missed && !b.offBeat && !b.shortHeld;
+}
+
+/**
+ * How a run went in each section, with the star limit for its mode and speed. `flawless`: three stars, with every bar
+ * of the section that has notes played flawlessly, which earns the section a gold mark.
+ */
 export function runSections(run: Pick<Session, 'mode' | 'speed' | 'loopBars' | 'bars'>, sections: readonly Section[]) {
   // A repeat of an earlier section (the same printed bars again) counts for that section: it is learnt once.
-  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) }).map((r) =>
-    r.section.repeatOf !== undefined && sections[r.section.repeatOf] ? { ...r, section: sections[r.section.repeatOf]! } : r,
-  );
+  return scoreSections(run.bars, sections, { played: run.loopBars, maxStars: starLimit(run) }).map((r) => {
+    const mine = run.bars.filter((b) => b.measureIndex >= r.section.from && b.measureIndex <= r.section.to);
+    // A saved run says so per bar; a run just played (its report's bars) is worked out from its counts.
+    const clean = (b: (typeof run.bars)[number]) => b.flawless ?? ('right' in b && barFlawless(b as unknown as Parameters<typeof barFlawless>[0]));
+    // Every bar with notes in it (an empty bar has none to judge), as the section's stars are.
+    const flawless = r.stars === 3 && mine.length > 0 && mine.every(clean);
+    const section = r.section.repeatOf !== undefined && sections[r.section.repeatOf] ? sections[r.section.repeatOf]! : r.section;
+    return { ...r, section, flawless };
+  });
 }
 
 /** The sections to learn: a repeat of an earlier one (the same printed bars) is left out, as it is learnt with it. */
@@ -557,6 +575,8 @@ export interface SectionProgress {
   last?: number;
   /** Times the section has been played all the way through. */
   runs: number;
+  /** Played flawlessly at least once (a gold mark). */
+  flawless?: boolean;
 }
 
 /** Each section's best stars and latest score over a piece's runs (oldest first) with these hands. */
@@ -569,6 +589,7 @@ export function sectionProgress(sessions: readonly Session[], sections: readonly
       const p = bySection.get(r.section.index);
       if (!p) continue;
       p.best = Math.max(p.best, r.stars) as Stars;
+      if (r.flawless) p.flawless = true;
       p.last = r.score;
       p.runs++;
     }
