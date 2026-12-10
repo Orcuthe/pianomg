@@ -98,6 +98,31 @@ function trimUnmatched(measures: Element[]): void {
   for (const list of opened.values()) for (const el of list) el.parentNode?.removeChild(el);
 }
 
+/**
+ * Mend MusicXML that OpenSheetMusicDisplay would draw wrongly. A `<direction>` with no `<direction-type>` (a bare
+ * tempo, `<direction><sound tempo="120"/></direction>`, which some programs write) makes it leave out every note of
+ * that bar, though the bar is played and judged: its `<sound>` is moved out to the bar, where it is allowed, and the
+ * empty direction goes. Anything else is left as it is.
+ */
+export function repairMusicXml(xml: string, tools: XmlTools = browserTools()): string {
+  if (!xml.includes('<direction')) return xml;
+  const doc = tools.parse(xml);
+  const root = doc.documentElement;
+  if (!root || root.nodeName !== 'score-partwise') return xml;
+  let mended = false;
+  for (const part of elementChildren(root, 'part')) {
+    for (const measure of elementChildren(part, 'measure')) {
+      for (const direction of elementChildren(measure, 'direction')) {
+        if (elementChildren(direction, 'direction-type').length) continue;
+        for (const sound of elementChildren(direction, 'sound')) measure.insertBefore(sound, direction);
+        measure.removeChild(direction);
+        mended = true;
+      }
+    }
+  }
+  return mended ? tools.serialize(doc) : xml;
+}
+
 const JUMP_WORDS = /^(d\.\s?c\.|d\.\s?s\.|da capo|dal segno|to coda|al coda|fine\.?$)/i;
 
 /** Repeat signs, first- and second-time bars and system or page breaks would mislead or get in the way. */

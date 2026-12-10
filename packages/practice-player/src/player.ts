@@ -56,6 +56,9 @@ export class PracticePlayer {
   private _state: PlayerState = 'stopped';
   private _speed = 1;
   /** Where the pass before ended, while a loop has been scheduled to start again but hasn't yet. */
+  /** Loop rounds heard so far, and the times of those planned but not yet heard (see heardRound). */
+  private rounds = 0;
+  private wrapTimes: number[] = [];
   private wrapFrom: number | null = null;
   private _metronomeOn = false;
   private _countInBars = 0;
@@ -134,6 +137,33 @@ export class PracticePlayer {
     if (hold !== null && beat > hold) beat = hold;
     if (this._loop && beat >= this._loop.end) beat = this._loop.start + (beat - this._loop.end);
     return Math.min(beat, this.score.duration);
+  }
+
+  /**
+   * How long, in seconds, the device's sound takes to be heard (to come out of the speaker or headphones). The app
+   * sets it: as lined up in Settings, or as the device reports. Everything that follows or judges the music as the
+   * pupil hears it uses `heardPosition` and `heardRound`, so the allowance is made here, once.
+   */
+  soundDelay: () => number = () => 0;
+
+  /** Where the music is as heard: `position`, held back by the sound delay while playing. */
+  get heardPosition(): number {
+    const at = this.position;
+    if (!this.isPlaying) return at;
+    return at - this.soundDelay() / (60 / Math.max(1, this.tempo.currentBpm));
+  }
+
+  /**
+   * How many times the loop has gone round, as heard. It only counts up (from 0 when the player is made), so a
+   * follower notes where it starts and counts on from there.
+   */
+  get heardRound(): number {
+    const heardNow = this.clock.currentTime - this.soundDelay();
+    while (this.wrapTimes.length && this.wrapTimes[0]! <= heardNow) {
+      this.wrapTimes.shift();
+      this.rounds++;
+    }
+    return this.rounds;
   }
 
   /** Where the music will wait, or null when it plays on freely. See `holdAt`. */
@@ -455,9 +485,12 @@ export class PracticePlayer {
       if (this._loop) {
         const loop = this._loop;
         let at = this.timeOfBeat(loop.end);
+        const wrapAt = at;
         if (this._loopCountInBars > 0 && this.metronome) at = this.scheduleCountIn(at, loop.start, this._loopCountInBars);
         this.anchor(loop.start, at);
         this.wrapFrom = loop.end;
+        // Heard going round when the end of this pass is heard (see heardRound).
+        this.wrapTimes.push(wrapAt);
         this.emit('loop', { ...loop });
         continue;
       }
@@ -529,6 +562,8 @@ export class PracticePlayer {
   // ---- time conversion -----------------------------------------------------
 
   private anchor(beat: number, time: number): void {
+    // Going round again later than this was planned before this new place to play from: it won't happen now.
+    if (this.wrapTimes.length) this.wrapTimes = this.wrapTimes.filter((t) => t <= time);
     // A new place to play from (a start, a seek, a loop coming round): full speed.
     this.ease = 1;
     this.anchorBeat = beat;
