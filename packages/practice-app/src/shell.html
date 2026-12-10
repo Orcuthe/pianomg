@@ -54,6 +54,15 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 /* Library */
 .libTop{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
 .libTop p{margin:0;max-width:46em}
+/* Come back to: stars still to win, and a learnt piece to keep fresh. */
+.comeBack{margin:0 0 18px}
+.comeBack h2{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:600}
+#comeBackList{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px}
+#comeBackList a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--edge);border-left:4px solid var(--ok);border-radius:14px;padding:12px 14px}
+#comeBackList a[data-kind=stars]{border-left-color:#e0a800}
+#comeBackList .icon{grid-row:span 2;font-size:22px}
+#comeBackList strong{font-size:16px}
+#comeBackList .muted{font-size:14px}
 #pieces{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
 .piece{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:16px}
 .piece .open{text-decoration:none;color:var(--ink);display:grid;gap:4px}
@@ -545,6 +554,10 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
       </div>
       <p class="inputLine"><a id="inputChip" class="chip" href="#/settings"></a> <button type="button" id="handover" class="handover" hidden></button></p>
       <p id="addError" class="err" hidden></p>
+      <section id="comeBack" class="comeBack" aria-labelledby="comeBackTitle" hidden>
+        <h2 id="comeBackTitle">Come back to</h2>
+        <ul id="comeBackList"></ul>
+      </section>
       <ul id="pieces"></ul>
       <p class="hint muted">Got printed music? Scan it with an app such as PlayScore 2 or MuseScore, save it as MusicXML, then add it here. PianOMG checks every new piece for bars a scan may have got wrong.</p>
     </section>
