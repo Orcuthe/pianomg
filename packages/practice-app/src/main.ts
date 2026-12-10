@@ -243,7 +243,7 @@ async function start() {
   $('sendRuns').addEventListener('click', async () => {
     const runs = await keptRuns(store);
     if (!runs.length) {
-      $('runsStatus').textContent = 'Nothing recorded yet: play a piece in Learn the notes, Play in time or Show me first.';
+      $('runsStatus').textContent = 'Nothing recorded yet: play a piece in Play Along first.';
       return;
     }
     try {

@@ -13,8 +13,8 @@ export interface WrongNote {
 }
 
 /**
- * Whether to show wrong notes in a practice mode. Learn the notes stops on each note, so there is
- * time to look; in Play in time and Copy me the music has moved on, so only a brief flash of the key
+ * Whether to show wrong notes in a practice mode. Learn the Notes stops on each note, so there is
+ * time to look; in Play Along and Copy Me the music has moved on, so only a brief flash of the key
  * (with "both", the default). Listen judges nothing, so there are no wrong notes to show.
  */
 export function showsWrongNotes(setting: WrongNotes, mode: PracticeMode): boolean {
@@ -23,7 +23,7 @@ export function showsWrongNotes(setting: WrongNotes, mode: PracticeMode): boolea
   return false;
 }
 
-/** How long a wrong key stays pink, in seconds. Wait for me also clears it on the next right note. */
+/** How long a wrong key stays pink, in seconds. Wait for Me also clears it on the next right note. */
 export const WRONG_NOTE_SECONDS = { wait: 3, along: 0.8, copy: 0.8 } as const;
 
 /**

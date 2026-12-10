@@ -1,6 +1,5 @@
 import type { Score } from '@pianomg/score-model';
 import type { NoteResult } from './types.js';
-import type { WaitBarResult } from './wait.js';
 
 /** How one bar went, on a 0 to 100 scale. */
 export interface BarReport {
@@ -89,13 +88,6 @@ export function flowReport(score: Score, results: readonly NoteResult[]): Report
   return finish(reports);
 }
 
-/** Turn Wait mode results into a report. Each wrong note lowers the bar's score; waiting doesn't. */
-export function waitReport(score: Score, results: readonly WaitBarResult[]): Report {
-  const reports = results
-    .filter((r) => r.steps > 0 || r.wrong > 0)
-    .map((r) => toBar(score, r.measureIndex, r.steps / (r.steps + r.wrong) || 0, r.steps, r.wrong, 0, 0, 0));
-  return finish(reports);
-}
 
 function toBar(score: Score, i: number, raw: number, right: number, wrong: number, missed: number, offBeat: number, perfect: number): BarReport {
   return {

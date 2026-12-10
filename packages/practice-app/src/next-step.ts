@@ -5,24 +5,24 @@ import { SHOW_ME_SPEED, startLevels, type ShowMeResult, type Started } from './s
 /**
  * How a pupil learns a piece. Traditional follows the teacher's method: hear the whole piece once,
  * then a section at a time copy, learn the notes, then play in time up to full speed. Casual is modelled on
- * Yousician: the whole piece in Play in time, getting faster as it goes well, with a tricky section (or Copy me
+ * Yousician: the whole piece in Play Along, getting faster as it goes well, with a tricky section (or Copy Me
  * on it) suggested for the pupil to choose. Casual uses only what Traditional has.
  */
 export type LearningStyle = 'traditional' | 'casual';
 
 export const STYLE_NAMES: Record<LearningStyle, { name: string; about: string }> = {
-  traditional: { name: 'Traditional', about: 'Step by step, like your lessons: hear it once, then copy, learn the notes, and play in time.' },
+  traditional: { name: 'Traditional', about: 'Step by step, like your lessons: Listen, Copy Me, then Play Along, At My Own Pace first and then in time.' },
   casual: { name: 'Casual', about: 'Play the whole piece in time with the music, getting faster as it goes well.' },
 };
 
-/** What Carry on (or Play it through) does: an activity, on some bars, at a speed. */
+/** What Carry on (or Play Along) does: an activity, on some bars, at a speed. */
 export interface Step {
   /**
-   * `through` is Play it through: the whole piece in Play in time, marked. `showme` is Show me what you can do.
+   * `through` is Play Along: the whole piece in Play Along, marked. `showme` is Show me what you can do.
    * `perform` is the whole piece with no help (nothing marked or said while playing). `shape` is Shape it's
    * checklist, on the piece page.
    */
-  activity: PracticeMode | 'through' | 'showme' | 'perform' | 'shape' | 'rhythm';
+  activity: PracticeMode | 'through' | 'showme' | 'shape' | 'rhythm';
   /** The hands for this step, when it isn't the whole part being learnt: one hand on its own, say. */
   hands?: HandChoice;
   /** Play with the backing band, if it's off (just for this step). */
@@ -36,11 +36,11 @@ export interface Step {
   why: string;
   /** What passes it, for the goal line, when it differs from the activity's usual goal. */
   goal?: string;
-  /** Casual: something the pupil may choose instead (a tricky section, or Copy me on it), never chosen for them. */
+  /** Casual: something the pupil may choose instead (a tricky section, or Copy Me on it), never chosen for them. */
   offer?: Step;
 }
 
-/** Where Copy me has got to, for these hands. */
+/** Where Copy Me has got to, for these hands. */
 export interface CopyProgress {
   /** The bars it is on now. */
   from: number;
@@ -57,9 +57,9 @@ export interface NextStepInput {
   hands: HandChoice;
   /** Sections (by index) listened to all the way through. */
   listened: readonly number[];
-  /** Where Copy me has got to, or undefined if it hasn't been started. */
+  /** Where Copy Me has got to, or undefined if it hasn't been started. */
   copy?: CopyProgress;
-  /** The speed Copy me starts at. */
+  /** The speed Copy Me starts at. */
   copyStart?: number;
   /** Traditional: whether the pupil had started learning it, when asked. */
   started?: Started;
@@ -98,7 +98,7 @@ function nextSpeed(last: { score: number; speed: number } | undefined, start: nu
 
 /**
  * What Carry on does next. Works through the sections in order; a section is done once its latest
- * run in Play in time went well at full speed. Once all are done, Play it through: a weak section
+ * run in Play Along went well at full speed. Once all are done, Play Along: a weak section
  * in that run is worked on again, because its latest run is no longer good.
  */
 export function nextStep(input: NextStepInput): Step {
@@ -108,7 +108,7 @@ export function nextStep(input: NextStepInput): Step {
   const levels = style === 'traditional' ? startLevels(input.showMe) : null;
   if (style === 'traditional' && (input.started === 'bit' || input.started === 'most') && !levels) return showMe();
   const level = (index: number) => levels?.get(index) ?? 'beginning';
-  // Traditional starts by hearing the whole piece once, all the way through; then straight on to Copy me.
+  // Traditional starts by hearing the whole piece once, all the way through; then straight on to Copy Me.
   // After Show me, only if some section is still to learn from the beginning.
   const toLearn = all.filter((s) => s.repeatOf === undefined).some((s) => level(s.index) === 'beginning') || !all.length;
   if (style === 'traditional' && toLearn && !listened.length && !copy && !sessions.some((run) => run.hands === hands)) {
@@ -124,7 +124,7 @@ export function nextStep(input: NextStepInput): Step {
       // Show me found it secured, or nearly: straight on to playing it in time.
       if (!along.length && level(sec.index) === 'secured') return { activity: 'along', bars, speed: 0.9, section: sec.index, why: 'You can play this: now up to full speed' };
       if (!along.length && level(sec.index) === 'together') return { activity: 'along', bars, speed: 0.7, section: sec.index, why: 'You know the notes: now in time' };
-      // Copied once Copy me has gone past the section's last bar (a window across the join into the next section counts as past).
+      // Copied once Copy Me has gone past the section's last bar (a window across the join into the next section counts as past).
       const copied = copy && (copy.finished || copy.to > sec.to);
       if (!copied && !along.length) {
         const on = copy && copy.to >= sec.from && copy.from <= sec.to;
@@ -156,9 +156,9 @@ const CASUAL_SLOWEST = 0.5;
 export const CASUAL_STEP = 0.05;
 
 /**
- * Casual, as Yousician does it: the whole piece in Play in time from 75%, faster after a good run, slower after a
+ * Casual, as Yousician does it: the whole piece in Play Along from 75%, faster after a good run, slower after a
  * poor one, until it goes well at full speed (the run that earns full stars). Each run is marked section by section,
- * and the weakest section, if it went badly, is offered on its own: after two poor runs in a row, Copy me on it
+ * and the weakest section, if it went badly, is offered on its own: after two poor runs in a row, Copy Me on it
  * instead. The pupil chooses; Carry on stays with the whole piece.
  */
 function casualStep(input: NextStepInput, sections: readonly Section[]): Step {
@@ -182,7 +182,7 @@ function casualStep(input: NextStepInput, sections: readonly Section[]): Step {
 
 /**
  * The section of the last whole run that went worst, to offer on its own, if it scored under 80 and hasn't been
- * practised well on its own since. After two poor runs in a row, Copy me on it ("let me show you") instead.
+ * practised well on its own since. After two poor runs in a row, Copy Me on it ("let me show you") instead.
  */
 function casualOffer(input: NextStepInput, sections: readonly Section[], last: Session, struggling: boolean): Step | undefined {
   const marked = runSections(last, sections).filter((r) => r.section.repeatOf === undefined);
@@ -202,7 +202,7 @@ export function showMe(): Step {
   return { activity: 'showme', bars: null, speed: SHOW_ME_SPEED, why: 'So I know where to start: just play what you can' };
 }
 
-/** Play it through: the whole piece, marked, at full speed. */
+/** Play Along: the whole piece, marked, at full speed. */
 export function playThrough(speed = 1, why = 'The whole piece, marked'): Step {
   return { activity: 'through', bars: null, speed, why };
 }

@@ -45,7 +45,7 @@ export function pieceStructure(score: Score, sections: readonly Section[]): Piec
 }
 
 /**
- * The bars Copy me works through: each chunk to learn, but for a chunk like an earlier one only the bars that
+ * The bars Copy Me works through: each chunk to learn, but for a chunk like an earlier one only the bars that
  * differ. Repeats are left out (they're learnt with the first time). In the same order as the learnable sections.
  */
 export function copyMeSections(score: Score, sections: readonly Section[]): Array<{ from: number; to: number }> {
@@ -58,7 +58,7 @@ export function copyMeSections(score: Score, sections: readonly Section[]): Arra
   });
 }
 
-/** Bars (0-based) where these hands have nothing to play: Copy me leaves them out. */
+/** Bars (0-based) where these hands have nothing to play: Copy Me leaves them out. */
 export function silentBars(score: Score, hands: readonly Hand[]): number[] {
   const playing = new Set(score.notes.filter((n) => !n.grace && hands.includes(n.hand)).map((n) => n.measureIndex));
   return score.measures.map((m) => m.index).filter((i) => !playing.has(i));

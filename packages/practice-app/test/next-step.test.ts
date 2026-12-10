@@ -30,23 +30,23 @@ const run = (mode: 'wait' | 'along', speed: number, score: number, bars: [number
 const base = (more: Partial<NextStepInput> = {}): NextStepInput => ({ style: 'traditional', sections, sessions: [], hands: 'right', listened: [], ...more });
 
 describe('Carry on, Traditional', () => {
-  it('starts by listening to the whole piece once, then goes straight to Copy me', () => {
+  it('starts by listening to the whole piece once, then goes straight to Copy Me', () => {
     expect(nextStep(base())).toMatchObject({ activity: 'listen', bars: null, speed: 1 });
     expect(nextStep(base({ listened: [0, 1] }))).toMatchObject({ activity: 'copy', bars: [0, 1], section: 0 });
-    // Already practising (Copy me started, or runs on the piece): no listening first.
+    // Already practising (Copy Me started, or runs on the piece): no listening first.
     expect(nextStep(base({ copy: { from: 0, to: 1, speed: 0.6, finished: false } }))).toMatchObject({ activity: 'copy' });
   });
 
-  it('then copies it, from where Copy me has got to', () => {
+  it('then copies it, from where Copy Me has got to', () => {
     expect(nextStep(base({ listened: [0] }))).toMatchObject({ activity: 'copy', bars: [0, 1], speed: 0.6 });
     expect(nextStep(base({ listened: [0], copy: { from: 2, to: 3, speed: 0.7, finished: false } }))).toMatchObject({ activity: 'copy', bars: [2, 3], speed: 0.7 });
   });
 
-  it('counts a section copied once Copy me is on the bars across the join into the next', () => {
+  it('counts a section copied once Copy Me is on the bars across the join into the next', () => {
     const across = { from: 3, to: 4, speed: 0.8, finished: false };
     expect(nextStep(base({ listened: [0], copy: across }))).toMatchObject({ activity: 'wait', bars: [0, 3], speed: 0.6 });
     const notesDone = [run('wait', 1, 95), run('along', 1, 95)];
-    // The next section's Copy me starts on that join, not skipping it.
+    // The next section's Copy Me starts on that join, not skipping it.
     expect(nextStep(base({ listened: [0], copy: across, sessions: notesDone }))).toMatchObject({ activity: 'copy', bars: [3, 4], section: 1 });
   });
 
@@ -116,7 +116,7 @@ describe('Carry on, Casual', () => {
     expect(nextStep(casual([first, practised])).offer).toBeUndefined();
   });
 
-  it('after two poor runs, offers Copy me on the weakest section instead, never switching to it', () => {
+  it('after two poor runs, offers Copy Me on the weakest section instead, never switching to it', () => {
     const step = nextStep(casual([whole(0.75, 50, 40), whole(0.7, 50, 30)]));
     expect(step).toMatchObject({ activity: 'through', speed: 0.65 });
     expect(step.offer).toMatchObject({ activity: 'copy', bars: [4, 5], section: 1, why: 'Bars 5–8 are tricky: want me to show you?' });

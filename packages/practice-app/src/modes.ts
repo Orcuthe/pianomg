@@ -16,14 +16,14 @@ export interface ModeInfo {
 }
 
 export const MODES: Record<PracticeMode, ModeInfo> = {
-  listen: { name: 'Listen', was: 'Hear it', icon: '🎧', about: 'I play the music, both hands or one. Not marked. To play along, choose Play in time.', marked: false },
-  copy: { name: 'Copy me', was: '', icon: '🦜', about: 'Turn about, two bars at a time: I play them, then you copy them, moving on a bar at a time. Starts slowly. Shows bars learnt, not stars.', marked: true },
-  // Not offered as an exercise since December 2026: Play in time's "At my own pace" switch (and Show me, which waits).
-  wait: { name: 'At my own pace', was: 'Learn the notes', icon: '👣', about: 'You set the pace: the music waits for each note. Up to 2 stars.', marked: true },
-  along: { name: 'Play in time', was: 'Play along', icon: '🥁', about: 'The music keeps time, at your speed, or waits for each note at your own pace. Marked on notes and timing; 3 stars at 100% speed.', marked: true },
+  listen: { name: 'Listen', was: 'Hear it', icon: '🎧', about: 'I play the music, both hands or one. Not marked. To play along, choose Play Along.', marked: false },
+  copy: { name: 'Copy Me', was: '', icon: '🦜', about: 'Turn about, two bars at a time: I play them, then you copy them, moving on a bar at a time. Starts slowly. Shows bars learnt, not stars.', marked: true },
+  // Not offered as an exercise since December 2026: Play Along's "At My Own Pace" switch (and Show me, which waits).
+  wait: { name: 'At My Own Pace', was: 'Learn the Notes', icon: '👣', about: 'You set the pace: the music waits for each note. Up to 2 stars.', marked: true },
+  along: { name: 'Play Along', was: '', icon: '🥁', about: 'The music keeps time, at your speed, or waits for each note at your own pace. Marked on notes and timing; 3 stars at 100% speed.', marked: true },
 };
 
-/** The exercises offered. Learn the notes became Play in time's "At my own pace" switch (December 2026). */
+/** The exercises offered. Learn the Notes became Play Along's "At My Own Pace" switch (December 2026). */
 export const MODE_ORDER: PracticeMode[] = ['listen', 'copy', 'along'];
 
 /** What the app says when a mode starts: who does what, by name when it knows the pupil's. */
@@ -42,9 +42,9 @@ export const LISTENING_OFF_LINE = 'Listening is off, so I can’t hear you. I’
 
 /** What this go must reach, for the goal line. */
 export interface GoalContext {
-  /** Copy me: good tries in a row needed to move on. */
+  /** Copy Me: good tries in a row needed to move on. */
   copyNeeded?: number;
-  /** Learn the notes or Play in time on a loop: the score a round must reach (90 on a Carry on step, else 100). Null without a loop. */
+  /** Learn the Notes or Play Along on a loop: the score a round must reach (90 on a Carry on step, else 100). Null without a loop. */
   target?: number | null;
 }
 
