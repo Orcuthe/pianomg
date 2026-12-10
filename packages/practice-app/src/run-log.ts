@@ -14,7 +14,7 @@ export interface RunLog {
   title: string;
   /** When the run started (ms since 1970). */
   at: number;
-  /** What it was: Play in time, Learn the notes, Show me, Perform, Play it through... */
+  /** What it was: Play Along, Learn the Notes, Show me, Perform, Play Along... */
   activity: string;
   speed: number;
   /** Which hands the pupil played. */

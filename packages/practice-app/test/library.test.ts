@@ -100,7 +100,7 @@ describe('defaults and the keyboard sound', () => {
 });
 
 describe('wrong notes', () => {
-  it('shows wrong keys whenever the pupil is marked, unless they chose Learn the notes only', async () => {
+  it('shows wrong keys whenever the pupil is marked, unless they chose Learn the Notes only', async () => {
     const store = new MemoryStore();
     await store.put('prefs', 'app', { wrongNotes: 'wait' });
     expect((await new Library(store, []).prefs()).wrongNotes).toBe('both');

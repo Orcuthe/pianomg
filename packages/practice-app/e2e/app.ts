@@ -17,7 +17,7 @@ export async function openPiece(page: Page, piece = 'regression-tune.musicxml'):
   await expect(page.locator('#ppCards li').first()).toBeVisible();
 }
 
-/** From the piece page, open an exercise by its card (Listen, Copy me, Learn the notes, Play in time). */
+/** From the piece page, open an exercise by its card (Listen, Copy Me, Learn the Notes, Play Along). */
 export async function openExercise(page: Page, name: string): Promise<void> {
   await page.locator('#ppCards li', { hasText: name }).first().locator('button').first().click();
   await closeIntro(page);

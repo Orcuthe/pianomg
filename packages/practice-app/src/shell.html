@@ -172,17 +172,17 @@ button.copyInfo::after{content:'›';position:absolute;right:10px;top:50%;transf
 body:not([data-practice=listen]) .joinIn:not(.guideNotes){display:none}
 body:not([data-practice=along]) .guideNotes{display:none}
 .guideNotes:has(input:disabled){opacity:.5}
-/* At my own pace: a switch in Play in time only (it was Learn the notes) */
+/* At My Own Pace: a switch in Play Along only (it was Learn the Notes) */
 body:not([data-practice=along]) #ownPace{display:none}
-/* Copy me: where it has got to and Skip take the place of speed and loop, which it sets itself */
+/* Copy Me: where it has got to and Skip take the place of speed and loop, which it sets itself */
 body[data-practice=copy] .speeds{display:none}
 body:not([data-practice=copy]) .copyInfo,body:not([data-practice=copy]) .copySkip{display:none!important}
 .copyInfo .tries{font-style:normal;color:var(--ok);letter-spacing:2px;margin-left:6px;font-size:14px}
-/* Whose turn it is in Copy me, big in place of the message line, with the count-in */
+/* Whose turn it is in Copy Me, big in place of the message line, with the count-in */
 .turnBanner{order:10;flex-basis:100%;display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 20px;border-radius:14px;font-size:clamp(22px,3.4vw,30px);font-weight:800;line-height:1.2;background:var(--ink);color:var(--bg);white-space:nowrap}
 .turnBanner[hidden]{display:none}
 .turnBanner .omg{color:var(--rh)}
-/* Copy me: the sign and the message line take turns in one place, the same height, so the music below doesn't jump. */
+/* Copy Me: the sign and the message line take turns in one place, the same height, so the music below doesn't jump. */
 body[data-practice=copy] .turnBanner,body[data-practice=copy] #feedback{min-height:calc(clamp(22px,3.4vw,30px) * 1.4 + 12px);box-sizing:border-box}
 body[data-practice=copy] #feedback{display:flex;align-items:center}
 body[data-practice=copy] #feedback[hidden]{display:none}
@@ -220,7 +220,7 @@ body[data-practice=copy] #feedback[hidden]{display:none}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
 .quietHeard{font-weight:600;font-size:16px}
-body:not([data-showme]):not([data-perform]) .quietHeard{display:none}
+.quietHeard{display:none}
 .sectionStars .levelWords{flex-basis:100%;font-size:15px;color:var(--muted)}
 /* Pupils */
 .pupilChip{background:var(--panel)}
@@ -593,14 +593,14 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <h2>Have you started learning this?</h2>
         <div class="ppStyles small">
           <button type="button" data-started="no"><b>Not yet</b><span>Start from the beginning: listen first.</span></button>
-          <button type="button" data-started="bit"><b>A bit</b><span>Show me what you can do, and we’ll start from there.</span></button>
-          <button type="button" data-started="most"><b>I can play most of it</b><span>Show me what you can do, and we’ll start from there.</span></button>
+          <button type="button" data-started="bit"><b>A bit</b><span>Play Along with what you can, and we’ll start from there.</span></button>
+          <button type="button" data-started="most"><b>I can play most of it</b><span>Play Along with what you can, and we’ll start from there.</span></button>
         </div>
       </div>
       <button id="ppCarry" type="button" class="ppCarry" hidden data-middle-c><span id="ppCarryName" class="ppCarryName">▶ Carry on</span><span id="ppCarryNext"></span><small id="ppWhy"></small><small class="midC">tap here or press middle C</small></button>
       <button id="ppOffer" type="button" class="ppThrough ppOffer" hidden><b id="ppOfferWhy"></b><span id="ppOfferWhat" class="muted"></span></button>
       <p id="ppNotMarked" class="ppNote" hidden>I can’t hear you yet, so I won’t mark this. <a href="#/settings">Connect a piano or microphone ›</a></p>
-      <button id="ppThrough" type="button" class="ppThrough"><b>Play it through</b><span class="muted">The whole piece, stars for every section, then what to practise</span></button>
+      <button id="ppThrough" type="button" class="ppThrough"><b>Play Along</b><span class="muted">The whole piece, stars for every section, then what to practise</span></button>
       <h2 class="ppTry">Try something else</h2>
       <ul id="ppCards" class="ppCards"></ul>
       <dialog id="ppOptions" class="sheet" aria-labelledby="ppOptionsTitle">
@@ -617,7 +617,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
       </dialog>
       <dialog id="shapeSheet" class="sheet" aria-labelledby="shapeTitle">
         <h2 id="shapeTitle">Shape it</h2>
-        <p class="muted">Play it through, then tick each one you did. A grown-up can help decide.</p>
+        <p class="muted">Play Along, then tick each one you did. A grown-up can help decide.</p>
         <ul id="shapeList" class="shapeList"></ul>
         <div class="reportButtons"><button type="button" data-close>Not yet</button><button type="button" id="shapeDone" class="primary" disabled>All done ✓</button></div>
       </dialog>
@@ -658,7 +658,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
             <button type="button" id="speedMore" class="speed speedNow" aria-haspopup="dialog" aria-controls="speedSheet" title="Choose any speed">100%</button>
             <button type="button" id="speedUp" class="speed speedStep" aria-label="Faster">+</button>
           </div>
-          <button type="button" id="ownPace" class="loopToggle ownPace" aria-pressed="false">👣 At my own pace</button>
+          <button type="button" id="ownPace" class="loopToggle ownPace" aria-pressed="false">👣 At My Own Pace</button>
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Change where to copy, and the speed"></button>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
@@ -720,9 +720,9 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         </div>
       </dialog>
 
-      <!-- Copy me: where to copy, by section. -->
+      <!-- Copy Me: where to copy, by section. -->
       <dialog id="copyBarsSheet" class="sheet small" aria-labelledby="copyBarsTitle">
-        <div class="sheetTop"><h2 id="copyBarsTitle">Copy me</h2><button type="button" data-close>Done</button></div>
+        <div class="sheetTop"><h2 id="copyBarsTitle">Copy Me</h2><button type="button" data-close>Done</button></div>
         <h3>Speed</h3>
         <p class="muted">It gets a little faster each time you pass a bit.</p>
         <div id="copySpeeds" class="copySpeeds"></div>
@@ -731,7 +731,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <button id="copyChooseBars" type="button" class="linkish">Choose your own bars…</button>
       </dialog>
 
-      <!-- Loop: which bars go round, whatever set them (a step, the pupil, Copy me). -->
+      <!-- Loop: which bars go round, whatever set them (a step, the pupil, Copy Me). -->
       <dialog id="loopSheet" class="sheet small" aria-labelledby="loopTitle">
         <div class="sheetTop"><h2 id="loopTitle">Loop</h2><button type="button" data-close>Done</button></div>
         <p id="loopNowWords" class="muted"></p>
@@ -765,7 +765,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
         <section class="historyBox">
           <p id="starTotal" class="muted"></p>
           <ol id="sectionList" class="sectionList" aria-label="Sections. Tap one to loop it."></ol>
-          <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play in time at 100% speed. Tap a section to loop it.</p>
+          <p class="muted starRule">Stars for each section: one at 60%, two at 80%, three at 95% in Play Along at 100% speed. Tap a section to loop it.</p>
           <div id="history"></div>
           <p class="muted offNote">The input is set to None, so new runs aren’t marked. Choose an input in Options to add them.</p>
         </section>
@@ -779,7 +779,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <li><i style="background:var(--loopBand)"></i>Looped bars are shaded yellow. Press Loop, then tap the first and last bar.</li>
           <li>Numbers above and below the notes are fingers. Slanted grey ones are suggestions.</li>
           <li>Tap a bar to jump there. The space bar plays and pauses.</li>
-          <li>In Copy me, PianOMG plays two bars, counts you in (3, 2, 1), then you play them while it plays the other hand. Two good goes in a row and it moves on a bar. Tap a bar to start from its section.</li>
+          <li>In Copy Me, PianOMG plays two bars, counts you in (3, 2, 1), then you play them while it plays the other hand. Two good goes in a row and it moves on a bar. Tap a bar to start from its section.</li>
           <li>Show or hide the sheet music, falling notes and keyboard with the buttons in their corners.</li>
         </ul>
       </dialog>
@@ -864,12 +864,12 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           </div>
           <div class="row"><label class="check"><input type="checkbox" id="set-pinClefs">Keep clefs and signatures in view on the scrolling line</label></div>
           <div class="row"><label for="set-sheetLayout">Sheet music</label><select id="set-sheetLayout"><option value="style">Follow the learning style</option><option value="page">Page</option><option value="line">Scrolling line</option></select></div>
-          <div class="row"><label for="waitInTime">Play in time waits for you</label><select id="waitInTime"><option value="learning">Below full speed</option><option value="always">Always</option><option value="off">Never</option></select></div>
+          <div class="row"><label for="waitInTime">Play Along waits for you</label><select id="waitInTime"><option value="learning">Below full speed</option><option value="always">Always</option><option value="off">Never</option></select></div>
           <div class="row"><label for="loopSpeedUp">A loop speeds up as you go</label><select id="loopSpeedUp"><option value="style">In Casual</option><option value="on">Always</option><option value="off">Never</option></select></div>
-          <div class="row"><label class="check"><input type="checkbox" id="waitInCopy">Copy me waits for you in your turn</label></div>
-          <p class="muted">Waiting: if you're a little late, the music slows and waits for your note. A note it had to wait for counts as late. At full speed Play in time keeps going, as that's the run for stars. A loop that speeds up goes a step faster after each good round (5% in Casual, 10% in Traditional) and a step slower after a poor one, up to full speed.</p>
+          <div class="row"><label class="check"><input type="checkbox" id="waitInCopy">Copy Me waits for you in your turn</label></div>
+          <p class="muted">Waiting: if you're a little late, the music slows and waits for your note. A note it had to wait for counts as late. At full speed Play Along keeps going, as that's the run for stars. A loop that speeds up goes a step faster after each good round (5% in Casual, 10% in Traditional) and a step slower after a poor one, up to full speed.</p>
           <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="both">Whenever you're marked</option><option value="wait">Only at my own pace</option><option value="off">Off</option></select></div>
-          <p class="muted">A wrong note turns its key pink, with its name, and at your own pace it appears in pink on the music beside the note you were looking for. In Play in time the key just flashes, as the music moves on.</p>
+          <p class="muted">A wrong note turns its key pink, with its name, and at your own pace it appears in pink on the music beside the note you were looking for. In Play Along the key just flashes, as the music moves on.</p>
         </div>
         <div class="card">
           <h3>Pupils</h3>
@@ -895,7 +895,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           </div>
           <div class="advPart" id="timingCard">
             <h3>Piano and microphone timing</h3>
-            <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play in time then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
+            <p class="muted">Every digital piano and microphone has a small delay, and Bluetooth adds a little more. Press Start and play any note on each of the eight clicks; Play Along then allows for it. Each piano and microphone keeps its own timing, and the app offers this check the first time a new one connects.</p>
             <div class="row"><button id="checkTiming" type="button">Start</button><span id="timingResult" aria-live="polite"></span></div>
             <p class="muted" id="latencyNow"></p>
             <ul id="deviceTimings" class="deviceTimings"></ul>

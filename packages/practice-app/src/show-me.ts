@@ -1,11 +1,11 @@
 import type { Score, Section } from '@pianomg/score-model';
 
 /**
- * Show me what you can do: one play of the whole piece, both hands, at 80%, when a pupil says they've
+ * "I've already started" (was Show me what you can do): one Play Along of the whole piece, both hands, at 80%, when a pupil says they've
  * already worked on it. It measures, it doesn't teach: no marks or words while playing. Each section's
  * score sets where Carry on starts it.
  *
- * For now the music waits for the pupil (as in Learn the notes), so a pupil who drifts off the beat isn't
+ * For now the music waits for the pupil (as in Learn the Notes), so a pupil who drifts off the beat isn't
  * marked wrong for every note after. How long each bar took is timed instead: right notes with long pauses
  * are "nearly there", not secured.
  */

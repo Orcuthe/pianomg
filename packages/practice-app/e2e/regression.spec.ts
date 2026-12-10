@@ -23,7 +23,7 @@ test.describe('the music as drawn', () => {
 
   test('a loop is written out round after round, with no empty count-in bars', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Play in time');
+    await openExercise(page, 'Play Along');
     await page.click('#loopToggle');
     await page.selectOption('#loopFromBar', { value: '2' });
     await page.selectOption('#loopToBar', { value: '3' });
@@ -34,18 +34,18 @@ test.describe('the music as drawn', () => {
     expect(sources.length % 2).toBe(0);
   });
 
-  test('Copy me starts on its first bar of music, not an empty bar', async ({ page }) => {
+  test('Copy Me starts on its first bar of music, not an empty bar', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Copy me');
+    await openExercise(page, 'Copy Me');
     const { first, from } = await app(page, (a) => ({ first: a.practice.sheet.drawn[0]?.source, from: a.practice.coach.chunk.from }));
     expect(first).toBe(from);
   });
 });
 
 test.describe('count-ins and the place marker', () => {
-  test('Play in time counts in, then starts from the first beat, with the marker waiting on the first note', async ({ page }) => {
+  test('Play Along counts in, then starts from the first beat, with the marker waiting on the first note', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Play in time');
+    await openExercise(page, 'Play Along');
     expect(await app(page, (a) => a.practice.sheet.current)).toBe(0);
     await page.click('#playButton');
     await expect.poll(() => app(page, (a) => a.practice.player.state)).toBe('counting-in');
@@ -87,10 +87,10 @@ test.describe('count-ins and the place marker', () => {
 });
 
 test.describe('marks on the music', () => {
-  /** Play in time at my own pace, right hand only, at full speed, playing. Its first notes are E4 G4 C5 (D G K). */
+  /** Play Along at my own pace, right hand only, at full speed, playing. Its first notes are E4 G4 C5 (D G K). */
   async function ownPaceRightHand(page: import('@playwright/test').Page) {
     await openPiece(page);
-    await openExercise(page, 'Play in time');
+    await openExercise(page, 'Play Along');
     if ((await page.locator('#ownPace').getAttribute('aria-pressed')) !== 'true') await page.click('#ownPace');
     await page.click('#tickLeft');
     await app(page, (a) => a.practice.player.setSpeed(1));
@@ -133,11 +133,11 @@ test.describe('marks on the music', () => {
   });
 });
 
-test.describe('Learn the notes, now Play in time at my own pace', () => {
+test.describe('Learn the Notes, now Play Along at my own pace', () => {
   test('three exercises; the own-pace switch makes the music wait, and its runs are kept as notes runs', async ({ page }) => {
     await openPiece(page);
-    await expect(page.locator('#ppCards li')).toHaveText([/Listen/, /Copy me/, /Play in time/]);
-    await openExercise(page, 'Play in time');
+    await expect(page.locator('#ppCards li')).toHaveText([/Listen/, /Copy Me/, /Play Along/]);
+    await openExercise(page, 'Play Along');
     await expect(page.locator('#ownPace')).toBeVisible();
     await page.click('#ownPace');
     await expect(page.locator('#ownPace')).toHaveAttribute('aria-pressed', 'true');
@@ -146,7 +146,7 @@ test.describe('Learn the notes, now Play in time at my own pace', () => {
     await expect(page.locator('#ownPace')).toBeHidden();
   });
 
-  test('a piece last left in Learn the notes opens in Play in time at my own pace', async ({ page }) => {
+  test('a piece last left in Learn the Notes opens in Play Along at my own pace', async ({ page }) => {
     await openPiece(page);
     const id = await page.evaluate(() => location.hash.split('/').pop());
     await page.evaluate(`window.__pianomg.library.saveSettings(${JSON.stringify(id)}, { practice: 'wait', ownPace: false })`);
@@ -160,7 +160,7 @@ test.describe('Learn the notes, now Play in time at my own pace', () => {
 test.describe('loops', () => {
   test('Loop opens its bars, and the loop goes round those bars', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Play in time');
+    await openExercise(page, 'Play Along');
     await page.click('#loopToggle');
     await expect(page.locator('#loopSheet')).toBeVisible();
     await page.selectOption('#loopFromBar', { value: '5' });
@@ -176,9 +176,9 @@ test.describe('loops', () => {
     expect(await app(page, (a) => a.practice.player.loop)).toBeNull();
   });
 
-  test('in Copy me, Loop chooses bars to copy in one go, then back to learning', async ({ page }) => {
+  test('in Copy Me, Loop chooses bars to copy in one go, then back to learning', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Copy me');
+    await openExercise(page, 'Copy Me');
     await page.click('#loopToggle');
     await page.selectOption('#loopFromBar', { value: '5' });
     await page.selectOption('#loopToBar', { value: '7' });
@@ -193,7 +193,7 @@ test.describe('loops', () => {
 test.describe('buttons and keys', () => {
   test('middle C presses Play', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Play in time');
+    await openExercise(page, 'Play Along');
     await page.waitForTimeout(1200);
     await page.keyboard.press('KeyA');
     await expect.poll(() => app(page, (a) => a.practice.player.isPlaying), { timeout: 5_000 }).toBe(true);
@@ -222,7 +222,7 @@ test.describe('sleep', () => {
 test.describe('speed and the learning style', () => {
   test('Traditional: − and + move 10% at a time, and note names are off', async ({ page }) => {
     await openPiece(page);
-    await openExercise(page, 'Play in time');
+    await openExercise(page, 'Play Along');
     await app(page, (a) => a.practice.player.setSpeed(0.75));
     await page.click('#speedUp');
     await expect(page.locator('#speedMore')).toHaveText('80%');
@@ -246,5 +246,30 @@ test.describe('speed and the learning style', () => {
     await page.click('#speedUp');
     await expect(page.locator('#speedMore')).toHaveText('80%');
     expect(await app(page, (a) => [a.practice.look().noteNames, a.practice.loopSpeedsUp()])).toEqual([true, true]);
+  });
+});
+
+test.describe('Show Me and Perform are Play Along runs', () => {
+  test('"I’ve already started" plays along At My Own Pace, marked as it goes', async ({ page }) => {
+    await openPiece(page);
+    // Right hand only (its first notes are on the letter keys), chosen before the run: changing hands restarts it.
+    const id = await page.evaluate(() => location.hash.split('/').pop());
+    await page.evaluate(`window.__pianomg.library.saveSettings(${JSON.stringify(id)}, { youPlay: 'right' })`);
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.evaluate((pid) => (location.hash = `#/piece/${pid}`), id);
+    await page.locator('#ppStyleAsk button[data-style=traditional]').click();
+    await page.locator('#ppStartedAsk button[data-started=bit]').click();
+    await page.locator('#ppCarry').click();
+    await expect(page.locator('#introName')).toHaveText(/Play Along/);
+    await page.click('#introClose');
+    expect(await app(page, (a) => [a.practice.mode, a.practice.settings.ownPace, a.practice.player.speed, !!a.practice.showMe])).toEqual(['along', true, 0.8, true]);
+    await page.click('#playButton');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(() => app(page, (a) => a.practice.player.position), { timeout: 30_000 }).toBeGreaterThan(7.5);
+    await page.keyboard.press('KeyD');
+    // Marked on the music as it goes, as in any Play Along run.
+    await expect.poll(() => app(page, (a) => a.practice.sheet.marked.length)).toBeGreaterThan(0);
+    await page.click('#showMeStop');
+    await expect(page.locator('#reportSheet')).toBeVisible();
   });
 });

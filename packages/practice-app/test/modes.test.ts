@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MODES, MODE_ORDER, goalLine, modeLine, moreToGo, roundAgainLine } from '../src/modes.js';
 
 describe('practice modes', () => {
-  it('are named for what each stage is for, keeping the old names as subtitles; Learn the notes is now Play in time at your own pace', () => {
-    expect(MODE_ORDER.map((m) => MODES[m].name)).toEqual(['Listen', 'Copy me', 'Play in time']);
-    expect(MODE_ORDER.map((m) => MODES[m].was)).toEqual(['Hear it', '', 'Play along']);
+  it('are named for what each stage is for, keeping the old names as subtitles; Learn the Notes is now Play Along at your own pace', () => {
+    expect(MODE_ORDER.map((m) => MODES[m].name)).toEqual(['Listen', 'Copy Me', 'Play Along']);
+    expect(MODE_ORDER.map((m) => MODES[m].was)).toEqual(['Hear it', '', '']);
     expect(MODE_ORDER.filter((m) => MODES[m].marked)).toEqual(['copy', 'along']);
-    expect(MODES.wait).toMatchObject({ name: 'At my own pace', was: 'Learn the notes' });
+    expect(MODES.wait).toMatchObject({ name: 'At My Own Pace', was: 'Learn the Notes' });
   });
 
   it('say who does what, by name when the app knows it', () => {
