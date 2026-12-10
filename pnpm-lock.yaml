@@ -92,12 +92,6 @@ importers:
         specifier: 5.0.0
         version: 5.0.0
     devDependencies:
-      '@capacitor/android':
-        specifier: 8.6.2
-        version: 8.6.2(@capacitor/core@8.6.2)
-      '@capacitor/cli':
-        specifier: 8.6.2
-        version: 8.6.2
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
