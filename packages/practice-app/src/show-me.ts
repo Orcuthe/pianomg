@@ -21,25 +21,8 @@ export type StartLevel = 'secured' | 'together' | 'beginning';
 export interface ShowMeResult {
   at: number;
   speed: number;
-  sections: Array<{ index: number; score: number | null; paused?: boolean }>;
+  sections: Array<{ index: number; score: number | null }>;
 }
-
-/** How long a bar took in Show me, and how long it would take played in time at Show me's speed. */
-export interface BarPace {
-  seconds: number;
-  expected: number;
-}
-
-/** How long a bar takes played in time at `speed`, at the marked tempo where it starts. */
-export function barSeconds(score: Score, measureIndex: number, speed: number): number {
-  const bar = score.measures[measureIndex];
-  if (!bar) return 0;
-  const tempo = [...score.tempos].reverse().find((t) => t.start <= bar.start + 1e-6) ?? score.tempos[0];
-  return (bar.duration * 60) / ((tempo?.bpm ?? 100) * speed);
-}
-
-/** Up to half as long again as in time counts as keeping roughly to the beat. */
-export const STEADY_ENOUGH = 1.5;
 
 /** "Great!" or better: secured. */
 export const SECURED = 90;
@@ -63,10 +46,8 @@ export function showMeScores(
   bars: ReadonlyArray<{ measureIndex: number; score: number }>,
   sections: readonly Section[],
   reachedTo: number,
-  pace?: ReadonlyMap<number, BarPace>,
 ): ShowMeResult['sections'] {
   const passes = new Map<number, number[]>();
-  const time = new Map<number, BarPace>();
   for (const section of sections) {
     const owner = section.repeatOf !== undefined && sections[section.repeatOf] ? section.repeatOf : section.index;
     if (!passes.has(owner)) passes.set(owner, []);
@@ -76,21 +57,12 @@ export function showMeScores(
     const mine = bars.filter((b) => b.measureIndex >= section.from && b.measureIndex <= Math.min(section.to, reachedTo));
     if (!mine.length) continue;
     passes.get(owner)!.push(mine.reduce((s, b) => s + b.score, 0) / mine.length);
-    for (const b of mine) {
-      const p = pace?.get(b.measureIndex);
-      if (!p) continue;
-      const t = time.get(owner) ?? { seconds: 0, expected: 0 };
-      time.set(owner, { seconds: t.seconds + p.seconds, expected: t.expected + p.expected });
-    }
   }
   return [...passes.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([index, scores]) => {
       if (!scores.length) return { index, score: null };
       const score = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-      const t = time.get(index);
-      // The right notes, but with long pauses: nearly there, not secured.
-      if (t && t.expected > 0 && t.seconds / t.expected > STEADY_ENOUGH) return { index, score: Math.min(score, SECURED - 1), paused: true };
       return { index, score };
     });
 }

@@ -11,7 +11,7 @@ import { SHOW_ME_SPEED, startLevels, type ShowMeResult, type Started } from './s
 export type LearningStyle = 'traditional' | 'casual';
 
 export const STYLE_NAMES: Record<LearningStyle, { name: string; about: string }> = {
-  traditional: { name: 'Traditional', about: 'Step by step, like your lessons: hear it once, then copy, learn the notes, and play in time.' },
+  traditional: { name: 'Traditional', about: 'Step by step, like your lessons: Listen, Copy Me, then Play Along, At My Own Pace first and then in time.' },
   casual: { name: 'Casual', about: 'Play the whole piece in time with the music, getting faster as it goes well.' },
 };
 
@@ -22,7 +22,7 @@ export interface Step {
    * `perform` is the whole piece with no help (nothing marked or said while playing). `shape` is Shape it's
    * checklist, on the piece page.
    */
-  activity: PracticeMode | 'through' | 'showme' | 'perform' | 'shape' | 'rhythm';
+  activity: PracticeMode | 'through' | 'showme' | 'shape' | 'rhythm';
   /** The hands for this step, when it isn't the whole part being learnt: one hand on its own, say. */
   hands?: HandChoice;
   /** Play with the backing band, if it's off (just for this step). */

@@ -93,7 +93,7 @@ export function diagnoseSection(score: Score, section: Section, runs: readonly R
     const bars = spanOf(again.length ? again : bad);
     const inBars = latest.results.filter((r) => r.measureIndex >= bars[0] && r.measureIndex <= bars[1]);
     const what = inBars.some(isWrong) ? 'wrong notes' : 'notes missed out';
-    add({ kind: 'notes', bars, confidence: again.length ? 'sure' : 'likely', found: `${words(bars)} had ${what}`, todo: 'let’s tidy them with Copy me' });
+    add({ kind: 'notes', bars, confidence: again.length ? 'sure' : 'likely', found: `${words(bars)} had ${what}`, todo: 'let’s tidy them with Copy Me' });
   }
 
   // One hand clean, the other not: the weak hand on its own.

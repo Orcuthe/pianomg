@@ -219,8 +219,6 @@ body[data-practice=copy] #feedback[hidden]{display:none}
 .ppMap{margin-top:.15em;font-size:14px}
 .showMeStop{min-height:48px;padding:0 18px;font-size:17px;font-weight:700;border:2px solid var(--rh);background:color-mix(in srgb,var(--rh) 14%,var(--bg))}
 body:not([data-showme]) .showMeStop{display:none!important}
-.quietHeard{font-weight:600;font-size:16px}
-.quietHeard{display:none}
 .sectionStars .levelWords{flex-basis:100%;font-size:15px;color:var(--muted)}
 /* Pupils */
 .pupilChip{background:var(--panel)}
@@ -584,7 +582,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
       <div id="ppStyleAsk" class="ppStyleAsk" hidden>
         <h2>How would you like to learn this piece?</h2>
         <div class="ppStyles">
-          <button type="button" data-style="traditional"><b>Traditional</b><span>Step by step, like your lessons: listen, copy, learn the notes, then play in time.</span></button>
+          <button type="button" data-style="traditional"><b>Traditional</b><span>Step by step, like your lessons: Listen, Copy Me, then Play Along, At My Own Pace first and then in time.</span></button>
           <button type="button" data-style="casual"><b>Casual</b><span>Play along a section at a time, getting faster as it goes well.</span></button>
         </div>
         <p class="muted">You can change this any time in Options, and try any activity whichever you choose.</p>
@@ -662,7 +660,6 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <button type="button" id="loopToggle" class="loopToggle" aria-pressed="false">Loop</button>
           <button type="button" id="copyInfo" class="copyInfo" aria-live="polite" aria-haspopup="dialog" aria-controls="copyBarsSheet" title="Change where to copy, and the speed"></button>
           <button type="button" id="copySkip" class="copySkip">Skip ›</button>
-          <span id="quietHeard" class="quietHeard" aria-live="polite"></span>
           <button type="button" id="showMeStop" class="showMeStop">That’s as far as I’ve got</button>
           <span class="bandLine"><span class="plabel">Chord</span> <b id="chordNow">–</b><b id="bandNow" hidden></b></span>
           <span class="meter" aria-hidden="true"><i></i></span>
@@ -868,7 +865,7 @@ details.advanced .advPart{border-top:1px solid var(--edge);margin-top:14px;paddi
           <div class="row"><label for="loopSpeedUp">A loop speeds up as you go</label><select id="loopSpeedUp"><option value="style">In Casual</option><option value="on">Always</option><option value="off">Never</option></select></div>
           <div class="row"><label class="check"><input type="checkbox" id="waitInCopy">Copy Me waits for you in your turn</label></div>
           <p class="muted">Waiting: if you're a little late, the music slows and waits for your note. A note it had to wait for counts as late. At full speed Play Along keeps going, as that's the run for stars. A loop that speeds up goes a step faster after each good round (5% in Casual, 10% in Traditional) and a step slower after a poor one, up to full speed.</p>
-          <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="both">Whenever you're marked</option><option value="wait">Only at my own pace</option><option value="off">Off</option></select></div>
+          <div class="row"><label for="wrongNotes">Show wrong notes</label><select id="wrongNotes"><option value="both">Whenever you're marked</option><option value="wait">Only At My Own Pace</option><option value="off">Off</option></select></div>
           <p class="muted">A wrong note turns its key pink, with its name, and at your own pace it appears in pink on the music beside the note you were looking for. In Play Along the key just flashes, as the music moves on.</p>
         </div>
         <div class="card">

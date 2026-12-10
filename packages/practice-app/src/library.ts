@@ -144,7 +144,7 @@ export interface Session {
   loopBars: [number, number] | null;
   /** Who played it (a `Pupil` id). Runs from before pupils were added belong to the first pupil. */
   pupil?: string;
-  /** A Perform: the whole piece with no help. */
+  /** An old Perform run (Perform was stood down, then folded into Play Along in December 2026): read, not written. */
   perform?: boolean;
   /** What went wrong, from the diagnosis (Play Along): kinds and the bars they're about. */
   problems?: Array<{ kind: ProblemKind; bars: [number, number]; hand?: Hand }>;
