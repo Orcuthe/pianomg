@@ -70,6 +70,9 @@ export interface RollFrame {
 /** How a note the learner was due to play went: perfect, right (`hit`, or `close`: a little early or late), or missed. */
 export type RollMark = 'perfect' | 'hit' | 'close' | 'missed';
 
+/** A perfect note's gold cloud: how long it takes to swell out and fade, in seconds. */
+const GOLD_CLOUD_SECONDS = 1;
+
 /** How much a marked note swells, and for how long, as on the sheet music. */
 const MARK_SWELL: Record<Exclude<RollMark, 'missed'>, { scale: number; seconds: number }> = {
   perfect: { scale: 1.6, seconds: 0.46 },
@@ -293,6 +296,31 @@ export class PianoRoll {
       this.trackMarks(marks);
       visible.sort((a, b) => Number(isBlack(byMidi, a)) - Number(isBlack(byMidi, b)));
       this.trackSounding(visible, pos, f.sounding);
+      // Perfect notes' gold clouds, behind the notes: each swells out from where its note met the keys, and fades.
+      if (marks?.size && !reducedMotion()) {
+        const now = clock();
+        for (const [id, mark] of marks) {
+          if (mark !== 'perfect') continue;
+          const since = this.markedSince.get(id);
+          const note = since === undefined ? undefined : this.noteById(id);
+          const key = note ? byMidi.get(note.pitch.midi) : undefined;
+          if (!key || since === undefined) continue;
+          const t = (now - since) / GOLD_CLOUD_SECONDS;
+          if (t < 0 || t >= 1) continue;
+          const cx = key.x + key.width / 2;
+          const size = key.width * (1.2 + 3 * t);
+          const fade = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
+          // Soft rings, faintest outside: a small cloud diffusing.
+          for (const [scale, alpha, colour] of [[1, 0.18, '#f2be2a'], [0.66, 0.28, '#f7d35e'], [0.36, 0.4, '#fff1b0']] as const) {
+            const d = size * scale;
+            g.globalAlpha = alpha * fade;
+            g.fillStyle = colour;
+            roundRect(g, cx - d / 2, kbTop - d * 0.6, d, d, d / 2);
+            g.fill();
+          }
+        }
+        g.globalAlpha = 1;
+      }
       for (const n of visible) {
         const key = byMidi.get(n.pitch.midi);
         if (!key) continue;
@@ -452,7 +480,7 @@ export class PianoRoll {
   private animating(now: number): boolean {
     for (const since of this.soundingSince.values()) if (now - since < SOUNDING_SWELL.seconds) return true;
     for (const at of this.retriggered.values()) if (now - at < RETRIGGER_BLINK) return true;
-    for (const since of this.markedSince.values()) if (now - since < MARK_SWELL.perfect.seconds) return true;
+    for (const since of this.markedSince.values()) if (now - since < GOLD_CLOUD_SECONDS) return true;
     return false;
   }
 
@@ -524,6 +552,13 @@ export class PianoRoll {
     g.fillStyle = mark === 'perfect' ? c.perfect : c.hit;
     g.fillRect(k.x + 1, top + 2, k.width - 2, h - 2);
   }
+
+  /** A score note by its id. */
+  private noteById(id: string): NoteEvent | undefined {
+    if (!this.byId) this.byId = new Map(this.score.notes.map((n) => [n.id, n]));
+    return this.byId.get(id);
+  }
+  private byId: Map<string, NoteEvent> | null = null;
 
   /** When each marked note was first seen marked, for its swell. */
   private markedSince = new Map<string, number>();

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { loadScore } from '@pianomg/score-model';
 import { diagnose } from '@pianomg/score-doctor';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, readPieceBytes, barProgress, keyMakesSound, nextSection, sectionProgress, starLimit, type Session } from '../src/library.js';
+import { DEFAULT_PREFS, DEFAULT_SETTINGS, Library, readPieceBytes, barFlawless, barProgress, keyMakesSound, nextSection, runSections, sectionProgress, starLimit, type Session } from '../src/library.js';
 import { MemoryStore } from '../src/store.js';
 
 const piece = (name: string) => readFileSync(join(process.cwd(), 'src/pieces', name), 'utf8');
@@ -138,6 +138,31 @@ describe('section stars', () => {
     expect(starLimit({ mode: 'along', speed: 1 })).toBe(3);
     expect(starLimit({ mode: 'along', speed: 0.75 })).toBe(2);
     expect(starLimit({ mode: 'wait', speed: 1 })).toBe(2);
+  });
+
+  it('calls a bar flawless only with every note right and tightly in time', () => {
+    const clean = { right: 6, wrong: 0, missed: 0, offBeat: 0 };
+    expect(barFlawless(clean)).toBe(true);
+    expect(barFlawless({ ...clean, offBeat: 1 })).toBe(false);
+    expect(barFlawless({ ...clean, wrong: 1 })).toBe(false);
+    expect(barFlawless({ ...clean, missed: 1 })).toBe(false);
+    expect(barFlawless({ ...clean, shortHeld: 1 })).toBe(false);
+    expect(barFlawless({ ...clean, right: 0 })).toBe(false);
+  });
+
+  it('gives a section a gold mark when every bar of it is flawless at full speed, and keeps it', async () => {
+    const library = new Library(new MemoryStore(), BUILT_INS);
+    await library.ensureBuiltIns();
+    const sections = library.sections((await library.piece('builtin-twinkle'))!);
+    const flawless = (from: number, to: number) => bars(from, to, 100).map((b) => ({ ...b, flawless: true as const }));
+    // Section 1 (bars 1-4) all flawless; section 2 has one bar that isn't.
+    const run = s(1, { mode: 'along', speed: 1, bars: [...flawless(0, 3), ...flawless(4, 6), ...bars(7, 7, 100)] });
+    expect(runSections(run, sections).map((r) => r.flawless)).toEqual([true, false]);
+    // Not at full speed: no gold mark, however clean.
+    expect(runSections({ ...run, speed: 0.8 }, sections).every((r) => !r.flawless)).toBe(true);
+    // Kept once earned, whatever comes after.
+    const later = s(2, { mode: 'along', speed: 1, bars: bars(0, 3, 80) });
+    expect(sectionProgress([run, later], sections, 'right').map((p) => !!p.flawless)).toEqual([true, false]);
   });
 
   it('keeps the best stars per section for each hands choice, and picks the section to work on next', async () => {

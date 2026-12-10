@@ -34,7 +34,9 @@ interface ViewModeElement extends HTMLElement {
 }
 
 /** Three stars, filled up to `n`, read out as "2 of 3 stars". */
-const starsHtml = (n: number) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
+/** Three stars, and a gold medal for a section played flawlessly. */
+const starsHtml = (n: number, flawless = false) =>
+  `<span class="stars" role="img" aria-label="${n} of 3 stars${flawless ? ', flawless' : ''}">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}${flawless ? '<b class="flawlessMark" aria-hidden="true">✦</b>' : ''}</span>`;
 const barsText = (s: Section) => (s.firstNumber === s.lastNumber ? `bar ${esc(s.firstNumber)}` : `bars ${esc(s.firstNumber)}–${esc(s.lastNumber)}`);
 /** The whole piece as one section, for a piece with none marked. */
 const wholePiece = (score: Score): Section => ({ index: 0, label: '1', from: 0, to: score.measures.length - 1, firstNumber: score.measures[0]?.number ?? '1', lastNumber: score.measures.at(-1)?.number ?? '1' });
@@ -1544,7 +1546,7 @@ export class PracticeScreen {
       .map((r) => {
         const better = r.stars > (before[r.section.index]?.best ?? 0);
         // Tap a section to practise it on its own, in Play Along, at this run's speed (as in Yousician).
-        return `<li><button type="button" class="ppPart" data-from="${r.section.from}" data-to="${r.section.to}" data-section="${r.section.index}" data-speed="${run.speed}" aria-label="Practise ${sectionName(r.section)} in Play Along"><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars)}</button></li>`;
+        return `<li><button type="button" class="ppPart" data-from="${r.section.from}" data-to="${r.section.to}" data-section="${r.section.index}" data-speed="${run.speed}" aria-label="Practise ${sectionName(r.section)} in Play Along"><b>${sectionName(r.section)}</b> <span class="muted">${barsText(r.section)}</span>${r.flawless ? '<em class="flawless">Flawless!</em>' : better ? '<em class="newBest">New best</em>' : ''}${starsHtml(r.stars, r.flawless)}</button></li>`;
       })
       .join('');
     // Bars that need work, when the run didn't cover a whole section (a short loop).
@@ -1575,7 +1577,7 @@ export class PracticeScreen {
     $('sectionList').innerHTML = progress
       .map(
         (p) => `<li><button type="button" class="section${p === next ? ' next' : ''}" data-section="${p.section.index}" aria-label="${sectionName(p.section)}, ${barsText(p.section)}, ${p.best} of 3 stars. Loop it.">
-          <b>${sectionName(p.section)}</b><span class="muted">${barsText(p.section)}</span>${starsHtml(p.best)}<span class="last muted">${p.last === undefined ? 'not played' : this.prefs.showScores ? `last ${p.last}%` : ''}</span>${p === next ? '<em>Next</em>' : ''}
+          <b>${sectionName(p.section)}</b><span class="muted">${barsText(p.section)}</span>${starsHtml(p.best, !!p.flawless)}<span class="last muted">${p.last === undefined ? 'not played' : this.prefs.showScores ? `last ${p.last}%` : ''}</span>${p === next ? '<em>Next</em>' : ''}
         </button></li>`,
       )
       .join('');
