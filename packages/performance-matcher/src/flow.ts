@@ -32,6 +32,25 @@ export interface FlowOptions {
    * late however close the music's position is, because the music waited for it.
    */
   waiting?: () => boolean;
+  /**
+   * Which inputs' key releases are judged, by `HeardNote.source`. Default: a digital piano (`midi`) only. A
+   * microphone can only guess when a note stops, and screen keys are tapped.
+   */
+  holds?: (source: string | undefined) => boolean;
+}
+
+/** Notes this long or longer (in beats) have their length judged: a minim or longer. */
+export const HOLD_FROM_BEATS = 2;
+/**
+ * Let go before this share of its written length: cut off, such as a minim let go within its first beat. Anything
+ * longer is fine: broad on purpose, as right notes matter far more than exact lengths.
+ */
+const HOLD_CUT = 0.4;
+
+/** How long a note was held, as a share of its written length, judged. */
+export function holdVerdict(heldBeats: number, writtenBeats: number): 'full' | 'cut' {
+  const share = writtenBeats > 0 ? heldBeats / writtenBeats : 1;
+  return share >= HOLD_CUT ? 'full' : 'cut';
 }
 
 /**
@@ -91,6 +110,13 @@ export class FlowScorer {
   private _results: NoteResult[] = [];
   private listeners = new Set<(result: NoteResult) => void>();
   private readonly waiting: () => boolean;
+  private readonly judgesHolds: (source: string | undefined) => boolean;
+  /** Right notes being held, by key: their result, and where the note's written length ends. */
+  private holding = new Map<number, { result: NoteResult; note: NoteEvent }>();
+  /** Notes let go while the sustain pedal was down: held until it comes up. */
+  private pedalled: Array<{ result: NoteResult; note: NoteEvent }> = [];
+  private pedalDown = false;
+  private holdListeners = new Set<(result: NoteResult) => void>();
 
   constructor(
     score: Score,
@@ -112,6 +138,42 @@ export class FlowScorer {
     this.minConfidence = options.minConfidence ?? 0.5;
     this.slack = { mic: 0.08, ...options.slack };
     this.waiting = options.waiting ?? (() => false);
+    this.judgesHolds = options.holds ?? ((source) => source === 'midi');
+  }
+
+  /** Be told each time a held note is settled (let go, or held to its end): `result.hold` says how it went. */
+  onHold(listener: (result: NoteResult) => void): () => void {
+    this.holdListeners.add(listener);
+    return () => this.holdListeners.delete(listener);
+  }
+
+  /** A key let go. Settles how long its note was held, unless the sustain pedal is down (then when it comes up). */
+  release(note: HeardNote): NoteResult | null {
+    const held = this.holding.get(note.midi);
+    if (!held) return null;
+    this.holding.delete(note.midi);
+    if (this.pedalDown) {
+      this.pedalled.push(held);
+      return null;
+    }
+    return this.settleHold(held, this.timeline.beatAt(note.time));
+  }
+
+  /** The sustain pedal: notes let go while it's down are held until it comes up. */
+  pedal(down: boolean, time: number): void {
+    this.pedalDown = down;
+    if (down) return;
+    const at = this.timeline.beatAt(time);
+    for (const held of this.pedalled.splice(0)) this.settleHold(held, at);
+  }
+
+  private settleHold(held: { result: NoteResult; note: NoteEvent }, at: number): NoteResult {
+    const { result, note } = held;
+    const end = note.start + note.duration;
+    const to = Math.min(at, end);
+    result.hold = { from: result.hold?.from ?? note.start, to, verdict: holdVerdict(to - note.start, note.duration) };
+    for (const listener of this.holdListeners) listener(result);
+    return result;
   }
 
   /**
@@ -179,14 +241,19 @@ export class FlowScorer {
     const offset = (beat - best.start) * spb;
     // The music stopped to wait for this note: it was late, whatever the position says.
     const waitedFor = this.waiting() && best.start <= beat + 1e-6;
-    return this.record({
+    // A long note (a minim or longer) on an input whose releases can be trusted: how long it's held is judged too.
+    const judged = best.duration >= HOLD_FROM_BEATS - 1e-9 && !best.articulations.some((a) => a.startsWith('stacc') || a === 'spiccato') && this.judgesHolds(note.source);
+    const result: NoteResult = {
       grade: waitedFor ? 'late' : grade(offset, this.windows, extra),
       midi: note.midi,
       measureIndex: best.measureIndex,
       noteId: best.id,
       offset,
       beat: best.start,
-    });
+      ...(judged ? { hold: { from: Math.max(beat, best.start), to: null } } : {}),
+    };
+    if (judged) this.holding.set(note.midi, { result, note: best });
+    return this.record(result);
   }
 
   /** Mark notes whose window has passed as missed. `beat` defaults to now on the timeline. */
@@ -194,6 +261,12 @@ export class FlowScorer {
     // Wait out the widest allowance (a microphone's), so a late note heard by one isn't called missed first.
     const spb = this.timeline.secondsPerBeat();
     const okBeats = (this.okSeconds(spb) + this.maxSlack) / spb;
+    // Still held at the end of its written length: held in full.
+    for (const [midi, held] of this.holding) {
+      if (held.note.start + held.note.duration > beat) continue;
+      this.holding.delete(midi);
+      this.settleHold(held, held.note.start + held.note.duration);
+    }
     const missed: NoteResult[] = [];
     for (const n of this.expected) {
       if (n.start + okBeats >= beat) break;
@@ -215,6 +288,12 @@ export class FlowScorer {
     for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) { this.matched.delete(n.id); this.played.delete(n.id); }
   }
 
+  /** Stop following holds of notes from `from` on (played again from there). */
+  private forgetHolds(from: number) {
+    for (const [midi, held] of this.holding) if (held.note.start >= from) this.holding.delete(midi);
+    this.pedalled = this.pedalled.filter((h) => h.note.start < from);
+  }
+
   /**
    * The music went back to `beat` (back to the start, a tap on an earlier bar, or Play again
    * after the end): notes from there on can be played again, and what was played from there on
@@ -225,6 +304,7 @@ export class FlowScorer {
     const from = beat - 1e-6;
     for (const n of this.expected) if (n.start >= from) { this.matched.delete(n.id); this.played.delete(n.id); }
     this._results = this._results.filter((r) => r.beat < from);
+    this.forgetHolds(from);
   }
 
   /** Settle everything still open, at the end of a run. */

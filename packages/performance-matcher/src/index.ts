@@ -9,6 +9,8 @@ export {
   FlowScorer,
   playerTimeline,
   BEGINNER_WINDOWS,
+  HOLD_FROM_BEATS,
+  holdVerdict,
   type FlowOptions,
   type TimingWindows,
   type Timeline,
