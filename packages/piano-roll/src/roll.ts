@@ -57,7 +57,25 @@ export interface RollFrame {
   wrong?: ReadonlyArray<{ midi: number; label?: string }>;
   /** Hands whose notes swell a little as they start sounding (the app's notes), as on the sheet music. */
   sounding?: readonly Hand[];
+  /**
+   * How the learner's notes went, by note id, as on the sheet music: gold for perfect, green for right (a little
+   * early or late too: words say the timing), red for missed. Each swells as it is marked. With `repeatLoop`, only
+   * the copy being played now is marked, not the copies of later times round.
+   */
+  marks?: ReadonlyMap<string, RollMark>;
+  /** Keys just played right: each lights up for a moment, gold for perfect, green otherwise. */
+  hits?: ReadonlyArray<{ midi: number; mark: 'perfect' | 'hit' }>;
 }
+
+/** How a note the learner was due to play went: perfect, right (`hit`, or `close`: a little early or late), or missed. */
+export type RollMark = 'perfect' | 'hit' | 'close' | 'missed';
+
+/** How much a marked note swells, and for how long, as on the sheet music. */
+const MARK_SWELL: Record<Exclude<RollMark, 'missed'>, { scale: number; seconds: number }> = {
+  perfect: { scale: 1.6, seconds: 0.46 },
+  hit: { scale: 1.45, seconds: 0.38 },
+  close: { scale: 1.25, seconds: 0.3 },
+};
 
 /** The part of a `PracticePlayer` the roll needs, so this package doesn't depend on it. */
 export interface PositionSource {
@@ -268,8 +286,11 @@ export class PianoRoll {
       }
       // Notes: white-key notes first, so notes on black keys stay visible on top.
       const visible = repeat
-        ? this.repeated(this.score.notes, repeat, pos, windowEnd).map(([n, at]) => ({ ...n, start: at, duration: Math.min(n.duration, repeat.end - n.start) }))
+        ? this.repeated(this.score.notes, repeat, pos, windowEnd).map(([n, at]) => ({ ...n, start: at, duration: Math.min(n.duration, repeat.end - n.start), later: at > n.start + 1e-9 }))
         : notesInWindow(this.score.notes, pos, windowEnd);
+      // How the learner's notes went: only on the copy being played now, not those of later times round.
+      const marks = f.marks;
+      this.trackMarks(marks);
       visible.sort((a, b) => Number(isBlack(byMidi, a)) - Number(isBlack(byMidi, b)));
       this.trackSounding(visible, pos, f.sounding);
       for (const n of visible) {
@@ -282,10 +303,22 @@ export class PianoRoll {
         const x = key.x + inset;
         const w = Math.max(2, key.width - inset * 2);
         g.globalAlpha = muted.has(n.hand) ? 0.25 : 1;
-        g.fillStyle = n.hand === 'right' ? c.rightHand : c.leftHand;
-        const grow = (this.swellOf(n.id) - 1) * w;
-        roundRect(g, x - grow / 2, bottom - h, w + grow, h, Math.min(4, w / 3, h / 2));
+        const mark = (n as { later?: boolean }).later ? undefined : marks?.get(n.id);
+        g.fillStyle = mark === 'perfect' ? c.perfect : mark === 'hit' || mark === 'close' ? c.hit : mark === 'missed' ? c.missed : n.hand === 'right' ? c.rightHand : c.leftHand;
+        const grow = (Math.max(this.swellOf(n.id), mark ? this.markSwellOf(n.id, mark) : 1) - 1) * w;
+        const radius = Math.min(4, w / 3, h / 2);
+        roundRect(g, x - grow / 2, bottom - h, w + grow, h, radius);
         g.fill();
+        if (mark === 'perfect') {
+          // Metallic, as on the sheet music: a lighter sheen down the left, a darker edge down the right.
+          const alpha = g.globalAlpha;
+          g.globalAlpha = alpha * 0.45;
+          g.fillStyle = '#fff6c8';
+          g.fillRect(x - grow / 2 + 1, bottom - h + radius, Math.max(1, (w + grow) * 0.28), Math.max(0, h - radius * 2));
+          g.fillStyle = '#7a5600';
+          g.fillRect(x - grow / 2 + (w + grow) * 0.78, bottom - h + radius, Math.max(1, (w + grow) * 0.2), Math.max(0, h - radius * 2));
+          g.globalAlpha = alpha;
+        }
         const suggested = o.showFingering && n.fingering[0] === undefined ? o.suggestedFingering?.get(n.id) : undefined;
         const label = noteLabel(n, o.showFingering, o.showNoteNames, suggested);
         if (label && w >= 10 && h >= 14) {
@@ -305,8 +338,10 @@ export class PianoRoll {
     const sounding = this.blink(soundingKeys(this.score.notes, pos));
     const pressed = new Set(f.pressed ?? []);
     const wrong = new Map((f.wrong ?? []).map((w) => [w.midi, w.label ?? '']));
-    // A wrong key is shown as wrong, not as pressed.
+    const hits = new Map((f.hits ?? []).map((h) => [h.midi, h.mark]));
+    // A wrong key is shown as wrong, not as pressed; a right one lights gold or green.
     for (const midi of wrong.keys()) pressed.delete(midi);
+    for (const midi of hits.keys()) if (!wrong.has(midi)) pressed.delete(midi);
     const whiteH = kbH;
     const blackH = kbH * 0.62;
     for (const k of keys) {
@@ -315,6 +350,7 @@ export class PianoRoll {
       g.fillRect(k.x, kbTop, k.width, whiteH);
       this.lightKey(k, kbTop, whiteH, sounding.get(k.midi), pressed.has(k.midi), muted);
       if (wrong.has(k.midi)) this.wrongKey(k, kbTop, whiteH, wrong.get(k.midi)!);
+      else if (hits.has(k.midi)) this.hitKey(k, kbTop, whiteH, hits.get(k.midi)!);
       g.fillStyle = c.keyEdge;
       g.fillRect(Math.round(k.x), kbTop, 1, whiteH);
     }
@@ -324,6 +360,7 @@ export class PianoRoll {
       g.fillRect(k.x, kbTop, k.width, blackH);
       this.lightKey(k, kbTop, blackH, sounding.get(k.midi), pressed.has(k.midi), muted);
       if (wrong.has(k.midi)) this.wrongKey(k, kbTop, blackH, wrong.get(k.midi)!);
+      else if (hits.has(k.midi)) this.hitKey(k, kbTop, blackH, hits.get(k.midi)!);
     }
     // The line notes fall onto.
     g.fillStyle = c.keyEdge;
@@ -392,6 +429,8 @@ export class PianoRoll {
         f.pressed ? [...f.pressed].sort((a, b) => a - b) : null,
         f.wrong ?? null,
         f.sounding ?? null,
+        f.marks ? [...f.marks] : null,
+        f.hits ?? null,
         canvas ? [canvas.width, canvas.height] : null,
       ]);
       const now = clock();
@@ -413,6 +452,7 @@ export class PianoRoll {
   private animating(now: number): boolean {
     for (const since of this.soundingSince.values()) if (now - since < SOUNDING_SWELL.seconds) return true;
     for (const at of this.retriggered.values()) if (now - at < RETRIGGER_BLINK) return true;
+    for (const since of this.markedSince.values()) if (now - since < MARK_SWELL.perfect.seconds) return true;
     return false;
   }
 
@@ -475,6 +515,37 @@ export class PianoRoll {
       g.lineWidth = 1.5;
       g.stroke();
     }
+  }
+
+  /** A key just played right: gold for perfect, green otherwise. */
+  private hitKey(k: KeyRect, top: number, h: number, mark: 'perfect' | 'hit') {
+    const g = this.context;
+    const c = this.options.colors;
+    g.fillStyle = mark === 'perfect' ? c.perfect : c.hit;
+    g.fillRect(k.x + 1, top + 2, k.width - 2, h - 2);
+  }
+
+  /** When each marked note was first seen marked, for its swell. */
+  private markedSince = new Map<string, number>();
+
+  private trackMarks(marks: ReadonlyMap<string, RollMark> | undefined): void {
+    if (!marks?.size) {
+      if (this.markedSince.size) this.markedSince.clear();
+      return;
+    }
+    const now = clock();
+    for (const id of this.markedSince.keys()) if (!marks.has(id)) this.markedSince.delete(id);
+    for (const id of marks.keys()) if (!this.markedSince.has(id)) this.markedSince.set(id, reducedMotion() ? -Infinity : now);
+  }
+
+  /** How wide a note is drawn as it is marked, as a multiple of its width: a quick swell, as on the sheet music. */
+  private markSwellOf(id: string, mark: RollMark): number {
+    if (mark === 'missed') return 1;
+    const since = this.markedSince.get(id);
+    if (since === undefined) return 1;
+    const s = MARK_SWELL[mark];
+    const t = (clock() - since) / s.seconds;
+    return t >= 1 || t < 0 ? 1 : 1 + (s.scale - 1) * Math.sin(Math.PI * t);
   }
 
   private wrongKey(k: KeyRect, top: number, h: number, label: string) {

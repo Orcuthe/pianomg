@@ -10,6 +10,7 @@ export {
   type PianoRollOptions,
   type RollFrame,
   type RollMode,
+  type RollMark,
   type PositionSource,
   type DrawingContext,
 } from './roll.js';

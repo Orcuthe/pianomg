@@ -358,3 +358,31 @@ test.describe('one timing check', () => {
     await expect(page.locator('#timingStatus')).toContainText('Checked in PianOMG: 210 ms late');
   });
 });
+
+test.describe('hits shown everywhere', () => {
+  test('the falling notes are marked as on the sheet music, even with the sheet music hidden', async ({ page }) => {
+    await openPiece(page);
+    await openExercise(page, 'Play Along');
+    await page.click('button.show[data-part=falling]');
+    await page.click('#foldSheet');
+    await app(page, (a) => a.practice.player.setSpeed(0.6));
+    await page.click('#playButton');
+    await expect.poll(() => app(page, (a) => a.practice.player.state), { timeout: 15_000 }).toBe('playing');
+    // Play every note as it's heard, for a few seconds.
+    const end = Date.now() + 6000;
+    while (Date.now() < end) {
+      await app(page, (a) => {
+        const p = a.practice.player, sc = a.practice.scorer;
+        for (const n of sc.expected) {
+          if (sc.matched.has(n.id) || n.start > p.heardPosition + 0.02 || n.start < p.heardPosition - 0.3) continue;
+          a.practice.heard({ type: 'on', midi: n.pitch.midi, velocity: 80, time: performance.now() / 1000 });
+        }
+      });
+      await page.waitForTimeout(15);
+    }
+    const marks: string[] = await app(page, (a) => [...a.practice.noteMarks.values()]);
+    expect(marks.length).toBeGreaterThan(3);
+    expect(marks.every((m) => m === 'perfect' || m === 'hit' || m === 'close')).toBe(true);
+    await page.click('#playButton');
+  });
+});
