@@ -1,7 +1,7 @@
 import { loadScore, type Hand, type Score, type Section } from '@pianomg/score-model';
 import { PracticePlayer } from '@pianomg/practice-player';
 import { ScoreView } from '@pianomg/score-view';
-import { PianoRoll, colorsFromCss } from '@pianomg/piano-roll';
+import { PianoRoll, colorsFromCss, type RollMark } from '@pianomg/piano-roll';
 import { Accompaniment, type BackingParts } from '@pianomg/accompaniment';
 import { suggestFingering, type FingeringResult } from '@pianomg/fingering';
 import { FlowScorer, flowReport, playerTimeline, type Report } from '@pianomg/performance-matcher';
@@ -324,7 +324,7 @@ export class PracticeScreen {
       this.save({ hear: 'both' });
     }
     player.pause();
-    this.sheet?.clearNoteMarks();
+    this.clearMarks();
     this.clearWrong();
     // Let go of the mode before first: leaving Copy Me puts back the piece's own loop and speed, which
     // mustn't undo this step's.
@@ -477,7 +477,7 @@ export class PracticeScreen {
     this.player?.holdAt(null);
     this.clearWrong();
     // Every exercise starts with the music unmarked: no colours left from an earlier one (or from Show me).
-    this.sheet?.clearNoteMarks();
+    this.clearMarks();
     if (!this.listening.judging) next = 'listen';
     if (this.settings) this.settings.practice = next;
     if (save) this.save({ practice: next });
@@ -581,7 +581,7 @@ export class PracticeScreen {
           if (loop) {
             // Settle the round just played (its last notes too), then mark that round alone.
             scorer.newPass(loop.start, loop.end);
-            this.sheet?.clearNoteMarks();
+            this.clearMarks();
             const report = attempt();
             passFrom = scorer.results.length;
             rounds++;
@@ -614,7 +614,7 @@ export class PracticeScreen {
             fromBar = barAt(at);
             loopStarted = player.speed;
             this.clearWrong();
-            this.sheet?.clearNoteMarks();
+            this.clearMarks();
             this.say('', '');
           }
         } else if (!player.isPlaying && at > last + 1e-6) {
@@ -819,7 +819,7 @@ export class PracticeScreen {
         // A wrong key shows pink with its name, as in Play Along.
         if (r.grade === 'wrong' && this.score) this.showWrong(describeWrong(r.midi, this.dueNear(r.beat), this.score.measures[r.measureIndex]?.keyFifths), 'copy');
       },
-      newTry: () => this.sheet?.clearNoteMarks(),
+      newTry: () => this.clearMarks(),
       silent: (stopped) => {
         if (stopped) this.showCantHear(true);
         else {
@@ -1187,7 +1187,7 @@ export class PracticeScreen {
           })
         : null;
     if (!target) return;
-    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands(), sounding: this.soundingHands() })));
+    if (this.roll) this.stopFollowing.push(this.roll.follow(target, () => ({ pressed: this.listening.pressed, wrong: this.wrongKeys(), mutedHands: this.fadedHands(), sounding: this.soundingHands(), marks: this.rollMarks(), hits: this.hitKeys() })));
     if (this.sheet) this.stopFollowing.push(this.sheet.follow(target, () => ({ sounding: this.soundingHands() })));
   }
 
@@ -1968,13 +1968,55 @@ export class PracticeScreen {
   }
 
   /** Colour a judged note on the sheet: gold perfect, green right (early or late too, the word in amber), grey missed. */
+  /**
+   * Mark how a note went, on the sheet music and on the falling notes alike: gold for perfect, green for any right
+   * note (early or late too: the word says so), red for missed. A key played right also lights up for a moment.
+   */
   private markOnSheet(r: NoteResult) {
-    if (!this.sheet || r.grade === 'wrong') return;
-    // Gold for perfect, green for any right note (early or late too: the word says so), grey for missed.
+    if (r.grade === 'wrong') return;
     const mark = r.grade === 'perfect' ? 'perfect' : r.grade === 'good' ? 'hit' : r.grade === 'missed' ? 'missed' : 'close';
-    // The word goes on the note itself, as it's played; missed notes just go grey.
+    // The word goes on the note itself, as it's played; missed notes just change colour.
     const label = { perfect: 'Perfect!', good: 'Good', early: 'A bit early', late: 'A bit late', missed: undefined }[r.grade];
-    this.sheet.markNote(r.beat, r.midi, mark, label);
+    this.sheet?.markNote(r.beat, r.midi, mark, label);
+    // The falling notes: only a note near where the music is now (one judged missed just after a loop has gone round
+    // belongs to the round before, which has gone).
+    const heard = this.player?.heardPosition ?? 0;
+    if (r.noteId && r.beat <= heard + 1) this.noteMarks.set(r.noteId, mark);
+    if (mark !== 'missed') this.keyHits.set(r.midi, { mark: mark === 'perfect' ? 'perfect' : 'hit', at: performance.now() });
+  }
+
+  /** How the pupil's notes went, for the falling notes (by note id), and keys just played right (by key). */
+  private noteMarks = new Map<string, RollMark>();
+  private keyHits = new Map<number, { mark: 'perfect' | 'hit'; at: number }>();
+  /** The loop round the falling notes' marks belong to: a new round starts them afresh. */
+  private marksRound = -1;
+
+  /** Clear the marks on the sheet music and the falling notes. */
+  private clearMarks() {
+    this.sheet?.clearNoteMarks();
+    this.noteMarks.clear();
+    this.keyHits.clear();
+  }
+
+  /** The falling notes' marks for this frame: cleared as the loop goes round (as heard). */
+  private rollMarks(): ReadonlyMap<string, RollMark> {
+    const round = this.player?.heardRound ?? 0;
+    if (round !== this.marksRound) {
+      this.marksRound = round;
+      this.noteMarks.clear();
+    }
+    return this.noteMarks;
+  }
+
+  /** Keys played right in the last third of a second, to light up. */
+  private hitKeys(): Array<{ midi: number; mark: 'perfect' | 'hit' }> {
+    const now = performance.now();
+    const out: Array<{ midi: number; mark: 'perfect' | 'hit' }> = [];
+    for (const [midi, h] of this.keyHits) {
+      if (now - h.at < 350) out.push({ midi, mark: h.mark });
+      else this.keyHits.delete(midi);
+    }
+    return out;
   }
 
   /**
@@ -2308,7 +2350,7 @@ export class PracticeScreen {
         return this.copySection(0);
       }
       this.player?.stop();
-      this.sheet?.clearNoteMarks();
+      this.clearMarks();
     });
     const options = $<HTMLDialogElement>('options');
     $('openOptions').addEventListener('click', () => {

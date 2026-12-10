@@ -18,6 +18,12 @@ export interface RollColors {
   pressed: string;
   /** A key the learner played that wasn't due (see `RollFrame.wrong`). */
   wrong: string;
+  /** A note played right and dead on time (see `RollFrame.marks`): gold, the success colour. */
+  perfect: string;
+  /** A note played right, or the right note a little early or late. */
+  hit: string;
+  /** A note that was due and not played. */
+  missed: string;
 }
 
 export const DEFAULT_COLORS: RollColors = {
@@ -33,6 +39,9 @@ export const DEFAULT_COLORS: RollColors = {
   loop: 'rgba(255, 214, 10, 0.18)',
   pressed: '#4a4a57',
   wrong: '#c2187a',
+  perfect: '#e0a800',
+  hit: '#17a34a',
+  missed: '#d32f2f',
 };
 
 export const DARK_COLORS: RollColors = {
@@ -48,6 +57,9 @@ export const DARK_COLORS: RollColors = {
   loop: 'rgba(255, 214, 10, 0.12)',
   pressed: '#55556a',
   wrong: '#ff6ec7',
+  perfect: '#f2be2a',
+  hit: '#3ccf6e',
+  missed: '#ff6b6b',
 };
 
 const CSS_NAMES: Record<keyof RollColors, string> = {
@@ -63,6 +75,9 @@ const CSS_NAMES: Record<keyof RollColors, string> = {
   loop: '--pianomg-loop',
   pressed: '--pianomg-pressed',
   wrong: '--pianomg-wrong',
+  perfect: '--pianomg-perfect',
+  hit: '--pianomg-hit',
+  missed: '--pianomg-missed',
 };
 
 /**

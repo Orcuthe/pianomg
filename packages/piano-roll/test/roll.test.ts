@@ -220,6 +220,40 @@ describe('drawing', () => {
     expect(texts.some((t) => t.text === 'C♯')).toBe(true);
   });
 
+  it('marks the learner’s notes as on the sheet: gold for perfect, green for right, red for missed', () => {
+    const { context, rects } = recorder();
+    const [c5, d5, e5] = score.notes.filter((n) => n.hand === 'right');
+    const marks = new Map([[c5!.id, 'perfect' as const], [d5!.id, 'close' as const], [e5!.id, 'missed' as const]]);
+    new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84] }).render({ beat: 0, marks });
+    const notes = (fill: string) => rects.filter((r) => r.fill === fill && r.y < 320).length;
+    expect(notes(DEFAULT_COLORS.perfect)).toBe(1);
+    expect(notes(DEFAULT_COLORS.hit)).toBe(1);
+    expect(notes(DEFAULT_COLORS.missed)).toBe(1);
+    // F♯5 and G5 aren't marked: still in the hand's colour.
+    expect(notes(DEFAULT_COLORS.rightHand)).toBe(2);
+  });
+
+  it('in a repeating loop, marks only the copy being played now, not those of later times round', () => {
+    const { context, rects } = recorder();
+    const c5 = score.notes.find((n) => n.hand === 'right')!;
+    new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84], beatsVisible: 12, repeatLoop: true }).render({
+      beat: 0,
+      loop: { start: 0, end: 4 },
+      marks: new Map([[c5.id, 'hit' as const]]),
+    });
+    // C5 is drawn twice or more (each time round), but marked once.
+    expect(rects.filter((r) => r.fill === DEFAULT_COLORS.hit && r.y < 320).length).toBe(1);
+    expect(rects.filter((r) => r.fill === DEFAULT_COLORS.rightHand && r.y < 320).length).toBeGreaterThan(3);
+  });
+
+  it('lights a key played right, gold or green, instead of as pressed', () => {
+    const { context, rects } = recorder();
+    new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, pressed: [72, 74], hits: [{ midi: 72, mark: 'perfect' }, { midi: 74, mark: 'hit' }] });
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.perfect && r.y >= 320)).toBe(true);
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.hit && r.y >= 320)).toBe(true);
+    expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(false);
+  });
+
   it('finds the key under a tap, black keys first', () => {
     const { context } = recorder();
     const roll = new PianoRoll({ context, width: 800, height: 400 }, score, { range: [60, 72] }); // 8 white keys of 100 px
