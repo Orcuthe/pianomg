@@ -60,6 +60,11 @@ export interface NoteEvent {
   grace: boolean;
   /** Loudness from 0 to 1, from the score's dynamics or the MIDI velocity. */
   velocity: number;
+  /**
+   * An unpitched note: a percussion-style note, or an x-notehead such as a finger click or a knock. It is played by
+   * tapping any key in time, and sounds as a tap, not a piano note. `pitch` is where it is drawn on the stave.
+   */
+  tap?: boolean;
 }
 
 export interface TimeSignature {

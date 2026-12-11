@@ -60,6 +60,11 @@ export interface NoteResult {
    * `full`, or `cut` (let go very early, before 40% of its length). Held with the sustain pedal counts as held.
    */
   hold?: { from: number; to: number | null; verdict?: HoldVerdict };
+  /**
+   * Not heard itself, but counted with its chord: a middle note of a chord whose top and bottom notes were heard by
+   * the microphone (see `FlowOptions.chordsByOuterNotes`). Its grade is theirs.
+   */
+  withChord?: boolean;
 }
 
 /**

@@ -101,6 +101,9 @@ describe('timing helpers', () => {
   it('finds the keys sounding at a beat', () => {
     expect([...soundingKeys(score.notes, 1.5).keys()].sort()).toEqual([48, 74]);
     expect([...soundingKeys(score.notes, 4).keys()].sort()).toEqual([52, 79]);
+    // A tap (an unpitched note) lights no key: any key will do.
+    const tapped = score.notes.map((n) => (n.pitch.midi === 74 ? { ...n, tap: true } : n));
+    expect([...soundingKeys(tapped, 1.5).keys()]).toEqual([48]);
   });
 
   it('lets a key come up between two presses of the same note', () => {

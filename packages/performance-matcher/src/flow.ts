@@ -37,7 +37,16 @@ export interface FlowOptions {
    * microphone can only guess when a note stops, and screen keys are tapped.
    */
   holds?: (source: string | undefined) => boolean;
+  /**
+   * Which inputs have a chord counted from its top and bottom notes, by `HeardNote.source`: once both are heard, the
+   * notes between them count too, as the outer two went. Default: the microphone only, which often can't pick out
+   * the middle notes of a chord played properly.
+   */
+  chordsByOuterNotes?: (source: string | undefined) => boolean;
 }
+
+/** Notes this close together, in beats, are a chord (a 64th note is 1/16 beat). */
+const TOGETHER = 1 / 32;
 
 /** Notes this long or longer (in beats) have their length judged: a minim or longer. */
 export const HOLD_FROM_BEATS = 2;
@@ -117,6 +126,15 @@ export class FlowScorer {
   private pedalled: Array<{ result: NoteResult; note: NoteEvent }> = [];
   private pedalDown = false;
   private holdListeners = new Set<(result: NoteResult) => void>();
+  private readonly byOuterNotes: (source: string | undefined) => boolean;
+  /** For each note between a chord's top and bottom notes (three keys or more, in the hands played): those two. */
+  private outerOf = new Map<string, { low: NoteEvent; high: NoteEvent }>();
+  /** For each chord's top or bottom note: the notes between. */
+  private innerOf = new Map<string, NoteEvent[]>();
+  /** Right notes as heard, by note id, with where they came from. */
+  private heardAs = new Map<string, { result: NoteResult; source: string | undefined }>();
+  /** Middle notes counted with their chord's top and bottom: a later sound of one isn't a wrong note. */
+  private withChord = new Set<string>();
 
   constructor(
     score: Score,
@@ -139,6 +157,26 @@ export class FlowScorer {
     this.slack = { mic: 0.08, ...options.slack };
     this.waiting = options.waiting ?? (() => false);
     this.judgesHolds = options.holds ?? ((source) => source === 'midi');
+    this.byOuterNotes = options.chordsByOuterNotes ?? ((source) => source === 'mic');
+    for (let i = 0; i < this.expected.length; ) {
+      let j = i + 1;
+      while (j < this.expected.length && this.expected[j]!.start - this.expected[i]!.start <= TOGETHER) j++;
+      // Taps (unpitched notes) have no place in a chord's top and bottom.
+      const chord = this.expected.slice(i, j).filter((n) => !n.tap).sort((a, b) => a.pitch.midi - b.pitch.midi);
+      if (chord.length < 3) {
+        i = j;
+        continue;
+      }
+      const low = chord[0]!;
+      const high = chord[chord.length - 1]!;
+      const inner = chord.filter((n) => n.pitch.midi > low.pitch.midi && n.pitch.midi < high.pitch.midi);
+      if (inner.length) {
+        for (const n of inner) this.outerOf.set(n.id, { low, high });
+        this.innerOf.set(low.id, inner);
+        this.innerOf.set(high.id, inner);
+      }
+      i = j;
+    }
   }
 
   /** Be told each time a held note is settled (let go, or held to its end): `result.hold` says how it went. */
@@ -222,18 +260,32 @@ export class FlowScorer {
     let bestDistance = Infinity;
     for (const n of this.expected) {
       if (n.start > beat + okBeats) break; // sorted by start
-      if (n.pitch.midi !== note.midi || this.matched.has(n.id)) continue;
+      if (n.tap || n.pitch.midi !== note.midi || this.matched.has(n.id)) continue;
       const distance = Math.abs(n.start - beat);
       if (distance <= okBeats && distance < bestDistance) {
         best = n;
         bestDistance = distance;
       }
     }
+    // Not a key due now: it may be a tap, played on any key (an unpitched note such as a finger click).
+    if (!best) {
+      for (const n of this.expected) {
+        if (n.start > beat + okBeats) break;
+        if (!n.tap || this.matched.has(n.id)) continue;
+        const distance = Math.abs(n.start - beat);
+        if (distance <= okBeats && distance < bestDistance) {
+          best = n;
+          bestDistance = distance;
+        }
+      }
+    }
     if (!best) {
       const wrong: NoteResult = { grade: 'wrong', midi: note.midi, measureIndex: measureAt(this.score, beat), beat };
       // The right key, a little too early or late (up to a beat beyond the limit): say so, and don't count it against them twice.
-      const near = this.expected.find((n) => n.pitch.midi === note.midi && !this.played.has(n.id) && Math.abs(n.start - beat) <= okBeats + 1);
+      const near = this.expected.find((n) => (n.tap || n.pitch.midi === note.midi) && !this.played.has(n.id) && Math.abs(n.start - beat) <= okBeats + 1);
       if (near) wrong.rightKey = beat < near.start ? 'early' : 'late';
+      // A middle note of a chord already counted from its top and bottom notes, heard after all: nothing new.
+      if (this.expected.some((n) => n.pitch.midi === note.midi && this.withChord.has(n.id) && Math.abs(n.start - beat) <= okBeats)) return null;
       return this.record(wrong);
     }
     this.matched.add(best.id);
@@ -242,7 +294,7 @@ export class FlowScorer {
     // The music stopped to wait for this note: it was late, whatever the position says.
     const waitedFor = this.waiting() && best.start <= beat + 1e-6;
     // A long note (a minim or longer) on an input whose releases can be trusted: how long it's held is judged too.
-    const judged = best.duration >= HOLD_FROM_BEATS - 1e-9 && !best.articulations.some((a) => a.startsWith('stacc') || a === 'spiccato') && this.judgesHolds(note.source);
+    const judged = !best.tap && best.duration >= HOLD_FROM_BEATS - 1e-9 && !best.articulations.some((a) => a.startsWith('stacc') || a === 'spiccato') && this.judgesHolds(note.source);
     const result: NoteResult = {
       grade: waitedFor ? 'late' : grade(offset, this.windows, extra),
       midi: note.midi,
@@ -253,7 +305,41 @@ export class FlowScorer {
       ...(judged ? { hold: { from: Math.max(beat, best.start), to: null } } : {}),
     };
     if (judged) this.holding.set(note.midi, { result, note: best });
-    return this.record(result);
+    this.heardAs.set(best.id, { result, source: note.source });
+    this.record(result);
+    this.countChord(best);
+    // Taps together (both hands clicking at once) are one tap.
+    if (best.tap) {
+      for (const n of this.expected) {
+        if (n.start > best.start + TOGETHER) break;
+        if (!n.tap || this.matched.has(n.id) || Math.abs(n.start - best.start) > TOGETHER) continue;
+        this.matched.add(n.id);
+        this.played.add(n.id);
+        this.record({ ...result, midi: n.pitch.midi, measureIndex: n.measureIndex, noteId: n.id, beat: n.start });
+      }
+    }
+    return result;
+  }
+
+  /**
+   * On an input that hears chords by their top and bottom notes (the microphone): once both are heard, the notes
+   * between them count as heard too, as the outer two went (the later of the two, if they differ).
+   */
+  private countChord(played: NoteEvent) {
+    const inner = this.innerOf.get(played.id);
+    if (!inner) return;
+    const { low, high } = this.outerOf.get(inner[0]!.id)!;
+    const a = this.heardAs.get(low.id);
+    const b = this.heardAs.get(high.id);
+    if (!a || !b || !this.byOuterNotes(a.source) || !this.byOuterNotes(b.source)) return;
+    const worse = rank(a.result) >= rank(b.result) ? a.result : b.result;
+    for (const n of inner) {
+      if (this.matched.has(n.id)) continue;
+      this.matched.add(n.id);
+      this.played.add(n.id);
+      this.withChord.add(n.id);
+      this.record({ grade: worse.grade, midi: n.pitch.midi, measureIndex: n.measureIndex, noteId: n.id, offset: worse.offset, beat: n.start, withChord: true });
+    }
   }
 
   /** Mark notes whose window has passed as missed. `beat` defaults to now on the timeline. */
@@ -285,7 +371,15 @@ export class FlowScorer {
     // Settle every note before the loop end (those notes can't be played any more this pass).
     const spb = this.timeline.secondsPerBeat();
     this.update(end + (this.okSeconds(spb) + this.maxSlack) / spb - 1e-6);
-    for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) { this.matched.delete(n.id); this.played.delete(n.id); }
+    for (const n of this.expected) if (n.start >= start - 1e-9 && n.start < end) this.forget(n.id);
+  }
+
+  /** A note can be played again: nothing about it is remembered. */
+  private forget(id: string) {
+    this.matched.delete(id);
+    this.played.delete(id);
+    this.heardAs.delete(id);
+    this.withChord.delete(id);
   }
 
   /** Stop following holds of notes from `from` on (played again from there). */
@@ -302,7 +396,7 @@ export class FlowScorer {
    */
   rewind(beat: number): void {
     const from = beat - 1e-6;
-    for (const n of this.expected) if (n.start >= from) { this.matched.delete(n.id); this.played.delete(n.id); }
+    for (const n of this.expected) if (n.start >= from) this.forget(n.id);
     this._results = this._results.filter((r) => r.beat < from);
     this.forgetHolds(from);
   }
@@ -333,6 +427,13 @@ function grade(offset: number, w: TimingWindows, extra: number): Grade {
   if (d <= w.perfect + extra) return 'perfect';
   if (d <= w.good + extra) return 'good';
   return offset < 0 ? 'early' : 'late';
+}
+
+/** How far a right note was from perfect, to pick the worse of two: perfect, good, then early or late by how far. */
+function rank(r: NoteResult): number {
+  if (r.grade === 'perfect') return 0;
+  if (r.grade === 'good') return 1;
+  return 2 + Math.abs(r.offset ?? 0);
 }
 
 function measureAt(score: Score, beat: number): number {

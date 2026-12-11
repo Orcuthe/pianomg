@@ -255,3 +255,92 @@ describe('holding notes for their length', () => {
     expect(flowReport(score, f.results).summary).toContain('Try holding the long notes for their full length');
   });
 });
+
+describe('chords heard by the microphone', () => {
+  // Bar 1 starts with C3 and G3 (left) under C5 (right): G3 is the middle of the chord.
+  const timeline: Timeline = { beatAt: (t) => (t - 10) / 0.5, secondsPerBeat: () => 0.5 };
+  const at = (beat: number) => 10 + beat * 0.5;
+
+  it('counts the middle notes once the top and bottom are heard, as they went', () => {
+    const f = new FlowScorer(score, timeline);
+    f.heard({ midi: C3, time: at(0) + 0.02, source: 'mic' });
+    expect(f.results.some((r) => r.midi === G3)).toBe(false);
+    f.heard({ midi: C5, time: at(0) + 0.2, source: 'mic' });
+    const g3 = f.results.find((r) => r.midi === G3);
+    expect(g3).toMatchObject({ grade: 'good', withChord: true, beat: 0 });
+    // G3 heard after all: nothing more, rather than a wrong note.
+    expect(f.heard({ midi: G3, time: at(0) + 0.25, source: 'mic' })).toBeNull();
+    f.finish();
+    expect(f.results.filter((r) => r.midi === G3).map((r) => r.grade)).toEqual(['good']);
+  });
+
+  it('marks the middle notes missed if the top or bottom is missed', () => {
+    const f = new FlowScorer(score, timeline);
+    f.heard({ midi: C3, time: at(0), source: 'mic' });
+    f.update(2);
+    expect(f.results.find((r) => r.midi === G3)?.grade).toBe('missed');
+  });
+
+  it('a middle note heard itself counts as itself', () => {
+    const f = new FlowScorer(score, timeline);
+    f.heard({ midi: G3, time: at(0) + 0.25, source: 'mic' });
+    f.heard({ midi: C3, time: at(0), source: 'mic' });
+    f.heard({ midi: C5, time: at(0), source: 'mic' });
+    expect(f.results.filter((r) => r.midi === G3)).toEqual([expect.objectContaining({ grade: 'late' })]);
+    expect(f.results.some((r) => r.withChord)).toBe(false);
+  });
+
+  it('a digital piano still needs every note of the chord', () => {
+    const f = new FlowScorer(score, timeline);
+    f.heard({ midi: C3, time: at(0), source: 'midi' });
+    f.heard({ midi: C5, time: at(0), source: 'midi' });
+    f.update(2);
+    expect(f.results.find((r) => r.midi === G3)?.grade).toBe('missed');
+  });
+
+  it('counts again on the next time round', () => {
+    const f = new FlowScorer(score, timeline);
+    f.heard({ midi: C3, time: at(0), source: 'mic' });
+    f.heard({ midi: C5, time: at(0), source: 'mic' });
+    f.rewind(0);
+    f.heard({ midi: C3, time: at(0), source: 'mic' });
+    f.heard({ midi: C5, time: at(0), source: 'mic' });
+    expect(f.results.filter((r) => r.midi === G3 && r.withChord)).toHaveLength(1);
+  });
+});
+
+describe('taps (unpitched notes)', () => {
+  // One bar: a right-hand C5, then a finger click (an x-notehead) in each hand together, then an unpitched note.
+  const tapXml = `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">
+<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type></direction>
+${n('C', 5, 1, 1)}<note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><notehead>x</notehead><staff>1</staff></note>
+<note><unpitched><display-step>E</display-step><display-octave>5</display-octave></unpitched><duration>2</duration><staff>1</staff></note>
+<backup><duration>4</duration></backup><note><rest/><duration>1</duration><staff>2</staff></note>
+<note><pitch><step>D</step><octave>3</octave></pitch><duration>1</duration><notehead>x</notehead><staff>2</staff></note>
+<note><rest/><duration>2</duration><staff>2</staff></note></measure>
+</part></score-partwise>`;
+  const tapScore = parseMusicXml(tapXml);
+  const timeline: Timeline = { beatAt: (t) => (t - 10) / 0.5, secondsPerBeat: () => 0.5 };
+  const at = (beat: number) => 10 + beat * 0.5;
+
+  it('reads x-noteheads and unpitched notes as taps, drawn where they sit', () => {
+    expect(tapScore.notes.map((x) => [x.pitch.name, !!x.tap])).toEqual([['C5', false], ['D3', true], ['B4', true], ['E5', true]]);
+  });
+
+  it('a tap is any key in time; both hands tapping together is one tap', () => {
+    const f = new FlowScorer(tapScore, timeline);
+    expect(f.heard({ midi: C5, time: at(0), source: 'midi' })?.grade).toBe('perfect');
+    expect(f.heard({ midi: 60, time: at(1) + 0.02, source: 'midi' })?.grade).toBe('perfect');
+    expect(f.heard({ midi: 90, time: at(2) + 0.25, source: 'midi' })?.grade).toBe('late');
+    f.finish();
+    expect(f.results.map((r) => r.grade)).toEqual(['perfect', 'perfect', 'perfect', 'late']);
+    expect(f.results.filter((r) => r.grade === 'missed' || r.grade === 'wrong')).toEqual([]);
+  });
+
+  it('a key due as a note goes to that note, not to a tap', () => {
+    const f = new FlowScorer(tapScore, timeline);
+    f.heard({ midi: C5, time: at(0.4), source: 'midi' });
+    expect(f.results[0]).toMatchObject({ midi: C5, grade: 'late' });
+  });
+});

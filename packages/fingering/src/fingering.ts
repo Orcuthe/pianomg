@@ -78,6 +78,7 @@ export function suggestFingering(score: Pick<Score, 'notes'>, options: Fingering
 
   const byHand = new Map<string, NoteEvent[]>();
   for (const n of score.notes) {
+    if (n.tap) continue; // a tap (a click, a knock) is any key: no finger to suggest
     const key = `${n.partId}|${n.hand}`;
     const list = byHand.get(key) ?? [];
     list.push(n);

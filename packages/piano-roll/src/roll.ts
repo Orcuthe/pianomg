@@ -140,7 +140,8 @@ export function soundingKeys(notes: readonly NoteEvent[], beat: number, gap = RE
     if (n.start > beat + 1e-9) break; // notes are sorted by start
     let end = n.start + n.duration;
     if (beat >= end - Math.min(gap, n.duration / 3) - 1e-9 && restruck(notes, i, end)) end -= Math.min(gap, n.duration / 3);
-    if (beat < end - 1e-9) keys.set(n.pitch.midi, n);
+    // A tap (an unpitched note, such as a finger click) is any key: no key in particular lights.
+    if (beat < end - 1e-9 && !n.tap) keys.set(n.pitch.midi, n);
   }
   return keys;
 }
@@ -340,6 +341,22 @@ export class PianoRoll {
         const mark = (n as { later?: boolean }).later ? undefined : marks?.get(n.id);
         g.fillStyle = mark === 'perfect' ? c.perfect : mark === 'hit' || mark === 'close' ? c.hit : mark === 'missed' ? c.missed : n.hand === 'right' ? c.rightHand : c.leftHand;
         const grow = (Math.max(this.swellOf(n.id), mark ? this.markSwellOf(n.id, mark) : 1) - 1) * w;
+        if (n.tap) {
+          // A tap (a finger click, a knock: any key): a short ring with a cross, where it sits on the stave, so it
+          // doesn't look like a key to hold.
+          const d = Math.max(10, Math.min(w + grow, 22));
+          const cx = x + w / 2;
+          const cy = bottom - d / 2;
+          roundRect(g, cx - d / 2, cy - d / 2, d, d, d / 2);
+          g.fill();
+          g.fillStyle = c.noteText;
+          g.font = `700 ${Math.floor(d * 0.75)}px system-ui, sans-serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText('×', cx, cy + 1);
+          g.globalAlpha = 1;
+          continue;
+        }
         const radius = Math.min(4, w / 3, h / 2);
         const hold = mark && mark !== 'missed' ? f.holds?.get(n.id) : undefined;
         if (hold) {

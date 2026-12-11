@@ -55,8 +55,12 @@ class RecordingInstrument implements Instrument {
 
 class RecordingMetronome implements Metronome {
   clicks: Array<[number, boolean]> = [];
+  taps: number[] = [];
   click(time: number, accent: boolean) {
     this.clicks.push([Math.round(time * 1000) / 1000, accent]);
+  }
+  tap(time: number) {
+    this.taps.push(Math.round(time * 1000) / 1000);
   }
 }
 
@@ -80,6 +84,17 @@ beforeEach(() => {
   piano = new RecordingInstrument();
   metronome = new RecordingMetronome();
   player = new PracticePlayer(score, { clock, instrument: piano, metronome, ticker, lookahead: 0.15, startDelay: 0.05 });
+});
+
+describe('taps', () => {
+  it('sounds an unpitched note as a tap, not a piano note', () => {
+    const tapped = { ...score, notes: score.notes.map((n) => (n.pitch.name === 'D5' ? { ...n, tap: true } : n)) };
+    const p = new PracticePlayer(tapped, { clock, instrument: piano, metronome, ticker, lookahead: 0.15, startDelay: 0.05 });
+    p.play();
+    advanceTo(1.2);
+    expect(piano.timeline().map(([name]) => name)).not.toContain('D5');
+    expect(metronome.taps).toEqual([0.55]);
+  });
 });
 
 describe('playback timing', () => {

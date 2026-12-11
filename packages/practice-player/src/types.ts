@@ -17,6 +17,8 @@ export interface ScheduledNote {
   /** How long to hold, in seconds, already adjusted for practice speed. */
   duration: number;
   hand: Hand;
+  /** An unpitched note (a finger click, a knock): sounded as a tap by the metronome, not as a piano note. */
+  tap?: boolean;
 }
 
 /** Something that makes piano sound. `PianoSampler` is the built-in one. */
@@ -29,6 +31,8 @@ export interface Instrument {
 /** Something that makes metronome clicks. `MetronomeClick` is the built-in one. */
 export interface Metronome {
   click(time: number, accent: boolean): void;
+  /** An unpitched note in the music, such as a finger click: a short, dry knock. Silent if not given. */
+  tap?(time: number, velocity: number): void;
   stopAll?(): void;
 }
 

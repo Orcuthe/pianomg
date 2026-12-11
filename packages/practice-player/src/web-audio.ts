@@ -174,6 +174,27 @@ export class MetronomeClick implements Metronome {
     };
   }
 
+  /** A finger click or knock in the music: a short, low, dry knock, unlike the beat's high tick. */
+  tap(time: number, velocity: number): void {
+    const start = Math.max(time, this.ctx.currentTime);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, start);
+    osc.frequency.exponentialRampToValueAtTime(180, start + 0.04);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.4 + 0.6 * Math.max(0, Math.min(1, velocity)), start + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.07);
+    osc.connect(gain).connect(this.output);
+    osc.start(start);
+    osc.stop(start + 0.08);
+    this.oscillators.add(osc);
+    osc.onended = () => {
+      this.oscillators.delete(osc);
+      gain.disconnect();
+    };
+  }
+
   stopAll(): void {
     const now = this.ctx.currentTime;
     for (const osc of this.oscillators) {
