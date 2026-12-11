@@ -524,8 +524,11 @@ export class PracticePlayer {
         time: this.timeOfBeat(n.start),
         duration: Math.max(MIN_NOTE_SECONDS, this.timeOfBeat(stop) - this.timeOfBeat(n.start)),
         hand: n.hand,
+        ...(n.tap ? { tap: true } : {}),
       };
-      this.instrument.playNote(note);
+      // An unpitched note (a click, a knock) is a tap, not a piano note.
+      if (n.tap) this.metronome?.tap?.(note.time, note.velocity);
+      else this.instrument.playNote(note);
       this.emit('note', note);
     }
   }

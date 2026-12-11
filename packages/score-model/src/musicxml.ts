@@ -4,6 +4,9 @@ import { endingNumbers, jumpWords, playOrder, type BarNav } from './repeats.js';
 import type { Articulation, DynamicMark, Part, Score, TempoMark, TimeSignature, ValidationIssue } from './types.js';
 import { child, children, elements, num, parseXml, path, ScoreParseError, text, type XmlElement } from './xml.js';
 
+/** Noteheads that mean a sound rather than a pitch, such as a finger click or a knock: tapped on any key. */
+const TAP_HEADS = new Set(['x', 'circle-x', 'cross']);
+
 const ARTICULATIONS = new Set<Articulation>([
   'staccato',
   'staccatissimo',
@@ -297,12 +300,17 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
             voiceReaches(staff, text(el, 'voice'), pos);
           }
           if (child(el, 'rest') || child(el, 'cue')) break;
+          // A note with no pitch (percussion-style), or an x-shaped notehead (a click, a knock): a tap on any key,
+          // drawn where it sits on the stave.
           const pitchEl = child(el, 'pitch');
-          if (!pitchEl) break;
-          const step = text(pitchEl, 'step') ?? '';
-          const octave = num(pitchEl, 'octave');
+          const unpitched = pitchEl ? undefined : child(el, 'unpitched');
+          const at = pitchEl ?? unpitched;
+          if (!at) break;
+          const step = text(at, pitchEl ? 'step' : 'display-step') ?? '';
+          const octave = num(at, pitchEl ? 'octave' : 'display-octave');
           if (!isStep(step) || octave === undefined) break;
-          const alter = Math.round(num(pitchEl, 'alter') ?? 0);
+          const alter = pitchEl ? Math.round(num(pitchEl, 'alter') ?? 0) : 0;
+          const tap = !!unpitched || TAP_HEADS.has((text(el, 'notehead') ?? '').trim());
 
           const ties = children(el, 'tie').map((t) => t.getAttribute('type'));
           const articulations: Articulation[] = [];
@@ -347,6 +355,7 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
             velocity,
             tieStart: ties.includes('start'),
             tieStop: ties.includes('stop'),
+            ...(tap ? { tap: true } : {}),
           });
           break;
         }

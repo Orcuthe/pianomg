@@ -146,7 +146,7 @@ function weigh(score: Score, start: number, duration: number): number[] | null {
   let any = false;
   for (const n of score.notes) {
     if (n.start >= end - EPSILON) break;
-    if (n.grace) continue;
+    if (n.grace || n.tap) continue;
     const overlap = Math.min(end, n.start + n.duration) - Math.max(start, n.start);
     if (overlap <= EPSILON) continue;
     any = true;

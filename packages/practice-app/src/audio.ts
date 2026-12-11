@@ -175,6 +175,11 @@ export class Audio {
       this.sounding();
       this.metronome?.click(time, accent);
     },
+    // An unpitched note in the music (a finger click, a knock).
+    tap: (time: number, velocity: number) => {
+      this.sounding();
+      this.metronome?.tap(time, velocity);
+    },
     stopAll: () => (this.metronome as { stopAll?: () => void } | null)?.stopAll?.(),
   };
   /** The backing band. Its bass and chord notes go to `onPlay` too, so the microphone ignores them. */

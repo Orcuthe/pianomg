@@ -88,8 +88,8 @@ const pitchClass = (name: string) => (PITCH_CLASS[name[0]!]! + (name.includes('#
 export function keyName(score: Score): { fifths: number; name: string } {
   const fifths = score.measures[0]?.keyFifths ?? 0;
   const i = Math.max(-7, Math.min(7, fifths)) + 7;
-  const last = score.notes.filter((n) => !n.grace).at(-1);
-  const bass = last ? Math.min(...score.notes.filter((n) => n.start === last.start).map((n) => n.pitch.midi)) : null;
+  const last = score.notes.filter((n) => !n.grace && !n.tap).at(-1);
+  const bass = last ? Math.min(...score.notes.filter((n) => n.start === last.start && !n.tap).map((n) => n.pitch.midi)) : null;
   const minor = bass !== null && bass % 12 === pitchClass(MINOR[i]!);
   return { fifths, name: minor ? `${MINOR[i]} minor` : `${MAJOR[i]} major` };
 }
@@ -115,7 +115,8 @@ interface Onset {
 function onsets(notes: readonly NoteEvent[], hand: Hand): Onset[] {
   const out: Onset[] = [];
   for (const n of notes) {
-    if (n.hand !== hand || n.grace) continue;
+    // Taps (clicks, knocks: any key) say nothing of where the hand is.
+    if (n.hand !== hand || n.grace || n.tap) continue;
     const last = out.at(-1);
     if (last && Math.abs(last.start - n.start) < 1e-6) {
       last.midis.push(n.pitch.midi);
@@ -306,7 +307,7 @@ function rateDifficulty(score: Score, bars: readonly BarDifficulty[], handOnsets
   // How much the hands play at the same time: 0 (one hand at a time) to 1.
   const lh = new Set(handOnsets.left.map((o) => o.start));
   const together = handOnsets.right.length ? handOnsets.right.filter((o) => lh.has(o.start)).length / handOnsets.right.length : 0;
-  const midis = score.notes.map((n) => n.pitch.midi);
+  const midis = score.notes.filter((n) => !n.tap).map((n) => n.pitch.midi);
   const range = Math.max(...midis) - Math.min(...midis);
   const moves = played.reduce((n, b) => n + b.counts.handMoves + b.counts.leaps, 0) / played.length;
   const offBeat = played.reduce((n, b) => n + b.counts.offBeat, 0) / played.length;

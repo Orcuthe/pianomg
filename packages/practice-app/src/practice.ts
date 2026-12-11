@@ -750,8 +750,10 @@ export class PracticeScreen {
     if ((!this.scorer && !this.copy?.trying) || !player || !score || !this.settings) return this.listening.expect([]);
     const hands = handsFor(this.settings.youPlay);
     const at = player.position;
-    const soon = score.notes.filter((n) => hands.includes(n.hand) && n.start > at - 0.5 && n.start < at + 1).map((n) => n.pitch.midi);
-    this.listening.expect([...new Set(soon)]);
+    const soon = score.notes.filter((n) => hands.includes(n.hand) && n.start > at - 0.5 && n.start < at + 1);
+    // A tap (an unpitched note) is due: any key will do, so listen for anything.
+    if (soon.some((n) => n.tap)) return this.listening.expect([]);
+    this.listening.expect([...new Set(soon.map((n) => n.pitch.midi))]);
   }
 
   /** Where the music is. */

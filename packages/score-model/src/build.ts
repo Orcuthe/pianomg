@@ -33,6 +33,8 @@ export interface RawNote {
   velocity: number;
   tieStart: boolean;
   tieStop: boolean;
+  /** An unpitched note (see `NoteEvent.tap`). */
+  tap?: boolean;
 }
 
 /** A bar as read from one part, with how many beats each voice filled. */
@@ -139,6 +141,7 @@ export function buildScore(input: BuildInput): Score {
       slurs: n.slurs,
       grace: n.grace,
       velocity: n.velocity,
+      ...(n.tap ? { tap: true } : {}),
     }));
 
   const issues = [...input.issues];
