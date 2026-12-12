@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { MODES, MODE_ORDER, goalLine, modeLine, moreToGo, roundAgainLine } from '../src/modes.js';
 
 describe('practice modes', () => {
-  it('are named for what each stage is for, keeping the old names as subtitles; Learn the Notes is now Play Along at your own pace', () => {
+  it('are named for what each stage is for; Learn the Notes is now Play Along at your own pace', () => {
     expect(MODE_ORDER.map((m) => MODES[m].name)).toEqual(['Listen', 'Copy Me', 'Play Along']);
-    expect(MODE_ORDER.map((m) => MODES[m].was)).toEqual(['Hear it', '', '']);
     expect(MODE_ORDER.filter((m) => MODES[m].marked)).toEqual(['copy', 'along']);
-    expect(MODES.wait).toMatchObject({ name: 'At My Own Pace', was: 'Learn the Notes' });
+    expect(MODES.wait).toMatchObject({ name: 'At My Own Pace' });
   });
 
   it('say who does what, by name when the app knows it', () => {
@@ -15,7 +14,7 @@ describe('practice modes', () => {
     expect(modeLine('copy', 'Tom', 'bars 3–4')).toBe('Tom, I’ll play bars 3–4, then you copy them.');
     expect(modeLine('copy', null, 'bar 5')).toBe('I’ll play bar 5, then you copy it.');
     expect(modeLine('copy', null)).toBe('I’ll play a few bars, then you copy them.');
-    expect(modeLine('along', null)).toBe('We’ll play together, and I’ll keep time.');
+    expect(modeLine('along', null)).toBe('We play together, and I’ll keep time.');
     expect(modeLine('listen', '  ')).toBe('You listen while I play.');
   });
 

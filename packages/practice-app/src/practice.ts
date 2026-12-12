@@ -1071,8 +1071,8 @@ export class PracticeScreen {
       const off = info.marked && !judging;
       return `<li><button type="button" class="modeCard" data-mode="${mode}" aria-pressed="${mode === this.mode}"${off ? ' disabled' : ''}>
         <span class="modeIcon" aria-hidden="true">${info.icon}</span>
-        <span class="modeText"><b>${esc(info.name)}</b> <small class="muted">${info.was ? `(was ${esc(info.was)})` : '(new)'}</small>
-        <span class="modeSays">“${esc(modeLine(mode, this.pupilName))}”</span>
+        <span class="modeText"><b>${esc(info.name)}</b>
+        <span class="modeSays">${esc(modeLine(mode, null))}</span>
         <span class="muted">${esc(info.about)}</span></span>
       </button></li>`;
     }).join('');
