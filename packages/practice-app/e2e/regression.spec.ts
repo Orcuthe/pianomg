@@ -190,6 +190,30 @@ test.describe('loops', () => {
   });
 });
 
+test.describe('the sounding note lights up', () => {
+  test('each note glows from when it is due until it ends; a beam with its last note', async ({ page }) => {
+    await openPiece(page, 'marker-test.musicxml');
+    await openExercise(page, 'Listen');
+    await app(page, (a) => a.practice.player.clearLoop());
+    const at = (beat: number) =>
+      page.evaluate(async (b) => {
+        const p = (window as any).__pianomg.practice;
+        p.player.seek(b);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const glows = (el: Element | undefined) => !!el && ((el as HTMLElement).style.filter ?? '').includes('drop-shadow');
+        const head = (beat: number, midi: number) => p.sheet['noteheadsAt'](beat, midi)[0];
+        const beam = document.querySelector('.pianomg-beam-copy') as HTMLElement | null;
+        // Bar 4's quavers start at beat 12.5 (D5 74, E5 76 ... ); the left hand's whole note G3 (55) under them.
+        return { d5: glows(head(12.5, 74)), e5: glows(head(13, 76)), g3: glows(head(12.5, 55)), beam: beam ? beam.style.opacity === '1' : null };
+      }, beat);
+    expect(await at(12.6)).toMatchObject({ d5: true, e5: false, g3: true });
+    expect(await at(13.1)).toMatchObject({ d5: false, e5: true, g3: true });
+    // The first beam (four quavers) lights only with its fourth.
+    const fourth = await at(14.1);
+    expect(fourth.beam).toBe(true);
+  });
+});
+
 test.describe('one layout for every exercise', () => {
   test('Done keeps the bars chosen, as Loop these bars does', async ({ page }) => {
     await openPiece(page);
