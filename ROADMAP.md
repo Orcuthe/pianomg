@@ -118,11 +118,20 @@ The three exercises had grown apart: Copy Me's card said "two bars" whatever the
 - **One bars chooser**: sections and "choose your own bars", from the Loop button and the card's Bars row alike. Done keeps what was chosen; only Stop looping undoes it.
 - **Copy Me and new sections**: a section not yet learnt is still learnt two bars at a time, but said plainly ("Section 1, two bars at a time: bars 1–2 first").
 
+### The scrolling marker and the notes (12 December 2026)
+
+Woody found the place marker over the second note while the first was playing. In the scrolling layout the music slides past the marker at a steady pace, but the notes inside each bar are spaced for reading, not by time (short notes get more room per beat than long ones, and accidentals, chords and beams take room too). The bars are drawn in proportion to their length, so the bar lines arrive on time, but notes within a bar drift: measured, even crotchets reached the marker up to 0.3 of a beat early, and a minim after four semiquavers up to two-thirds of a beat late. The page layout is not affected (its marker jumps note to note and was over the right note every time).
+
+- **A hard requirement (Sam)**: the music moves past the marker at a constant speed. A fix that varied the speed to bring each note on time (#122) was not taken.
+- **The falling notes are an aid, never something to rely on**: they time well and are there if needed, but the pupil should be able to work from the sheet alone.
+- **For now**: a wider marker together with the sounding note lighting up (to be agreed: see the discussion of 12 December).
+
 ## Later
 
-1. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
-2. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
-3. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
+1. **Proportional spacing in the scrolling layout (to explore)**: draw each note inside a bar at its place in time, so the notes and a constant-speed marker agree exactly. It means stepping into the drawing library's layout (as is already done to make the bars proportional), bars wide enough for the piece's shortest note (so fewer bars on screen and a faster slide), and the music looking less like the printed page; busy runs may crowd or collide. Before building, compare how others solve this: Yousician's sheet-music view first, then others such as Flowkey, Simply Piano, Skoove, Piano Marvel, Playground Sessions, Tomplay and MuseScore's playback, and the proportional spacing options in notation programs (MuseScore, Dorico). A test run on a branch, with screenshots, comes first.
+2. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
+3. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
+4. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
 
 ## To tune after play-testing
 
