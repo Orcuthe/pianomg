@@ -35,6 +35,7 @@ let signsAfter = new Map<number, number>();
   }
 }
 import { buildCursorMap, stepIndexAt, type CursorStep } from './cursor-map.js';
+import { Glide, type Knot } from './glide.js';
 import { placeOnStaff, type ClefLike, type SpelledPitch } from './played-mark.js';
 import { layoutMusicXml, loopLayout, repairMusicXml, type LayoutBar } from './layout-xml.js';
 
@@ -265,6 +266,8 @@ export class ScoreView {
   /** The line layout: where each drawn bar starts and ends (units), and how far notes sit from a steady line. */
   private barEnds: number[] = [];
   private barLefts: number[] = [];
+  /** The scrolling line's path through its drawn notes, so each reaches the marker when it is due. */
+  private glide: Glide | null = null;
   private offset = 0;
   /** Drawing again once the signs at the starts of bars are known (see `signsAfter`). */
   private redrawingForSigns = false;
@@ -1058,15 +1061,15 @@ export class ScoreView {
   private slideTo(beat: number): void {
     const svg = this.svg();
     if (!svg || this.barEnds.length === 0) return;
-    let i = 0;
-    while (i + 1 < this.drawn.length && this.drawn[i + 1]!.start <= beat + 1e-9) i++;
-    const bar = this.drawn[i]!;
-    const end = this.barLefts[i + 1] ?? this.barEnds[i] ?? 0;
-    const left = this.barLefts[i] ?? end;
-    // Across each bar from where its notes start to where the next bar's start: bars are drawn in proportion to
-    // their length, so the speed holds steady. A time or key change at the start of a bar is passed during the
-    // bar before, rather than jumped.
-    const x = left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left) + this.offset;
+    // Through the drawn notes, each reaching the marker as it is due (notes in a bar are engraved for reading, not
+    // spaced by time). Before the first note and after the last, the steady pace of the bars, carried on from there.
+    const glide = this.glide;
+    const range = glide?.range;
+    let x: number;
+    if (glide && range) {
+      const edge = Math.min(range[1], Math.max(range[0], beat));
+      x = glide.at(edge)! + this.steadyX(beat) - this.steadyX(edge);
+    } else x = this.steadyX(beat) + this.offset;
     const scale = UNIT * this.osmd.Zoom;
     // To whole device pixels, so the moving music stays sharp rather than being drawn between pixels.
     const ratio = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
@@ -1076,7 +1079,21 @@ export class ScoreView {
     svg.style.transform = `translateX(${shift}px)`;
   }
 
-  /** The line layout: measure the drawn bars and notes, for a steady slide that brings each note to the line on time. */
+  /**
+   * The line layout's steady pace: across each bar from where its notes start to where the next bar's start. Bars
+   * are drawn in proportion to their length, and a time or key change at the start of a bar is passed during the bar
+   * before, rather than jumped.
+   */
+  private steadyX(beat: number): number {
+    let i = 0;
+    while (i + 1 < this.drawn.length && this.drawn[i + 1]!.start <= beat + 1e-9) i++;
+    const bar = this.drawn[i]!;
+    const end = this.barLefts[i + 1] ?? this.barEnds[i] ?? 0;
+    const left = this.barLefts[i] ?? end;
+    return left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left);
+  }
+
+  /** The line layout: measure the drawn bars and notes, for a slide that brings each note to the line on time. */
   private measureLine(): void {
     this.barEnds = [];
     this.barLefts = [];
@@ -1090,6 +1107,7 @@ export class ScoreView {
     // How far notes usually sit from where a steady line would put them: the play line meets them there.
     const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
     const gaps: number[] = [];
+    const knots: Knot[] = [];
     list.forEach((staves, index) => {
       const bar = this.drawn[index];
       const end = this.barLefts[index + 1] ?? this.barEnds[index];
@@ -1104,6 +1122,7 @@ export class ScoreView {
               if (!box || note.sourceNote.isRest()) continue;
               const x = box.AbsolutePosition.x + (box.BorderLeft + box.BorderRight) / 2;
               gaps.push(x - (left + (within / Math.max(1e-6, bar.duration)) * (end - left)));
+              if (!(note.sourceNote as { IsGraceNote?: boolean }).IsGraceNote) knots.push({ beat: bar.start + within, x });
             }
           }
         }
@@ -1111,6 +1130,7 @@ export class ScoreView {
     });
     gaps.sort((a, b) => a - b);
     this.offset = gaps[Math.floor(gaps.length / 2)] ?? 0;
+    this.glide = new Glide(knots);
   }
 
   /**

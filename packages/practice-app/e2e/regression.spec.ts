@@ -190,6 +190,40 @@ test.describe('loops', () => {
   });
 });
 
+test.describe('the place marker', () => {
+  // A made-up piece with an upbeat, semiquavers bunched before a minim, dotted notes and quaver runs: notes engraved
+  // for reading, not spaced by time.
+  for (const layout of ['page', 'line'] as const) {
+    test(`every note is under the marker when it is due (${layout === 'page' ? 'page' : 'scrolling'} layout)`, async ({ page }) => {
+      await openPiece(page, 'marker-test.musicxml');
+      await openExercise(page, 'Listen');
+      await app(page, (a) => a.practice.player.clearLoop());
+      if (layout === 'line') {
+        await page.getByRole('button', { name: 'Scrolling music' }).click();
+        await page.waitForTimeout(1000);
+      }
+      const off = await page.evaluate(async (layout) => {
+        const p = (window as any).__pianomg.practice;
+        const sheet = p.sheet;
+        const notes = p.score.notes.filter((n: any) => n.hand === 'right');
+        const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const wrong: string[] = [];
+        for (const n of notes) {
+          p.player.seek(n.start + 0.001);
+          await frame();
+          const head = sheet['noteheadsAt'](n.start, n.pitch.midi)[0]?.getBoundingClientRect();
+          const marker = (layout === 'line' ? document.querySelector('.pianomg-play-line') : sheet.osmd.cursor.cursorElement).getBoundingClientRect();
+          const middle = head ? (head.left + head.right) / 2 : NaN;
+          // Over the note: its middle within the marker (the scrolling block is about a notehead and a half wide).
+          if (!(middle >= marker.left - 2 && middle <= marker.right + 2)) wrong.push(`${n.pitch.name} at beat ${n.start}: ${Math.round(middle - (marker.left + marker.right) / 2)} px`);
+        }
+        return wrong;
+      }, layout);
+      expect(off).toEqual([]);
+    });
+  }
+});
+
 test.describe('one layout for every exercise', () => {
   test('Done keeps the bars chosen, as Loop these bars does', async ({ page }) => {
     await openPiece(page);

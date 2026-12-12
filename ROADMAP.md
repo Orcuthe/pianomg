@@ -118,6 +118,10 @@ The three exercises had grown apart: Copy Me's card said "two bars" whatever the
 - **One bars chooser**: sections and "choose your own bars", from the Loop button and the card's Bars row alike. Done keeps what was chosen; only Stop looping undoes it.
 - **Copy Me and new sections**: a section not yet learnt is still learnt two bars at a time, but said plainly ("Section 1, two bars at a time: bars 1–2 first").
 
+### The scrolling marker and the notes (12 December 2026)
+
+Woody found the place marker over the second note while the first was playing. In the scrolling layout the music slid at a steady pace across each bar, but notes within a bar are engraved for reading, not spaced by time, so some reached the marker up to two-thirds of a beat early or late. *Fixed*: the slide now follows the drawn notes, on a smooth curve that never runs backwards, so each note reaches the marker as it is due (within a twentieth of a beat; a regression check holds it). OpenSheetMusicDisplay can't space notes by time, so redrawing the bars wasn't the answer. The page layout was checked too (the marker over the right note at every note, upbeat or not). The Timing check was checked against the music: it times the same sound path as the app's piano.
+
 ## Later
 
 1. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
