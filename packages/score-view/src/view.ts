@@ -66,6 +66,8 @@ export interface ScoreViewColors {
   timing: string;
   /** A note that was due and not played. */
   missed: string;
+  /** A note lit as it sounds (see `ScoreViewOptions.lightNotes`): the glow round it, or its colour. */
+  lit: string;
 }
 
 export interface ScoreViewOptions {
@@ -102,6 +104,13 @@ export interface ScoreViewOptions {
   lineLeadIn?: number;
   /** Keep the cursor in view by scrolling `scrollContainer` (default: the container itself). Default true. */
   followCursor?: boolean;
+  /**
+   * Light each note as it sounds, from when it is due until it ends, in every hand: `glow` (a glow in the `lit` colour
+   * round the note, which keeps its own colour) or `colour` (the note drawn in the `lit` colour). The head, stem,
+   * flag, dots and sharp or flat light together; a beam or tie lights with the last note it joins; only the head
+   * swells as it starts. A note marked as played shows its mark instead. Default `glow`; false for none.
+   */
+  lightNotes?: 'glow' | 'colour' | false;
   /** The element that scrolls, if it isn't the container. */
   scrollContainer?: HTMLElement;
   colors?: Partial<ScoreViewColors>;
@@ -123,6 +132,7 @@ export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
   close: '#17a34a',
   timing: '#e07b00',
   missed: '#d32f2f',
+  lit: '#f2542d',
 };
 
 /** How a note the learner was due to play went: perfect (right, dead on time), right, close (right but early or late), or missed. */
@@ -214,9 +224,6 @@ const UNIT = 10; // OpenSheetMusicDisplay draws 10 pixels per unit at zoom 1.
 /** When guessing (no `round` given): how far back, in beats, the music must go to count as the next round. */
 const ROUND_BACK = 0.5;
 
-/** The line layout's place marker, in pixels at zoom 1: as wide as the page's cursor over a note, and how far it starts before the note. */
-const MARKER_WIDTH = 24;
-const MARKER_LEAD = 6;
 const NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 
 /**
@@ -278,6 +285,17 @@ export class ScoreView {
   private marked: Array<{ el: Element; fill: string | null; stroke: string | null; filter: string }> = [];
   /** A stem shared by a chord takes its colour once every note of the chord has been marked. */
   private stemMarks = new Map<Element, { notes: number; marks: Map<number, NoteMark> }>();
+  /** Elements showing a mark: the light leaves them alone. */
+  private markedEls = new Set<Element>();
+  /** Elements lit now. */
+  private litEls = new Set<Element>();
+  /** Each beam's copy, drawn over it so it can be lit (a beam is drawn as loose lines, not a shape of its own). */
+  private beamCopies = new Map<unknown, Element | null>();
+  private beamLayer: SVGGElement | null = null;
+  /** Each drawn note's parts that light, found once per drawing (looking up every frame is slow on older tablets). */
+  private partsCache = new Map<DrawnNote['note'], Element[]>();
+  /** The drawn ties, by the note each ends on, and (broken at the end of a line) by the note each starts from. */
+  private tieIndex: { byLast: Map<unknown, Element[]>; openFrom: Map<unknown, Element[]> } | null = null;
   /** The notes in order of start, for finding those that began sounding since the last frame. */
   private byStart: Score['notes'] = [];
   /** The beat the sounding swells were last brought up to. */
@@ -303,6 +321,7 @@ export class ScoreView {
       metallicGold: options.metallicGold ?? true,
       pinClefs: options.pinClefs ?? false,
       followCursor: options.followCursor ?? true,
+      lightNotes: options.lightNotes ?? 'glow',
       scrollContainer: options.scrollContainer,
       colors: { ...DEFAULT_SCORE_COLORS, ...options.colors },
     };
@@ -490,6 +509,9 @@ export class ScoreView {
   /** Colour a drawn element, remembering its colour for `clearNoteMarks`. */
   private colour(el: Element, colour: string, line = false): void {
     const style = (el as unknown as HTMLElement).style;
+    // A mark shows instead of the light.
+    this.unlightEl(el);
+    this.markedEls.add(el);
     if (!this.marked.some((m) => m.el === el)) this.marked.push({ el, fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke'), filter: style?.filter ?? '' });
     if (colour === this.options.colors.perfect && this.options.metallicGold !== false && line) {
       // A stem, flag or dot: a solid mid gold, as a line can't show the shading.
@@ -624,6 +646,165 @@ export class ScoreView {
   }
 
   /**
+   * Light the notes sounding at `beat` (see `ScoreViewOptions.lightNotes`), and let go of those that have ended.
+   * Cheap each frame: only the few notes sounding are looked up.
+   */
+  private light(beat: number): void {
+    const style = this.options.lightNotes;
+    if (!style) return;
+    const want = new Set<Element>();
+    const notes = this.byStart;
+    for (let i = 0; i < notes.length && notes[i]!.start <= beat + 1e-6; i++) {
+      const n = notes[i]!;
+      const end = n.start + n.duration;
+      if (end <= beat + 1e-6) continue;
+      let drawn = this.drawnNoteAt(n.start, n.pitch.midi);
+      if (!drawn) continue;
+      for (const el of this.partsOf(drawn)) want.add(el);
+      // Tied on: each tied note (with its tie) lights as its own written time comes, until the sound ends.
+      type Tied = { NoteTie?: { Notes?: Tied[] }; Length?: { RealValue: number } };
+      let source = drawn.note.sourceNote as unknown as Tied;
+      let at = n.start;
+      for (let guard = 0; guard < 16; guard++) {
+        const list = source.NoteTie?.Notes;
+        const next = list?.[list.indexOf(source) + 1];
+        if (!next || !source.Length) break;
+        at += source.Length.RealValue * 4;
+        if (at > beat + 1e-6) break;
+        const tied = this.drawnNoteAt(at, n.pitch.midi, drawn.bar);
+        if (!tied) break;
+        for (const el of this.tiesBetween(drawn, tied)) want.add(el);
+        for (const el of this.partsOf(tied)) want.add(el);
+        drawn = tied;
+        source = next;
+      }
+    }
+    for (const el of [...this.litEls]) if (!want.has(el)) this.unlightEl(el);
+    for (const el of want) if (!this.litEls.has(el) && !this.markedEls.has(el)) this.lightEl(el, style);
+  }
+
+  /** A drawn note's parts that light with it: heads, stem, flag, dots and sharps or flats, and a beam it ends. */
+  private partsOf(drawn: DrawnNote): Element[] {
+    const known = this.partsCache.get(drawn.note);
+    if (known) return known;
+    const out: Element[] = [...drawn.heads];
+    this.partsCache.set(drawn.note, out);
+    try {
+      const note = drawn.note;
+      const stem = note.getStemSVG?.();
+      const flag = note.getFlagSVG?.();
+      if (stem) out.push(stem);
+      if (flag) out.push(flag);
+      for (const g of (note.getModifierSVGs?.() ?? []).filter(Boolean) as Element[]) out.push(g);
+      // A beam lights with the last note it joins.
+      const vf = (note as unknown as { vfnote?: [{ beam?: { notes?: unknown[] } | null }] }).vfnote?.[0];
+      const beam = vf?.beam;
+      if (beam?.notes && beam.notes[beam.notes.length - 1] === vf) {
+        const copy = this.beamCopy(beam);
+        if (copy) out.push(copy);
+      }
+    } catch {
+      // The drawing library's internals differ: light what was found.
+    }
+    return out;
+  }
+
+  /** The tie (or the two halves of one broken across lines) from one drawn note to the next. */
+  private tiesBetween(from: DrawnNote, to: DrawnNote): Element[] {
+    const index = (this.tieIndex ??= this.indexTies());
+    const vfOf = (d: DrawnNote) => (d.note as unknown as { vfnote?: [unknown] }).vfnote?.[0];
+    return [...(index.byLast.get(vfOf(to)) ?? []), ...(index.openFrom.get(vfOf(from)) ?? [])];
+  }
+
+  private indexTies(): { byLast: Map<unknown, Element[]>; openFrom: Map<unknown, Element[]> } {
+    const byLast = new Map<unknown, Element[]>();
+    const openFrom = new Map<unknown, Element[]>();
+    type TieLike = { first_note?: unknown; last_note?: unknown; attrs?: { el?: Element } };
+    const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as Array<Array<{ vfTies?: TieLike[] } | undefined>>;
+    for (const staves of list)
+      for (const m of staves)
+        for (const tie of m?.vfTies ?? []) {
+          const el = tie.attrs?.el;
+          const key = tie.last_note ?? tie.first_note;
+          if (!el || !key) continue;
+          const els = [el];
+          const into = tie.last_note ? byLast : openFrom;
+          into.set(key, [...(into.get(key) ?? []), ...els]);
+        }
+    return { byLast, openFrom };
+  }
+
+  /** A copy of a beam's lines, drawn exactly over it (unseen until lit), so the beam can be lit. */
+  private beamCopy(beam: unknown): Element | null {
+    if (this.beamCopies.has(beam)) return this.beamCopies.get(beam)!;
+    let copy: Element | null = null;
+    try {
+      type Ctx = { parent: Element; save(): void; restore(): void; setFillStyle(c: string): void };
+      const b = beam as { context?: Ctx; drawBeamLines?: () => void; applyStyle?: () => void; restoreStyle?: () => void };
+      const ctx = b.context;
+      const svg = this.svg();
+      if (ctx && b.drawBeamLines && svg) {
+        if (!this.beamLayer || !this.beamLayer.isConnected) {
+          this.beamLayer = svg.ownerDocument.createElementNS(SVG_NS, 'g') as SVGGElement;
+          this.beamLayer.setAttribute('class', 'pianomg-beams');
+          this.beamLayer.setAttribute('pointer-events', 'none');
+          svg.appendChild(this.beamLayer);
+        }
+        const g = svg.ownerDocument.createElementNS(SVG_NS, 'g');
+        g.setAttribute('class', 'pianomg-beam-copy');
+        (g as unknown as HTMLElement).style.opacity = '0';
+        this.beamLayer.appendChild(g);
+        const saved = ctx.parent;
+        ctx.save();
+        ctx.parent = g;
+        ctx.setFillStyle(this.options.colors.ink);
+        // In the beam's own colour (by hand, when notes are coloured by hand), as it was drawn.
+        b.applyStyle?.call(beam);
+        b.drawBeamLines.call(beam);
+        b.restoreStyle?.call(beam);
+        ctx.restore();
+        ctx.parent = saved;
+        copy = g;
+      }
+    } catch {
+      copy = null;
+    }
+    this.beamCopies.set(beam, copy);
+    return copy;
+  }
+
+  private lightEl(el: Element, style: 'glow' | 'colour'): void {
+    const s = (el as unknown as HTMLElement).style;
+    if (!s) return;
+    const lit = this.options.colors.lit;
+    s.transition = 'fill 0.25s, stroke 0.25s, filter 0.25s, opacity 0.25s';
+    if (el.classList?.contains('pianomg-beam-copy')) s.opacity = '1';
+    if (style === 'colour') {
+      // The shapes inside too: some carry colours of their own.
+      for (const part of [el, ...el.querySelectorAll('path, rect, text')]) {
+        const ps = (part as unknown as HTMLElement).style;
+        ps.transition = s.transition;
+        ps.fill = lit;
+        ps.stroke = lit;
+      }
+    } else s.filter = `drop-shadow(0 0 1.5px ${lit}) drop-shadow(0 0 3px ${lit})`;
+    this.litEls.add(el);
+  }
+
+  private unlightEl(el: Element): void {
+    if (!this.litEls.delete(el)) return;
+    const s = (el as unknown as HTMLElement).style;
+    if (!s) return;
+    if (el.classList?.contains('pianomg-beam-copy')) s.opacity = '0';
+    for (const part of [el, ...el.querySelectorAll('path, rect, text')]) {
+      const ps = (part as unknown as HTMLElement).style;
+      ps.fill = '';
+      ps.stroke = '';
+    }
+    s.filter = '';
+  }
+
+  /**
    * A faint copy of the notehead and the word, rising and fading from the note, like a spark off it.
    * Drawn in the sheet's own SVG, so on the moving line layout it travels with the music.
    */
@@ -700,6 +881,7 @@ export class ScoreView {
 
   /** Put every note marked by `markNote` back as it was (such as when a loop goes round). */
   clearNoteMarks(): void {
+    this.markedEls.clear();
     for (const m of this.marked) {
       if (m.fill === null) m.el.removeAttribute('fill');
       else m.el.setAttribute('fill', m.fill);
@@ -861,7 +1043,8 @@ export class ScoreView {
       if (source.round !== undefined) this.followRound(source.round);
       const lead = this.options.layout === 'line' ? (source.countIn?.beatsLeft ?? 0) : 0;
       this.moveTo(source.position - lead);
-      this.sound(source.position - lead, extra?.().sounding);
+      this.sound(source.position - lead, this.options.lightNotes ? ['left', 'right'] : extra?.().sounding);
+      this.light(source.position - lead);
       if (source.settings) this.setLoop(source.settings.loop);
       handle = requestAnimationFrame(frame);
     };
@@ -1133,15 +1316,18 @@ export class ScoreView {
       this.playLineElement = el;
     }
     if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
+    const beatWidth = (LINE_BAR_WIDTH / 4) * UNIT * this.osmd.Zoom;
     Object.assign(el.style, {
       position: 'absolute',
       top: '0',
       bottom: '0',
       left: `${this.options.playLine * 100}%`,
-      width: `${MARKER_WIDTH * this.osmd.Zoom}px`,
-      // A note reaches the marker at its left edge: the block covers it, as the page's cursor does.
-      marginLeft: `${-MARKER_LEAD * this.osmd.Zoom}px`,
-      background: this.options.colors.cursor,
+      // A soft band a beat wide, strongest in the middle where each note is due: it says "about here" (the notes in a
+      // bar are spaced for reading, not by time, so at a steady speed they meet it a little early or late). The note
+      // sounding lights up to say exactly which.
+      width: `${beatWidth}px`,
+      marginLeft: `${-beatWidth / 2}px`,
+      background: `linear-gradient(90deg, transparent 0%, ${this.options.colors.cursor} 50%, transparent 100%)`,
       pointerEvents: 'none',
       zIndex: '1',
     });
@@ -1212,6 +1398,12 @@ export class ScoreView {
     this.osmd.render();
     // A new drawing: the marked noteheads have gone with the old one.
     this.marked = [];
+    this.markedEls.clear();
+    this.litEls.clear();
+    this.beamCopies.clear();
+    this.partsCache.clear();
+    this.tieIndex = null;
+    this.beamLayer = null;
     const line = o.layout === 'line';
     this.container.style.overflow = line ? 'hidden' : '';
     const svg = this.svg();
