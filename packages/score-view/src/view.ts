@@ -146,7 +146,9 @@ const SWELL: Record<Exclude<NoteMark, 'missed'>, { scale: number; ms: number }> 
 };
 
 /** How much a note swells as the app plays it: small, so it reads as "now", not as a mark on the pupil's playing. */
-const SOUNDING_SWELL = { scale: 1.15, ms: 300 };
+/** Room either side of the furthest-drifting note, inside the marker band (units, at zoom 1: about a notehead and a half). */
+const BAND_MARGIN = 2;
+const SOUNDING_SWELL = { scale: 1.3, ms: 420 };
 
 /** Metallic gold for a perfect note: shaded from deep to pale gold with a bright band, a darker rim, a shadow. */
 const GOLD = {
@@ -272,6 +274,8 @@ export class ScoreView {
   /** The line layout: where each drawn bar starts and ends (units), and how far notes sit from a steady line. */
   private barEnds: number[] = [];
   private barLefts: number[] = [];
+  /** The furthest any drawn note sits from the steady slide's place for it (units, at zoom 1). */
+  private drift = 0;
   private offset = 0;
   /** Drawing again once the signs at the starts of bars are known (see `signsAfter`). */
   private redrawingForSigns = false;
@@ -787,7 +791,7 @@ export class ScoreView {
         ps.fill = lit;
         ps.stroke = lit;
       }
-    } else s.filter = `drop-shadow(0 0 1.5px ${lit}) drop-shadow(0 0 3px ${lit})`;
+    } else s.filter = `drop-shadow(0 0 2px ${lit}) drop-shadow(0 0 4px ${lit}) drop-shadow(0 0 7px ${lit})`;
     this.litEls.add(el);
   }
 
@@ -1294,6 +1298,8 @@ export class ScoreView {
     });
     gaps.sort((a, b) => a - b);
     this.offset = gaps[Math.floor(gaps.length / 2)] ?? 0;
+    // How far any note sits from where the steady slide puts it: the marker band is made wide enough to hold them all.
+    this.drift = gaps.reduce((most, gap) => Math.max(most, Math.abs(gap - this.offset)), 0);
   }
 
   /**
@@ -1316,18 +1322,22 @@ export class ScoreView {
       this.playLineElement = el;
     }
     if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
-    const beatWidth = (LINE_BAR_WIDTH / 4) * UNIT * this.osmd.Zoom;
+    // As wide as this piece needs, so every note meets it comfortably inside (notes in a bar are spaced for reading,
+    // not by time, so at a steady speed they sit a little ahead or behind): the furthest any note drifts, either
+    // side, plus a notehead and a half. At least a beat; at most four (a guard against an oddly drawn piece).
+    const zoom = UNIT * this.osmd.Zoom;
+    const beat = (LINE_BAR_WIDTH / 4) * zoom;
+    const bandWidth = Math.min(4 * beat, Math.max(beat, 2 * (this.drift + BAND_MARGIN) * zoom));
     Object.assign(el.style, {
       position: 'absolute',
       top: '0',
       bottom: '0',
       left: `${this.options.playLine * 100}%`,
-      // A soft band a beat wide, strongest in the middle where each note is due: it says "about here" (the notes in a
-      // bar are spaced for reading, not by time, so at a steady speed they meet it a little early or late). The note
-      // sounding lights up to say exactly which.
-      width: `${beatWidth}px`,
-      marginLeft: `${-beatWidth / 2}px`,
-      background: `linear-gradient(90deg, transparent 0%, ${this.options.colors.cursor} 50%, transparent 100%)`,
+      // A soft band, strongest across the middle, fading at the edges: it says "about here", and the note sounding
+      // lights up to say exactly which.
+      width: `${bandWidth}px`,
+      marginLeft: `${-bandWidth / 2}px`,
+      background: `linear-gradient(90deg, transparent 0%, ${this.options.colors.cursor} 18%, ${this.options.colors.cursor} 82%, transparent 100%)`,
       pointerEvents: 'none',
       zIndex: '1',
     });

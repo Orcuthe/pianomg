@@ -190,6 +190,36 @@ test.describe('loops', () => {
   });
 });
 
+test.describe('the scrolling marker band', () => {
+  for (const piece of ['marker-test.musicxml', 'regression-tune.musicxml'])
+  test(`is wide enough that every note is comfortably inside it when due (${piece})`, async ({ page }) => {
+    {
+      await openPiece(page, piece);
+      await openExercise(page, 'Listen');
+      await app(page, (a) => a.practice.player.clearLoop());
+      await page.getByRole('button', { name: 'Scrolling music' }).click();
+      await page.waitForTimeout(1000);
+      const outside = await page.evaluate(async () => {
+        const p = (window as any).__pianomg.practice;
+        const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const wrong: string[] = [];
+        for (const n of p.score.notes) {
+          p.player.seek(n.start);
+          await frame();
+          const head = p.sheet['noteheadsAt'](n.start, n.pitch.midi)[0]?.getBoundingClientRect();
+          if (!head) continue;
+          const band = document.querySelector('.pianomg-play-line')!.getBoundingClientRect();
+          // The whole notehead inside the band, clear of its fading edges.
+          const room = Math.min(head.left - band.left, band.right - head.right);
+          if (room < band.width * 0.12) wrong.push(`${n.pitch.name} at ${n.start}: ${Math.round(room)} px of ${Math.round(band.width)}`);
+        }
+        return wrong;
+      });
+      expect(outside, piece).toEqual([]);
+    }
+  });
+});
+
 test.describe('the sounding note lights up', () => {
   test('each note glows from when it is due until it ends; a beam with its last note', async ({ page }) => {
     await openPiece(page, 'marker-test.musicxml');

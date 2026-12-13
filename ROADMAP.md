@@ -124,7 +124,7 @@ Woody found the place marker over the second note while the first was playing. I
 
 - **A hard requirement (Sam)**: the music moves past the marker at a constant speed. A fix that varied the speed to bring each note on time (#122) was not taken.
 - **The falling notes are an aid, never something to rely on**: they time well and are there if needed, but the pupil should be able to work from the sheet alone.
-- **For now**: a wider marker together with the sounding note lighting up (to be agreed: see the discussion of 12 December).
+- **Built (#124, then widened 13 December)**: every note glows in the marker's orange (keeping its own colour; the right hand is already that orange) from when it is due until it ends, in both hands and both layouts. Head, stem, flag, dots and sharps or flats light together; a beam or tie with the last note it joins; only the head swells. The scrolling marker is a soft band as wide as the piece needs for every note to be comfortably inside it when due (the furthest any note drifts, either side, plus a notehead and a half; at least a beat, at most four), still at a constant speed.
 
 ## Later
 
