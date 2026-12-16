@@ -506,7 +506,7 @@ async function start() {
     if (offer)
       $('syncAskText').textContent = changed
         ? 'The sound seems to be going somewhere else now (headphones or a speaker?). Line up the sound and the place marker again: about 20 seconds.'
-        : 'Does the orange place marker look a little ahead of the music? Line them up once on this tablet: about 20 seconds.';
+        : 'Does the place marker look a little ahead of the music? Line them up once on this tablet: about 20 seconds.';
   }
   listening.onStatus(() => offerLineUp());
   $('syncAskYes').addEventListener('click', () => {

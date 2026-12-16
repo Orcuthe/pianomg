@@ -208,7 +208,7 @@ describe('drawing', () => {
     expect(widthOf(DEFAULT_COLORS.leftHand)).toBeGreaterThan(left * 1.1);
     expect(widthOf(DEFAULT_COLORS.rightHand)).toBeCloseTo(right, 5);
     // Then back to its size.
-    now.mockReturnValue(1400);
+    now.mockReturnValue(1500);
     rects.length = 0;
     roll.render({ beat: 0.1, sounding: ['left'] });
     expect(widthOf(DEFAULT_COLORS.leftHand)).toBeCloseTo(left, 5);
@@ -223,14 +223,13 @@ describe('drawing', () => {
     expect(texts.some((t) => t.text === 'C♯')).toBe(true);
   });
 
-  it('marks the learner’s notes as on the sheet: gold for perfect, green for right, red for missed', () => {
+  it('marks the learner’s notes as on the sheet: green for perfect (its gold is the cloud) and right, grey for missed', () => {
     const { context, rects } = recorder();
     const [c5, d5, e5] = score.notes.filter((n) => n.hand === 'right');
     const marks = new Map([[c5!.id, 'perfect' as const], [d5!.id, 'close' as const], [e5!.id, 'missed' as const]]);
     new PianoRoll({ context, width: 880, height: 400 }, score, { range: [48, 84] }).render({ beat: 0, marks });
     const notes = (fill: string) => rects.filter((r) => r.fill === fill && r.y < 320).length;
-    expect(notes(DEFAULT_COLORS.perfect)).toBe(1);
-    expect(notes(DEFAULT_COLORS.hit)).toBe(1);
+    expect(notes(DEFAULT_COLORS.hit)).toBe(2);
     expect(notes(DEFAULT_COLORS.missed)).toBe(1);
     // F♯5 and G5 aren't marked: still in the hand's colour.
     expect(notes(DEFAULT_COLORS.rightHand)).toBe(2);
@@ -275,11 +274,10 @@ describe('drawing', () => {
     expect(draw({ from: 4, to: 8, verdict: 'full' }, 6.5)(DEFAULT_COLORS.short)).toBe(0);
   });
 
-  it('lights a key played right, gold or green, instead of as pressed', () => {
+  it('lights a key played right green, perfect or not, instead of as pressed', () => {
     const { context, rects } = recorder();
     new PianoRoll({ context, width: 880, height: 400 }, score).render({ beat: 0, pressed: [72, 74], hits: [{ midi: 72, mark: 'perfect' }, { midi: 74, mark: 'hit' }] });
-    expect(rects.some((r) => r.fill === DEFAULT_COLORS.perfect && r.y >= 320)).toBe(true);
-    expect(rects.some((r) => r.fill === DEFAULT_COLORS.hit && r.y >= 320)).toBe(true);
+    expect(rects.filter((r) => r.fill === DEFAULT_COLORS.hit && r.y >= 320).length).toBeGreaterThanOrEqual(2);
     expect(rects.some((r) => r.fill === DEFAULT_COLORS.pressed)).toBe(false);
   });
 
