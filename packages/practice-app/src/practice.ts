@@ -1797,7 +1797,7 @@ export class PracticeScreen {
       close: cssColour('--ok'),
       timing: cssColour('--warn'),
       // Grey, not red: the right hand's notes are already red-orange.
-      missed: cssColour('--muted'),
+      missed: cssColour('--missed'),
       suggested: cssColour('--muted'),
     };
   }
@@ -2063,10 +2063,10 @@ export class PracticeScreen {
     play.toggleAttribute('data-middle-c', !playing && (this.mode !== 'wait' || this.intro));
   }
 
-  /** Colour a judged note on the sheet: gold perfect, green right (early or late too, the word in amber), grey missed. */
   /**
-   * Mark how a note went, on the sheet music and on the falling notes alike: gold for perfect, green for any right
-   * note (early or late too: the word says so), red for missed. A key played right also lights up for a moment.
+   * Mark how a note went, on the sheet music and on the falling notes alike: green for any right note (early or late
+   * too: the word says so), with a gold sparkle for a perfect one; grey for missed. A key played right also lights up
+   * for a moment.
    */
   private markOnSheet(r: NoteResult) {
     if (r.grade === 'wrong') return;
