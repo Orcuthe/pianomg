@@ -24,6 +24,7 @@ export interface RawNote {
   beatInMeasure: number;
   duration: number;
   staff: number;
+  clef?: 'treble' | 'bass';
   voice: string;
   hand: Hand;
   fingering: number[];
@@ -134,6 +135,7 @@ export function buildScore(input: BuildInput): Score {
       beatInMeasure: n.beatInMeasure,
       hand: n.hand,
       staff: n.staff,
+      ...(n.clef ? { clef: n.clef } : {}),
       voice: n.voice,
       partId: n.partId,
       fingering: n.fingering,

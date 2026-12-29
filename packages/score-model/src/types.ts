@@ -48,6 +48,8 @@ export interface NoteEvent {
   hand: Hand;
   /** Staff number inside its part, starting at 1. Piano: 1 = treble, 2 = bass. */
   staff: number;
+  /** The clef it's written in, where the score says (MusicXML): a stave can change clef part-way. */
+  clef?: 'treble' | 'bass';
   voice: string;
   /** Id of the part (instrument) the note belongs to. */
   partId: string;
