@@ -10,6 +10,8 @@ export * from './alchemy.js';
 export * from './traversal.js';
 export * from './rhythm.js';
 export * from './spells.js';
+export * from './chase.js';
+export * from './costumes.js';
 export * from './tower.js';
 export * from './piece-spells.js';
 export * from './smithing.js';

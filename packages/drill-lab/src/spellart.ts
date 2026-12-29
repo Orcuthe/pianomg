@@ -260,6 +260,61 @@ export class SpellView {
     setTimeout(() => p.remove(), 600);
   }
 
+  /** The wand at a place on the path (a note index with a fraction, as for the ember); `frozen`: after a wrong key. */
+  wandAt(at: number, frozen = false): void {
+    const w = this.wand;
+    if (!w) return;
+    const p = this.pointAt(at);
+    if (!p) return;
+    w.setAttribute('cx', `${p.x}`);
+    w.setAttribute('cy', `${p.y}`);
+    w.style.opacity = '1';
+    w.classList.toggle('frozen', frozen);
+  }
+
+  /** A burst of sparks at note `i`: a right note. */
+  spark(i: number): void {
+    const h = this.heads[i];
+    if (!h || !this.layer) return;
+    const g = document.createElementNS(SVG, 'g');
+    g.setAttribute('class', 'sparks');
+    g.setAttribute('transform', `translate(${h.x} ${h.y})`);
+    // The burst grows from the note: the animation goes on an inner group, the place on the outer.
+    const burst = document.createElementNS(SVG, 'g');
+    g.append(burst);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const line = document.createElementNS(SVG, 'line');
+      line.setAttribute('x1', `${Math.cos(a) * 7}`);
+      line.setAttribute('y1', `${Math.sin(a) * 7}`);
+      line.setAttribute('x2', `${Math.cos(a) * 14}`);
+      line.setAttribute('y2', `${Math.sin(a) * 14}`);
+      burst.append(line);
+    }
+    this.layer.append(g);
+    setTimeout(() => g.remove(), 450);
+  }
+
+  /** A point on the path: note index `at`, with the fraction of the way along the curl to the next. */
+  private pointAt(at: number): Head | null {
+    if (!this.heads.length) return null;
+    const i = Math.max(0, Math.min(this.heads.length - 1, Math.floor(at)));
+    const f = Math.max(0, Math.min(1, at - i));
+    const a = this.heads[i]!;
+    const b = this.heads[Math.min(this.heads.length - 1, i + 1)]!;
+    const c = this.curls[i];
+    if (f > 0 && c && c.length && typeof c.dim.getPointAtLength === 'function') {
+      const p = c.dim.getPointAtLength(c.length * f);
+      return { x: p.x, y: p.y };
+    }
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  }
+
+  /** Colours for a costume: the path as played, the teacher's playing, the chaser and the leader. */
+  colour(colours: { lit: string; demo: string; chaser: string; leader: string }): void {
+    for (const [k, v] of Object.entries(colours)) this.host.style.setProperty(`--spell-${k}`, v);
+  }
+
   moveWand(i: number): void {
     const h = this.heads[i];
     if (!h || !this.wand) return;
@@ -272,24 +327,13 @@ export class SpellView {
   emberAt(at: number | null): void {
     const e = this.ember;
     if (!e) return;
-    if (at === null || at < 0) {
+    const p = at === null || at < 0 ? null : this.pointAt(at);
+    if (!p) {
       e.style.opacity = '0';
       return;
     }
-    const i = Math.min(this.heads.length - 1, Math.floor(at));
-    const f = Math.min(1, at - i);
-    const a = this.heads[i]!;
-    const b = this.heads[Math.min(this.heads.length - 1, i + 1)]!;
-    const c = this.curls[i];
-    let x = a.x + (b.x - a.x) * f;
-    let y = a.y + (b.y - a.y) * f;
-    if (c && c.length && typeof c.dim.getPointAtLength === 'function') {
-      const p = c.dim.getPointAtLength(c.length * f);
-      x = p.x;
-      y = p.y;
-    }
-    e.setAttribute('cx', `${x}`);
-    e.setAttribute('cy', `${y}`);
+    e.setAttribute('cx', `${p.x}`);
+    e.setAttribute('cy', `${p.y}`);
     e.style.opacity = '1';
   }
 

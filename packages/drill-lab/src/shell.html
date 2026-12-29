@@ -229,17 +229,21 @@ button:disabled{opacity:.45;cursor:default}
 #spell{margin:6px 0 0;border-radius:14px;background:#f6efdc;box-shadow:0 0 0 6px #2a1f45,0 0 24px 6px rgba(120,80,220,.35);overflow:hidden}
 #spell svg{display:block;max-width:100%}
 .spellLight .curl.dim{stroke:#b9a46b;stroke-width:1.1;stroke-dasharray:3 3;opacity:.55}
-.spellLight .curl.lit{stroke:#e0a526;stroke-width:2.6;filter:url(#spellGlow);transition:stroke-dashoffset .3s ease-out,stroke .3s}
-.spellLight .curl.lit.demo{stroke:#8b7cf6}
+.spellLight .curl.lit{stroke:var(--spell-lit,#e0a526);stroke-width:2.6;filter:url(#spellGlow);transition:stroke-dashoffset .3s ease-out,stroke .3s}
+.spellLight .curl.lit.demo{stroke:var(--spell-demo,#8b7cf6)}
 .spellLight .head{fill:transparent;transition:fill .2s}
-.spellLight .head.lit{fill:#f0b429;filter:url(#spellGlow)}
+.spellLight .head.lit{fill:var(--spell-lit,#f0b429);filter:url(#spellGlow)}
 .spellLight .head.wobble{fill:#f3cf7a}
-.spellLight .head.demo{fill:#8b7cf6;opacity:.8}
+.spellLight .head.demo{fill:var(--spell-demo,#8b7cf6);opacity:.8}
 .spellLight .head.missed{fill:#8a94a0}
 .spellLight .head.next{fill:rgba(224,165,38,.25);stroke:#e0a526;stroke-width:2;animation:spellPulse 1s ease-in-out infinite}
-.spellLight .wand{fill:none;stroke:#7a4cff;stroke-width:2.5;filter:url(#spellGlow);transition:cx .12s,cy .12s}
-.spellLight .ember{fill:#e8452c;filter:url(#spellGlow)}
-.spellLight .puff{fill:#d0312d;opacity:.55;animation:spellPuff .6s ease-out forwards}
+.spellLight .wand{fill:none;stroke:var(--spell-leader,#7a4cff);stroke-width:2.5;filter:url(#spellGlow)}
+.spellLight .wand.frozen{stroke:#d0312d;stroke-dasharray:3 2}
+.spellLight .sparks line{stroke:var(--spell-lit,#e0a526);stroke-width:2;stroke-linecap:round}
+@keyframes spellSpark{from{opacity:1}to{opacity:0;transform:scale(1.7)}}
+.spellLight .ember{fill:var(--spell-chaser,#e8452c);filter:url(#spellGlow)}
+.spellLight .puff{fill:#d0312d;opacity:.55;transform-box:fill-box;transform-origin:center;animation:spellPuff .6s ease-out forwards}
+.spellLight .sparks g{transform-box:fill-box;transform-origin:center;animation:spellSpark .45s ease-out forwards}
 .spellLight.cast .curl.lit,.spellLight.cast .head.lit{stroke:#ffcf3a;fill:#ffcf3a;animation:spellCast .9s ease-out}
 .spellLight.fizzle .curl.lit{stroke:#a39a8a}
 @keyframes spellPulse{50%{stroke-width:3.5;fill:rgba(224,165,38,.45)}}

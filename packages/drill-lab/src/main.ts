@@ -145,7 +145,7 @@ import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
-import { ROUNDS, beginSpell, charge, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
+import { ROUNDS, beginSpell, charge, costume, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
 import { SpellRun } from './spellrun.js';
 import { SpellView } from './spellart.js';
 import { SiegeRun } from './siegerun.js';
@@ -1794,7 +1794,8 @@ function rankText(player: KqPlayer): string {
   const level = magicLevel(player);
   const floor = towerFloor(player);
   const learnt = level.learnt ? `, ${level.learnt} ${level.learnt === 1 ? 'spell' : 'spells'} learnt` : '';
-  const next = level.next ? ` ${level.next.more} more for ${level.next.title}.` : '';
+  const half = (n: number) => `${Math.floor(n) || (n % 1 ? '' : '0')}${n % 1 ? '½' : ''}`;
+  const next = level.next ? ` ${level.next.title} at ${level.next.more + level.points}: you have ${half(level.points)} (a spell from a piece counts 1, a tower spell ½).` : '';
   return `${level.title}${learnt}.${next} You study in ${floor.name}: ${floor.about.charAt(0).toLowerCase()}${floor.about.slice(1)}`;
 }
 
@@ -1864,11 +1865,12 @@ async function startSpell(id: string, again = false) {
       } else visit.fizzles = 0;
       const level = magicLevel(player);
       const next = roundPlan(record.spell, progress);
+      const words = costume('spell').words;
       const titles: Record<typeof event, string> = {
-        passed: progress.round === ROUNDS && progress.fullPasses === 1 ? 'Full speed! Once more to learn it.' : 'Round passed! The spell glows brighter.',
+        passed: progress.round === ROUNDS && progress.fullPasses === 1 ? 'Full speed! Once more to learn it.' : words.passed,
         nextHand: 'Your right hand has it. Now the left.',
-        learnt: `${record.spell.name}: learnt!`,
-        failed: score.fizzled ? 'The spell keeps fizzling.' : 'Nearly. Try that round again.',
+        learnt: words.learnt(record.spell.name),
+        failed: score.fizzled ? 'The spell keeps fizzling.' : plan.passBy === 'great' && plan.round === 5 ? 'Ahead of the ember, but not quite "Great!". Again!' : 'Nearly. Try that round again.',
         droppedBack: "Let's slow it down a little.",
         cast: `${record.spell.name}, cast!`,
       };
@@ -1877,12 +1879,12 @@ async function startSpell(id: string, again = false) {
       const c = score.counts;
       const lines = [
         score.fizzled
-          ? 'The ember kept catching the wand. Breathe, and try again: get each note in before it arrives.'
+          ? 'The ember kept catching your wand. Breathe, and try again: keep the pace, and a wrong key costs ground.'
           : `${c.sure} of ${score.notes} notes right and in time${c.wobble ? `, ${c.wobble} a little early or late` : ''}${c.stumble ? `, ${c.stumble} after a wrong key` : ''}.`,
         gold ? `+${gold} gold. You have ${player.gold}.` : '',
         level.title !== levelBefore.title ? `You are now ${/^[AEIOU]/.test(level.title) ? 'an' : 'a'} ${level.title}!` : '',
         event === 'droppedBack' ? `Back to ${next.label.toLowerCase()} for now.` : '',
-        progress.learnt ? `It's in your spellbook. ${level.next ? `${level.next.more} more ${level.next.more === 1 ? 'spell' : 'spells'} to become ${/^[AEIOU]/.test(level.next.title) ? 'an' : 'a'} ${level.next.title}.` : ''}` : `Next: ${next.label.toLowerCase()}.`,
+        progress.learnt ? `It's in your spellbook.${level.next ? ` ${level.next.title} next.` : ''}` : `Next: ${next.label.toLowerCase()}.`,
       ].filter(Boolean);
       $('spellDoneLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
       $('spellNext').textContent = progress.learnt ? 'Cast it again' : event === 'failed' || event === 'droppedBack' ? 'Try again' : 'Next round';

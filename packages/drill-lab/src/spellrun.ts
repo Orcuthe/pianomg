@@ -1,4 +1,4 @@
-import { STEP_WINDOWS, judgeStep, scoreRound, type Heard, type NoteResult, type RoundPlan, type RoundScore, type Spell, type SpellNote } from '@pianomg/keyquest-core';
+import { Chase, STEP_WINDOWS, costume as costumeOf, judgeStep, scoreRound, type Costume, type Heard, type NoteResult, type RoundPlan, type RoundScore, type Spell, type SpellNote } from '@pianomg/keyquest-core';
 import type { Inputs, PlayedKey } from './inputs.js';
 import type { KeyStrip } from './keys.js';
 import { SpellView } from './spellart.js';
@@ -35,6 +35,9 @@ export class SpellRun {
   private latency = 0;
   private onKey: ((note: PlayedKey) => void) | null = null;
   private finish: (() => void) | null = null;
+  /** The game's clothes: the spell by default (the same chase in other costumes for quests). */
+  costume: Costume = costumeOf('spell');
+  private hiss: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   /** The pupil's notes still to come and when each is due on the page clock (for automated tests). */
   upcoming: Array<{ midi: number; due: number | null }> = [];
 
@@ -81,6 +84,7 @@ export class SpellRun {
 
   private freshBus(): void {
     this.silence();
+    this.hiss = null;
     const ctx = this.audio();
     if (!ctx) return;
     this.bus = ctx.createGain();
@@ -138,6 +142,48 @@ export class SpellRun {
     o.connect(g).connect(this.bus);
     o.start(at);
     o.stop(at + 0.06);
+  }
+
+  /** A small bright ping above a right note: a spark from the wand. */
+  private ping(midi: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bus) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(440 * 2 ** ((midi + 24 - 69) / 12), t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    o.connect(g).connect(this.bus);
+    o.start(t);
+    o.stop(t + 0.3);
+  }
+
+  /** The ember's sizzle: a soft hiss, from silent (0) to its loudest (1) as the ember closes in. */
+  private sizzle(level: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bus) return;
+    if (!this.hiss) {
+      if (level <= 0) return;
+      const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 2200;
+      band.Q.value = 0.8;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(band).connect(gain).connect(this.bus);
+      src.start();
+      this.hiss = { src, gain };
+    }
+    this.hiss.gain.gain.setTargetAtTime(0.18 * level * level, ctx.currentTime, 0.05);
   }
 
   /** A rising run of bells: the spell is cast. */
@@ -200,6 +246,7 @@ export class SpellRun {
     this.freshBus();
     const order = SpellView.order(spell);
     this.view.draw(spell);
+    this.view.colour(this.costume.colours);
     this.view.reset();
     this.keys.fit(order.map((n) => n.note.pitch.midi));
     this.keys.clear();
@@ -219,7 +266,7 @@ export class SpellRun {
       this.timers = [];
       this.inputs.expect([]);
       this.view.emberAt(null);
-      const score = scoreRound(results, pupil.length);
+      const score = scoreRound(results, pupil.length, plan.passBy);
       if (fizzled) {
         this.view.fizzle();
         this.fizzleSound();
@@ -236,7 +283,7 @@ export class SpellRun {
     void (async () => {
       if (!opts.straightIn) {
         if (opts.castFirst) {
-          this.say(`The mage casts ${spell.name}. Listen, and watch its shape.`);
+          this.say(this.costume.words.intro(spell.name));
           await this.demo(order, spell, 1);
           if (!this.running) return;
           await wait(0.7);
@@ -355,7 +402,11 @@ export class SpellRun {
     begin();
   }
 
-  /** A timed round: a bar of clicks, then the pupil plays with the ember following at the round's pace. */
+  /**
+   * A timed round: a bar of clicks, then the chase. The wand rides the music, waiting at each note until it's
+   * played; the ember wakes at the first note and comes on at the round's pace. Right notes knock it back, a
+   * wrong key lets it gain, and if it reaches the wand the spell fizzles.
+   */
   private timed(
     order: SpellNote[],
     pupil: Array<{ n: SpellNote; i: number }>,
@@ -383,65 +434,104 @@ export class SpellRun {
       this.hush(n, due(n), n.length * spb);
       this.timers.push(setTimeout(() => this.running && this.view.light(i, 'lit'), Math.max(0, (due(n) - now()) * 1000)));
     }
+    // The pupil's notes in groups that start together (a chord's notes can come in any order).
+    const groups: Array<Array<{ n: SpellNote; i: number }>> = [];
+    for (const p of pupil) {
+      const g = groups[groups.length - 1];
+      if (g && Math.abs(g[0]!.n.beat - p.n.beat) < 1e-6) g.push(p);
+      else groups.push([p]);
+    }
+    const chase = new Chase(groups[0]![0]!.n.beat, groups[groups.length - 1]![0]!.n.beat);
+    /** A beat as a place on the path: a note's index, with the fraction of the way to the next. */
+    const placeOf = (beat: number) => {
+      let k = 0;
+      while (k + 1 < order.length && order[k + 1]!.beat <= beat + 1e-9) k++;
+      const a = order[k]!.beat;
+      const b = order[k + 1]?.beat;
+      return b === undefined || b <= a ? k : k + Math.min(1, Math.max(0, (beat - a) / (b - a)));
+    };
     this.upcoming = pupil.map((p) => ({ midi: p.n.note.pitch.midi, due: due(p.n) }));
-    const touched = new Set<number>();
     const right = (midi: number, target: number) => midi === target || (octaves && (midi - target) % 12 === 0);
+    let g = 0;
+    let left = new Set(groups[0]!.map((p) => p.i));
+    let slipped = false;
+    /** The pupil's own start, so steady playing a shade behind the count isn't marked late throughout. */
+    let anchor: number | null = null;
+    let finishing = false;
+    const fizzle = () => {
+      this.say(this.costume.words.caught, 'bad');
+      this.sizzle(0);
+      end(true, true);
+    };
+    const nextGroupBeat = () => groups[g + 1]?.[0]?.n.beat ?? null;
     this.onKey = (key) => {
+      if (finishing) return;
       const t = key.time - this.latency;
-      const hit = pupil.find((p) => !touched.has(p.i) && right(key.midi, p.n.note.pitch.midi) && t >= due(p.n) - STEP_WINDOWS.early && t <= due(p.n) + STEP_WINDOWS.late);
-      if (hit) {
-        touched.add(hit.i);
-        this.view.light(hit.i, 'lit');
+      if (t < pageStart - STEP_WINDOWS.early) return; // during the clicks: ignore
+      const group = groups[g];
+      const hit = group?.find((p) => left.has(p.i) && right(key.midi, p.n.note.pitch.midi));
+      if (!hit) {
+        slipped = true;
+        this.view.puff(group?.[0]?.i ?? 0);
+        this.say(this.costume.words.wrong, 'bad');
+        if (chase.wrong(spb)) fizzle();
         return;
       }
-      if (t < pageStart - STEP_WINDOWS.early) return; // during the clicks: ignore
-      this.view.puff(pupil.find((p) => !touched.has(p.i))?.i ?? 0);
-      this.say('A wrong key: the wand stalls. Keep going!', 'bad');
+      if (anchor === null) anchor = Math.max(-0.5 * spb, Math.min(0.5 * spb, t - due(hit.n)));
+      const judged = judgeStep(hit.n.note.pitch.midi, due(hit.n) + anchor, [{ midi: key.midi, time: t }], octaves);
+      const result: NoteResult = slipped || judged.result === 'splash' ? 'stumble' : judged.result;
+      results.push(result);
+      left.delete(hit.i);
+      this.view.light(hit.i, result === 'sure' ? 'lit' : 'wobble');
+      this.view.spark(hit.i);
+      this.ping(hit.n.note.pitch.midi);
+      if (left.size === 0) {
+        const next = nextGroupBeat();
+        chase.played(group![0]!.n.beat, next, result === 'sure' ? 'sure' : result === 'wobble' ? 'wobble' : 'stumble');
+        slipped = false;
+        g++;
+        if (next === null) {
+          finishing = true;
+          this.view.wandAt(order.length - 1);
+          this.sizzle(0);
+          this.timers.push(setTimeout(() => end(true), 500));
+          return;
+        }
+        left = new Set(groups[g]!.map((p) => p.i));
+        this.inputs.expect(groups[g]!.map((p) => p.n.note.pitch.midi));
+      } else chase.played(chase.wand, group![0]!.n.beat, result === 'sure' ? 'sure' : 'stumble');
     };
-    let next = 0;
     this.say(plan.goal);
-    const lastDue = due(pupil[pupil.length - 1]!.n);
+    let last = now();
     const frame = () => {
-      if (!this.running) return;
+      if (!this.running || finishing) return;
       const t = now();
       const beats = (t - pageStart) / spb;
       if (beats < 0) {
         const count = Math.ceil(-beats / (unit / spb));
         if (count <= clicks) this.el.progress.textContent = `${plan.label} · ${clicks + 1 - count}…`;
-      } else this.el.progress.textContent = `${plan.label} · ${next} of ${pupil.length}`;
-      // The ember: half a beat behind the music, along the curls.
-      const emberBeat = beats - 0.5;
-      if (emberBeat >= order[0]!.beat) {
-        let i = 0;
-        while (i + 1 < order.length && order[i + 1]!.beat <= emberBeat) i++;
-        const a = order[i]!.beat;
-        const b = order[i + 1]?.beat ?? a + 1;
-        this.view.emberAt(i + Math.min(1, (emberBeat - a) / Math.max(1e-6, b - a)));
-      } else this.view.emberAt(null);
-      // Judge each of the pupil's notes once its window has passed.
-      while (next < pupil.length && t > due(pupil[next]!.n) + STEP_WINDOWS.late) {
-        const p = pupil[next]!;
-        const judged = judgeStep(p.n.note.pitch.midi, due(p.n), this.heard, octaves);
-        next++;
-        this.inputs.expect(pupil[next] ? [pupil[next]!.n.note.pitch.midi] : []);
-        if (judged.result === 'splash') {
-          results.push('missed');
-          this.view.light(p.i, 'missed');
-          this.say('The ember caught up: the spell fizzled. Try again!', 'bad');
-          end(true, true);
+        last = t;
+        this.view.wandAt(placeOf(chase.wand));
+      } else {
+        this.el.progress.textContent = `${plan.label} · ${results.length} of ${pupil.length}`;
+        // The ember wakes at the first note, or soon after its time if it isn't played.
+        if (beats > groups[0]![0]!.n.beat + 0.3 / spb * 1) chase.wake();
+        if (chase.advance((t - last) / spb)) {
+          last = t;
+          this.view.emberAt(placeOf(chase.ember!));
+          fizzle();
           return;
         }
-        results.push(judged.result);
-        this.view.light(p.i, judged.result === 'wobble' ? 'wobble' : 'lit');
-        if (judged.result === 'wobble') this.say(judged.offset !== null && judged.offset < 0 ? 'A little early: wait for the beat.' : 'A little late: keep ahead of the ember.');
-      }
-      if (next >= pupil.length && t > lastDue + STEP_WINDOWS.late) {
-        end(true);
-        return;
+        last = t;
+        this.view.wandAt(placeOf(chase.wand), chase.stalled);
+        this.view.emberAt(chase.ember === null ? null : placeOf(Math.max(order[0]!.beat, chase.ember)));
+        const gap = chase.gap;
+        // The ember's sizzle grows as it closes in.
+        this.sizzle(gap === null ? 0 : Math.max(0, Math.min(1, 1 - gap / 1.5)));
       }
       requestAnimationFrame(frame);
     };
-    this.inputs.expect([pupil[0]!.n.note.pitch.midi]);
+    this.inputs.expect(groups[0]!.map((p) => p.n.note.pitch.midi));
     requestAnimationFrame(frame);
   }
 }

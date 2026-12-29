@@ -101,6 +101,17 @@ describe('rounds', () => {
     expect(roundPlan(familiar, { ...p, round: 2 })).toMatchObject({ pupil: ['right', 'left'], app: [] });
   });
 
+  it('passes the slow round and full speed at "Great!", the rounds between by staying ahead of the ember', () => {
+    const p = newProgress(oneHand, 0);
+    expect(roundPlan(oneHand, p).passBy).toBe('great');
+    expect(roundPlan(oneHand, { ...p, round: 3 }).passBy).toBe('uncaught');
+    expect(roundPlan(oneHand, { ...p, round: 5 }).passBy).toBe('great');
+    const shaky: Parameters<typeof scoreRound>[0] = ['sure', 'stumble', 'stumble', 'wobble'];
+    expect(scoreRound(shaky, 4, 'uncaught').passed).toBe(true);
+    expect(scoreRound(shaky, 4, 'great').passed).toBe(false);
+    expect(scoreRound(['sure', 'sure'], 4, 'uncaught').passed).toBe(false); // caught part-way
+  });
+
   it('marks a round: "Great!" passes; a missed note fizzles it', () => {
     expect(scoreRound(['sure', 'sure', 'sure', 'wobble'], 4)).toMatchObject({ passed: true, fizzled: false });
     expect(scoreRound(['sure', 'stumble', 'sure', 'sure'], 4)).toMatchObject({ passed: false, fizzled: false });
@@ -130,11 +141,15 @@ describe('the spellbook and magic level', () => {
     expect(spells[0]!.progress.round).toBe(3);
   });
 
-  it('gives titles as spells are learnt', () => {
-    const learnt = (n: number) => ({ spells: Array.from({ length: n }, (_, i) => ({ spell: { ...oneHand, id: `s${i}` }, progress: { ...newProgress(oneHand, 0), learnt: true } })) });
+  it('gives titles as spells are learnt: a piece\'s spell counts one, a tower spell half', () => {
+    const learnt = (n: number, source: Spell['source']) =>
+      Array.from({ length: n }, (_, i) => ({ spell: { ...oneHand, id: `${source}${i}`, source }, progress: { ...newProgress(oneHand, 0), learnt: true } }));
     expect(magicLevel({}).title).toBe('Novice');
-    expect(magicLevel(learnt(1))).toMatchObject({ title: 'Apprentice', next: { title: 'Initiate', more: 2 } });
-    expect(magicLevel(learnt(6)).title).toBe('Adept');
+    expect(magicLevel({ spells: learnt(1, 'piece') })).toMatchObject({ title: 'Apprentice', next: { title: 'Initiate', more: 2 } });
+    expect(magicLevel({ spells: learnt(1, 'tower') })).toMatchObject({ title: 'Novice', points: 0.5, next: { title: 'Apprentice', more: 0.5 } });
+    expect(magicLevel({ spells: [...learnt(4, 'piece'), ...learnt(4, 'classic')] })).toMatchObject({ title: 'Acolyte', learnt: 8, points: 6 });
+    expect(magicLevel({ spells: learnt(40, 'piece') }).title).toBe('Mage');
+    expect(magicLevel({ spells: learnt(60, 'piece') })).toMatchObject({ title: 'Archmage', next: null });
   });
 });
 

@@ -5,10 +5,9 @@ import type { Hand } from './traversal.js';
 /**
  * Spells: Copy Me in costume, learnt at the Mage's Tower. The mage casts a short passage; its notes sit on
  * the stave as printed, joined by curls of light. The pupil learns it in rounds: first at half speed with
- * the music waiting for each note, then faster, round by round, to full speed, with an ember following
- * at each round's pace. Each round passed charges the spell; full speed passed twice in a row and it is
- * learnt for good. A wrong key stalls the wand; a note not played by the time the ember reaches it
- * fizzles the spell, to be tried again at once.
+ * the music waiting for each note (no chase), then faster, round by round, to full speed, racing an ember
+ * along the path (see chase.ts). Each round passed charges the spell; full speed passed twice in a row, and
+ * played well, and it is learnt for good.
  */
 
 export interface SpellNote {
@@ -98,6 +97,11 @@ export interface RoundPlan {
   app: Hand[];
   /** "Round 2 of 5, at 65%". */
   label: string;
+  /**
+   * What passes it: `great` (90% or more, nothing missed) in the slow round and at full speed, where learning
+   * a spell means playing it well; `uncaught` (reaching the end ahead of the ember) in the rounds between.
+   */
+  passBy: 'great' | 'uncaught';
   /** What passes the round, said before and during it. */
   goal: string;
 }
@@ -116,12 +120,15 @@ export function roundPlan(spell: Spell, progress: SpellProgress): RoundPlan {
   const handWords = pupil.length === 2 ? 'both hands' : pupil[0] === 'right' ? 'your right hand' : 'your left hand';
   const pct = Math.round(speed * 100);
   const label = progress.learnt ? 'Cast it at full speed' : `Round ${round} of ${ROUNDS}, at ${pct === 100 ? 'full speed' : `${pct}%`}`;
+  const passBy = waits || round === 5 ? 'great' : 'uncaught';
   const goal = waits
     ? `Every note right, with ${handWords}: the music waits for you.${app.length ? ` I'll play the ${app[0]} hand.` : ''}`
     : round === 5 && !progress.learnt
-      ? `Notes right and in time, ahead of the ember, with ${handWords}: twice in a row to learn it.`
-      : `Notes right and in time, ahead of the ember, with ${handWords}.`;
-  return { round, speed, waits, pupil, app, label, goal };
+      ? `Stay ahead of the ember with ${handWords}, and play it well: twice in a row to learn it.`
+      : progress.learnt
+        ? `Stay ahead of the ember with ${handWords}, and play it well.`
+        : `Stay ahead of the ember with ${handWords}: notes in time knock it back; a wrong key freezes your wand.`;
+  return { round, speed, waits, pupil, app, label, goal, passBy };
 }
 
 export type RoundEvent = 'passed' | 'nextHand' | 'learnt' | 'failed' | 'droppedBack' | 'cast';
@@ -180,12 +187,13 @@ export interface RoundScore {
   fizzled: boolean;
 }
 
-export function scoreRound(results: readonly NoteResult[], total: number): RoundScore {
+/** Mark a round. `passBy`: what passes it (the round's plan says); by default "Great!". */
+export function scoreRound(results: readonly NoteResult[], total: number, passBy: RoundPlan['passBy'] = 'great'): RoundScore {
   const counts: Record<NoteResult, number> = { sure: 0, wobble: 0, stumble: 0, missed: 0 };
   for (const r of results) counts[r]++;
   const fizzled = counts.missed > 0 || results.length < total;
   const score = total ? results.reduce((s, r) => s + NOTE_VALUE[r], 0) / total : 0;
-  return { notes: total, counts, score, passed: !fizzled && score >= ROUND_PASS - 1e-9, fizzled };
+  return { notes: total, counts, score, passed: !fizzled && (passBy === 'uncaught' || score >= ROUND_PASS - 1e-9), fizzled };
 }
 
 // ---- Rewards ----
@@ -197,31 +205,48 @@ export function roundGold(score: RoundScore, event: RoundEvent): number {
   return Math.ceil(played / 2) + (event === 'learnt' ? 25 : score.passed ? 5 : 0);
 }
 
-/** Magic titles, by spells learnt. */
+/**
+ * Magic titles, by spells learnt, spaced for a pupil's years on KeyQuest: some ten pieces a grade, up to
+ * grade 3 or 4, with half to one spell a piece, is 20 to 40 spells. A spell from a piece counts one; a
+ * tower spell (made up, or a classic) counts half, so titles mostly mark pieces learnt.
+ */
 export const MAGIC_TITLES: ReadonlyArray<{ spells: number; title: string }> = [
   { spells: 0, title: 'Novice' },
   { spells: 1, title: 'Apprentice' },
   { spells: 3, title: 'Initiate' },
-  { spells: 6, title: 'Adept' },
-  { spells: 10, title: 'Mage' },
-  { spells: 15, title: 'Archmage' },
+  { spells: 6, title: 'Acolyte' },
+  { spells: 10, title: 'Adept' },
+  { spells: 15, title: 'Conjurer' },
+  { spells: 20, title: 'Enchanter' },
+  { spells: 26, title: 'Sorcerer' },
+  { spells: 33, title: 'Magus' },
+  { spells: 40, title: 'Mage' },
+  { spells: 50, title: 'High Mage' },
+  { spells: 60, title: 'Archmage' },
 ];
 
+/** What a learnt spell counts towards titles: one from a piece, half from the tower. */
+export const spellWorth = (spell: Pick<Spell, 'source'>): number => (spell.source === 'piece' ? 1 : 0.5);
+
 export interface MagicLevel {
+  /** Spells learnt, of any kind (they open the tower's floors). */
   learnt: number;
+  /** What they count towards titles. */
+  points: number;
   title: string;
-  /** The next title, and how many more spells it needs; null at the top. */
+  /** The next title, and how much more it needs (in pieces' spells; tower spells count half); null at the top. */
   next: { title: string; more: number } | null;
 }
 
 export function magicLevel(player: Pick<Player, 'spells'>): MagicLevel {
-  const learnt = (player.spells ?? []).filter((s) => s.progress.learnt).length;
+  const learnt = (player.spells ?? []).filter((s) => s.progress.learnt);
+  const points = learnt.reduce((sum, s) => sum + spellWorth(s.spell), 0);
   let at = 0;
   MAGIC_TITLES.forEach((t, i) => {
-    if (learnt >= t.spells) at = i;
+    if (points >= t.spells) at = i;
   });
   const next = MAGIC_TITLES[at + 1];
-  return { learnt, title: MAGIC_TITLES[at]!.title, next: next ? { title: next.title, more: next.spells - learnt } : null };
+  return { learnt: learnt.length, points, title: MAGIC_TITLES[at]!.title, next: next ? { title: next.title, more: next.spells - points } : null };
 }
 
 // ---- The spellbook ----
