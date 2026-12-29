@@ -83,7 +83,7 @@ const GOLD_CLOUD_SECONDS = 1;
 const MARK_SWELL: Record<Exclude<RollMark, 'missed'>, { scale: number; seconds: number }> = {
   perfect: { scale: 1.6, seconds: 0.46 },
   hit: { scale: 1.45, seconds: 0.38 },
-  close: { scale: 1.25, seconds: 0.3 },
+  close: { scale: 1.3, seconds: 0.3 },
 };
 
 /** The part of a `PracticePlayer` the roll needs, so this package doesn't depend on it. */
@@ -160,7 +160,7 @@ function restruck(notes: readonly NoteEvent[], i: number, end: number): boolean 
 /** How long, in seconds, a key goes dark when a new note takes it over with no gap, as in Wait mode. */
 const RETRIGGER_BLINK = 0.1;
 /** A falling note swells this much, for this many seconds, as it starts sounding. */
-const SOUNDING_SWELL = { scale: 1.15, seconds: 0.3 };
+const SOUNDING_SWELL = { scale: 1.2, seconds: 0.42 };
 
 /**
  * Falling notes onto a piano keyboard, drawn on a canvas from a `@pianomg/score-model` score.
@@ -318,7 +318,7 @@ export class PianoRoll {
           const size = key.width * (1.2 + 3 * t);
           const fade = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
           // Soft rings, faintest outside: a small cloud diffusing.
-          for (const [scale, alpha, colour] of [[1, 0.18, '#f2be2a'], [0.66, 0.28, '#f7d35e'], [0.36, 0.4, '#fff1b0']] as const) {
+          for (const [scale, alpha, colour] of [[1, 0.18, c.perfect], [0.66, 0.28, '#f7d35e'], [0.36, 0.4, '#fff1b0']] as const) {
             const d = size * scale;
             g.globalAlpha = alpha * fade;
             g.fillStyle = colour;
@@ -339,7 +339,8 @@ export class PianoRoll {
         const w = Math.max(2, key.width - inset * 2);
         g.globalAlpha = muted.has(n.hand) ? 0.25 : 1;
         const mark = (n as { later?: boolean }).later ? undefined : marks?.get(n.id);
-        g.fillStyle = mark === 'perfect' ? c.perfect : mark === 'hit' || mark === 'close' ? c.hit : mark === 'missed' ? c.missed : n.hand === 'right' ? c.rightHand : c.leftHand;
+        // A perfect note is green like any right note: its gold is the sparkle (the gold cloud at the keys).
+        g.fillStyle = mark === 'perfect' || mark === 'hit' || mark === 'close' ? c.hit : mark === 'missed' ? c.missed : n.hand === 'right' ? c.rightHand : c.leftHand;
         const grow = (Math.max(this.swellOf(n.id), mark ? this.markSwellOf(n.id, mark) : 1) - 1) * w;
         if (n.tap) {
           // A tap (a finger click, a knock: any key): a short ring with a cross, where it sits on the stave, so it
@@ -376,16 +377,6 @@ export class PianoRoll {
         } else {
           roundRect(g, x - grow / 2, bottom - h, w + grow, h, radius);
           g.fill();
-        }
-        if (mark === 'perfect' && !hold) {
-          // Metallic, as on the sheet music: a lighter sheen down the left, a darker edge down the right.
-          const alpha = g.globalAlpha;
-          g.globalAlpha = alpha * 0.45;
-          g.fillStyle = '#fff6c8';
-          g.fillRect(x - grow / 2 + 1, bottom - h + radius, Math.max(1, (w + grow) * 0.28), Math.max(0, h - radius * 2));
-          g.fillStyle = '#7a5600';
-          g.fillRect(x - grow / 2 + (w + grow) * 0.78, bottom - h + radius, Math.max(1, (w + grow) * 0.2), Math.max(0, h - radius * 2));
-          g.globalAlpha = alpha;
         }
         const suggested = o.showFingering && n.fingering[0] === undefined ? o.suggestedFingering?.get(n.id) : undefined;
         const label = noteLabel(n, o.showFingering, o.showNoteNames, suggested);
@@ -586,11 +577,11 @@ export class PianoRoll {
     }
   }
 
-  /** A key just played right: gold for perfect, green otherwise. */
-  private hitKey(k: KeyRect, top: number, h: number, mark: 'perfect' | 'hit') {
+  /** A key just played right: green (a perfect one has its gold cloud above it). */
+  private hitKey(k: KeyRect, top: number, h: number, _mark: 'perfect' | 'hit') {
     const g = this.context;
     const c = this.options.colors;
-    g.fillStyle = mark === 'perfect' ? c.perfect : c.hit;
+    g.fillStyle = c.hit;
     g.fillRect(k.x + 1, top + 2, k.width - 2, h - 2);
   }
 

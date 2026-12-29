@@ -220,6 +220,31 @@ test.describe('the scrolling marker band', () => {
   });
 });
 
+test.describe('the page layout\'s marker band', () => {
+  test('moves along each line, and every note is inside it when due', async ({ page }) => {
+    await openPiece(page, 'marker-test.musicxml');
+    await openExercise(page, 'Listen');
+    await app(page, (a) => a.practice.player.clearLoop());
+    const outside = await page.evaluate(async () => {
+      const p = (window as any).__pianomg.practice;
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const wrong: string[] = [];
+      for (const n of p.score.notes) {
+        p.player.seek(n.start);
+        await frame();
+        const head = p.sheet['noteheadsAt'](n.start, n.pitch.midi)[0]?.getBoundingClientRect();
+        const band = document.querySelector('.pianomg-play-line')?.getBoundingClientRect();
+        if (!head || !band) { wrong.push(`${n.pitch.name} at ${n.start}: no band or note`); continue; }
+        const across = Math.min(head.left - band.left, band.right - head.right);
+        const down = Math.min(head.top - band.top, band.bottom - head.bottom);
+        if (across < band.width * 0.12 || down < 0) wrong.push(`${n.pitch.name} at ${n.start}: ${Math.round(across)} px across, ${Math.round(down)} px down`);
+      }
+      return wrong;
+    });
+    expect(outside).toEqual([]);
+  });
+});
+
 test.describe('the sounding note lights up', () => {
   test('each note glows from when it is due until it ends; a beam with its last note', async ({ page }) => {
     await openPiece(page, 'marker-test.musicxml');
@@ -237,6 +262,14 @@ test.describe('the sounding note lights up', () => {
         return { d5: glows(head(12.5, 74)), e5: glows(head(13, 76)), g3: glows(head(12.5, 55)), beam: beam ? beam.style.opacity === '1' : null };
       }, beat);
     expect(await at(12.6)).toMatchObject({ d5: true, e5: false, g3: true });
+    // Each glows in its hand's colour: the right hand orange, the left blue.
+    const glows = await page.evaluate(() => {
+      const p = (window as any).__pianomg.practice;
+      const f = (beat: number, midi: number) => (p.sheet['noteheadsAt'](beat, midi)[0] as HTMLElement).style.filter;
+      return { right: f(12.5, 74), left: f(12.5, 55), rh: p.sheet.currentOptions.colors.rightHand, lh: p.sheet.currentOptions.colors.leftHand };
+    });
+    expect(glows.right).toContain(glows.rh);
+    expect(glows.left).toContain(glows.lh);
     expect(await at(13.1)).toMatchObject({ d5: false, e5: true, g3: true });
     // The first beam (four quavers) lights only with its fourth.
     const fourth = await at(14.1);

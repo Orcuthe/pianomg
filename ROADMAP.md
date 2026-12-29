@@ -134,6 +134,16 @@ Sam heard notes delayed and played over each other on his phone in a long piece 
 - **Next, a separate piece of work: draw the scrolling layout in sections.** Draw the music a few lines at a time, side by side, adding the next and dropping those well past, instead of one picture of the whole piece. Long pieces stop hitting the browser's size limit, a phone paints a fraction as much, and switching to the scrolling layout stops taking well over a second (today it draws the whole piece again and builds the place marker by walking the piece from the start for each note, which grows with the square of the piece's length). The marker must still move at a constant speed across the joins, and the glow, colours and band must carry on unbroken. To measure first: how long switching takes and how long the first frames take on Sam's phone, before and after.
 - **Not agreed (only noted)**: notes so late they would jar could be left out rather than played on top of the next.
 
+### One look for the notes (agreed 16 December 2026)
+
+What each signal means, the same in the page and scrolling layouts (the falling notes are their own kind of picture, with the same meanings; KeyQuest's games keep their own look):
+
+- **Where we are**: a soft neutral grey band, as wide as the piece needs, at a constant speed. In the page layout it moves along each line of music and on to the next; the note-to-note box is gone.
+- **Which note is sounding**: a glow in the hand's colour (orange right, blue left, even when the notes are drawn in black), and a small swell (1.2x), less than any mark.
+- **How it went**: green for a right note; a perfect note is green too, with the gold glint and cloud as its sparkle and its word in gold (the boys read gold notes as yellow, a warning); a light grey for missed. The falling notes use the same colours (missed was red there) and the same swells (perfect 1.6x, good 1.45x, early or late 1.3x).
+- **Which hand**: orange and blue, as now; the colour-by-hand switch turns the notes black. The app's accent stays orange.
+- **Timing**: the amber word, as now.
+
 ## Later
 
 1. **Proportional spacing in the scrolling layout (to explore)**: draw each note inside a bar at its place in time, so the notes and a constant-speed marker agree exactly. It means stepping into the drawing library's layout (as is already done to make the bars proportional), bars wide enough for the piece's shortest note (so fewer bars on screen and a faster slide), and the music looking less like the printed page; busy runs may crowd or collide. Before building, compare how others solve this: Yousician's sheet-music view first, then others such as Flowkey, Simply Piano, Skoove, Piano Marvel, Playground Sessions, Tomplay and MuseScore's playback, and the proportional spacing options in notation programs (MuseScore, Dorico). A test run on a branch, with screenshots, comes first.

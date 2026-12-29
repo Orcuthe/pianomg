@@ -18,7 +18,7 @@ export interface RollColors {
   pressed: string;
   /** A key the learner played that wasn't due (see `RollFrame.wrong`). */
   wrong: string;
-  /** A note played right and dead on time (see `RollFrame.marks`): gold, the success colour. */
+  /** A note played right and dead on time (see `RollFrame.marks`): drawn green like any right note; this gold is its sparkle, the small cloud at the keys. */
   perfect: string;
   /** A note played right, or the right note a little early or late. */
   hit: string;
@@ -43,7 +43,7 @@ export const DEFAULT_COLORS: RollColors = {
   wrong: '#c2187a',
   perfect: '#e0a800',
   hit: '#17a34a',
-  missed: '#d32f2f',
+  missed: '#b4b4c0',
   short: '#a3a3b2',
 };
 
@@ -62,7 +62,7 @@ export const DARK_COLORS: RollColors = {
   wrong: '#ff6ec7',
   perfect: '#f2be2a',
   hit: '#3ccf6e',
-  missed: '#ff6b6b',
+  missed: '#5e5e70',
   short: '#6c6c80',
 };
 

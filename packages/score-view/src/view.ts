@@ -105,8 +105,8 @@ export interface ScoreViewOptions {
   /** Keep the cursor in view by scrolling `scrollContainer` (default: the container itself). Default true. */
   followCursor?: boolean;
   /**
-   * Light each note as it sounds, from when it is due until it ends, in every hand: `glow` (a glow in the `lit` colour
-   * round the note, which keeps its own colour) or `colour` (the note drawn in the `lit` colour). The head, stem,
+   * Light each note as it sounds, from when it is due until it ends, in every hand: `glow` (a glow in the hand's colour,
+   * `rightHand` or `leftHand`, round the note, which keeps its own colour) or `colour` (the note drawn in the `lit` colour). The head, stem,
    * flag, dots and sharp or flat light together; a beam or tie lights with the last note it joins; only the head
    * swells as it starts. A note marked as played shows its mark instead. Default `glow`; false for none.
    */
@@ -114,8 +114,13 @@ export interface ScoreViewOptions {
   /** The element that scrolls, if it isn't the container. */
   scrollContainer?: HTMLElement;
   colors?: Partial<ScoreViewColors>;
-  /** Draw perfect (gold) notes as metallic gold: shaded, with a glint and a soft shadow. Default true. */
+  /** Draw perfect (gold) notes as metallic gold: shaded, with a glint and a soft shadow. Default true. Only with `goldPerfect`. */
   metallicGold?: boolean;
+  /**
+   * Draw a perfect note gold. Default false: a perfect note is drawn green like any right note, and its gold is the
+   * sparkle as it's marked (a glint and a small gold cloud), because gold on the page reads as yellow, a warning.
+   */
+  goldPerfect?: boolean;
 }
 
 export const DEFAULT_SCORE_COLORS: ScoreViewColors = {
@@ -140,15 +145,15 @@ export type NoteMark = 'perfect' | 'hit' | 'close' | 'missed';
 
 /** How much a marked note swells, and for how long: most for a perfect note, least for an early or late one. */
 const SWELL: Record<Exclude<NoteMark, 'missed'>, { scale: number; ms: number }> = {
-  perfect: { scale: 1.75, ms: 460 },
-  hit: { scale: 1.55, ms: 380 },
+  perfect: { scale: 1.6, ms: 460 },
+  hit: { scale: 1.45, ms: 380 },
   close: { scale: 1.3, ms: 300 },
 };
 
-/** How much a note swells as the app plays it: small, so it reads as "now", not as a mark on the pupil's playing. */
-/** Room either side of the furthest-drifting note, inside the marker band (units, at zoom 1: about a notehead and a half). */
-const BAND_MARGIN = 2;
-const SOUNDING_SWELL = { scale: 1.3, ms: 420 };
+/** Room either side of the furthest-drifting note, inside the marker band (units, at zoom 1: about two noteheads). */
+const BAND_MARGIN = 2.5;
+/** How much a note swells as it sounds: less than any mark, so it reads as "now", not as a mark on the pupil's playing. */
+const SOUNDING_SWELL = { scale: 1.2, ms: 420 };
 
 /** Metallic gold for a perfect note: shaded from deep to pale gold with a bright band, a darker rim, a shadow. */
 const GOLD = {
@@ -274,6 +279,11 @@ export class ScoreView {
   /** The line layout: where each drawn bar starts and ends (units), and how far notes sit from a steady line. */
   private barEnds: number[] = [];
   private barLefts: number[] = [];
+  /** Each drawn bar's top and height (units): its line, all staves, for the page layout's band. */
+  private barTops: number[] = [];
+  /** Where the page layout's drawing sits in the container (px), for its band; found again after each drawing. */
+  private svgAt: { x: number; y: number } | null = null;
+  private barHeights: number[] = [];
   /** The furthest any drawn note sits from the steady slide's place for it (units, at zoom 1). */
   private drift = 0;
   private offset = 0;
@@ -323,6 +333,7 @@ export class ScoreView {
       playLine: options.playLine ?? 0.25,
       lineLeadIn: options.lineLeadIn ?? 1,
       metallicGold: options.metallicGold ?? true,
+      goldPerfect: options.goldPerfect ?? false,
       pinClefs: options.pinClefs ?? false,
       followCursor: options.followCursor ?? true,
       lightNotes: options.lightNotes ?? 'glow',
@@ -409,6 +420,7 @@ export class ScoreView {
     if (this.map.length === 0) return;
     const at = this.toDrawn(beat);
     if (this.options.layout === 'line') this.slideTo(at);
+    else this.placePageBand(at);
     const index = stepIndexAt(this.map, at);
     if (index === this.current) return;
     const bar = this.playedAt(beat);
@@ -421,8 +433,10 @@ export class ScoreView {
     if (!cursor || !iterator) return;
     (cursor as unknown as { iterator: unknown }).iterator = iterator.clone();
     cursor.update();
-    if (this.options.layout === 'line') this.hideCursorBox();
-    else if (this.options.followCursor) this.scrollToCursor();
+    // The band shows where you are, in both layouts: the cursor stays, unseen, for knowing which notes are due
+    // and for keeping the page scrolled to them.
+    this.hideCursorBox();
+    if (this.options.layout !== 'line' && this.options.followCursor) this.scrollToCursor();
   }
 
   /**
@@ -436,8 +450,9 @@ export class ScoreView {
   }
 
   /**
-   * Colour how a due note went: `perfect` gold, `hit` green, `close` (right, but early or late) green with a
-   * smaller swell and its word in the timing colour, `missed` red by default. Played notes swell for a moment, so
+   * Colour how a due note went: `hit` green; `perfect` green too, with a gold sparkle (a glint and a small gold cloud)
+   * and its word in gold (drawn gold with `goldPerfect`); `close` (right, but early or late) green with a smaller swell
+   * and its word in the timing colour; `missed` in the `missed` colour. Played notes swell for a moment, so
    * they're seen as they happen: the right note is told by the colour, the timing by the word. `beat` and `midi` are the note's
    * in the score; on a written-out loop the mark goes on the round the cursor is in. The marks stay
    * until `clearNoteMarks()` or the sheet is redrawn. `label` ("Perfect!", "A bit early") is written
@@ -447,8 +462,9 @@ export class ScoreView {
     const drawn = this.drawnNoteAt(beat, midi);
     if (!drawn) return;
     const { heads } = drawn;
-    const colour = this.options.colors[mark];
-    if (mark !== 'missed') this.floatUp(heads[0]!, colour, label, mark === 'close' ? this.options.colors.timing : colour);
+    const colour = this.markColour(mark);
+    const word = mark === 'close' ? this.options.colors.timing : mark === 'perfect' ? this.options.colors.perfect : colour;
+    if (mark !== 'missed') this.floatUp(heads[0]!, colour, label, word);
     for (const el of heads) {
       this.colour(el, colour);
       if (mark !== 'missed') swell(el, SWELL[mark]);
@@ -467,7 +483,7 @@ export class ScoreView {
     type Tied = { NoteTie?: { Notes?: Tied[] }; Length?: { RealValue: number } };
     let source = drawn.note.sourceNote as unknown as Tied;
     let at = beat;
-    const colour = this.options.colors[mark];
+    const colour = this.markColour(mark);
     for (let guard = 0; guard < 16; guard++) {
       const notes = source.NoteTie?.Notes;
       const next = notes?.[notes.indexOf(source) + 1];
@@ -507,7 +523,13 @@ export class ScoreView {
     entry.marks.set(midi, mark);
     if (entry.marks.size < entry.notes) return;
     const worst = (['missed', 'close', 'hit', 'perfect'] as const).find((m) => [...entry.marks.values()].includes(m))!;
-    for (const el of [stem, flag, ...dots]) if (el) this.colour(el, this.options.colors[worst], true);
+    for (const el of [stem, flag, ...dots]) if (el) this.colour(el, this.markColour(worst), true);
+  }
+
+  /** A mark's colour: a perfect note is green like any right note (its gold is the sparkle), unless `goldPerfect`. */
+  private markColour(mark: NoteMark): string {
+    const c = this.options.colors;
+    return mark === 'perfect' && !this.options.goldPerfect ? c.hit : c[mark];
   }
 
   /** Colour a drawn element, remembering its colour for `clearNoteMarks`. */
@@ -656,7 +678,8 @@ export class ScoreView {
   private light(beat: number): void {
     const style = this.options.lightNotes;
     if (!style) return;
-    const want = new Set<Element>();
+    // Each part lit, in its hand's colour (orange or blue), whether the notes are drawn by hand or in black.
+    const want = new Map<Element, string>();
     const notes = this.byStart;
     for (let i = 0; i < notes.length && notes[i]!.start <= beat + 1e-6; i++) {
       const n = notes[i]!;
@@ -664,7 +687,8 @@ export class ScoreView {
       if (end <= beat + 1e-6) continue;
       let drawn = this.drawnNoteAt(n.start, n.pitch.midi);
       if (!drawn) continue;
-      for (const el of this.partsOf(drawn)) want.add(el);
+      const glow = n.hand === 'left' ? this.options.colors.leftHand : this.options.colors.rightHand;
+      for (const el of this.partsOf(drawn)) want.set(el, glow);
       // Tied on: each tied note (with its tie) lights as its own written time comes, until the sound ends.
       type Tied = { NoteTie?: { Notes?: Tied[] }; Length?: { RealValue: number } };
       let source = drawn.note.sourceNote as unknown as Tied;
@@ -677,14 +701,14 @@ export class ScoreView {
         if (at > beat + 1e-6) break;
         const tied = this.drawnNoteAt(at, n.pitch.midi, drawn.bar);
         if (!tied) break;
-        for (const el of this.tiesBetween(drawn, tied)) want.add(el);
-        for (const el of this.partsOf(tied)) want.add(el);
+        for (const el of this.tiesBetween(drawn, tied)) want.set(el, glow);
+        for (const el of this.partsOf(tied)) want.set(el, glow);
         drawn = tied;
         source = next;
       }
     }
     for (const el of [...this.litEls]) if (!want.has(el)) this.unlightEl(el);
-    for (const el of want) if (!this.litEls.has(el) && !this.markedEls.has(el)) this.lightEl(el, style);
+    for (const [el, glow] of want) if (!this.litEls.has(el) && !this.markedEls.has(el)) this.lightEl(el, style, glow);
   }
 
   /** A drawn note's parts that light with it: heads, stem, flag, dots and sharps or flats, and a beam it ends. */
@@ -777,10 +801,10 @@ export class ScoreView {
     return copy;
   }
 
-  private lightEl(el: Element, style: 'glow' | 'colour'): void {
+  private lightEl(el: Element, style: 'glow' | 'colour', glow: string): void {
     const s = (el as unknown as HTMLElement).style;
     if (!s) return;
-    const lit = this.options.colors.lit;
+    const lit = style === 'glow' ? glow : this.options.colors.lit;
     s.transition = 'fill 0.25s, stroke 0.25s, filter 0.25s, opacity 0.25s';
     if (el.classList?.contains('pianomg-beam-copy')) s.opacity = '1';
     if (style === 'colour') {
@@ -1245,15 +1269,7 @@ export class ScoreView {
   private slideTo(beat: number): void {
     const svg = this.svg();
     if (!svg || this.barEnds.length === 0) return;
-    let i = 0;
-    while (i + 1 < this.drawn.length && this.drawn[i + 1]!.start <= beat + 1e-9) i++;
-    const bar = this.drawn[i]!;
-    const end = this.barLefts[i + 1] ?? this.barEnds[i] ?? 0;
-    const left = this.barLefts[i] ?? end;
-    // Across each bar from where its notes start to where the next bar's start: bars are drawn in proportion to
-    // their length, so the speed holds steady. A time or key change at the start of a bar is passed during the
-    // bar before, rather than jumped.
-    const x = left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left) + this.offset;
+    const x = this.steadyX(beat) + this.offset;
     const scale = UNIT * this.osmd.Zoom;
     // To whole device pixels, so the moving music stays sharp rather than being drawn between pixels.
     const ratio = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
@@ -1263,8 +1279,42 @@ export class ScoreView {
     svg.style.transform = `translateX(${shift}px)`;
   }
 
-  /** The line layout: measure the drawn bars and notes, for a steady slide that brings each note to the line on time. */
+  /** The drawn bar playing at `beat` (an index into `drawn`). */
+  private barAt(beat: number): number {
+    let i = 0;
+    while (i + 1 < this.drawn.length && this.drawn[i + 1]!.start <= beat + 1e-9) i++;
+    return i;
+  }
+
+  /**
+   * Where the marker is at `beat`, at a steady pace (units, before `offset`): across each bar from where its notes
+   * start to where the next bar's notes start on the same line (or its own end, at the end of a line). Bars are
+   * drawn in proportion to their length, so the speed holds steady; a time or key change at the start of a bar is
+   * passed during the bar before, rather than jumped.
+   */
+  private steadyX(beat: number): number {
+    const i = this.barAt(beat);
+    const bar = this.drawn[i]!;
+    const end = this.barRight(i);
+    const left = this.barLefts[i] ?? end;
+    return left + ((beat - bar.start) / Math.max(1e-6, bar.duration)) * (end - left);
+  }
+
+  /** Where bar `i`'s stretch ends: the next bar's notes on the same line, or its own end at the end of a line. */
+  private barRight(i: number): number {
+    const sameLine = this.barTops[i + 1] !== undefined && Math.abs(this.barTops[i + 1]! - (this.barTops[i] ?? 0)) < 0.5;
+    return (sameLine ? this.barLefts[i + 1] : undefined) ?? this.barEnds[i] ?? 0;
+  }
+
+  /**
+   * Measure the drawn bars and notes (both layouts), for a marker that moves at a steady pace and meets each note
+   * near its time: where each bar's notes start and end, its line's height, and how far the notes sit from the
+   * steady pace.
+   */
   private measureLine(): void {
+    this.barTops = [];
+    this.barHeights = [];
+    this.svgAt = null;
     this.barEnds = [];
     this.barLefts = [];
     this.offset = 0;
@@ -1273,13 +1323,15 @@ export class ScoreView {
     for (const box of boxes) {
       this.barLefts[box.measureIndex] = box.x + box.signs;
       this.barEnds[box.measureIndex] = box.x + box.width;
+      this.barTops[box.measureIndex] = box.y;
+      this.barHeights[box.measureIndex] = box.height;
     }
     // How far notes usually sit from where a steady line would put them: the play line meets them there.
     const list = (this.osmd.GraphicSheet?.MeasureList ?? []) as unknown as GraphicalMeasureLike[][];
     const gaps: number[] = [];
     list.forEach((staves, index) => {
       const bar = this.drawn[index];
-      const end = this.barLefts[index + 1] ?? this.barEnds[index];
+      const end = this.barEnds[index] === undefined ? undefined : this.barRight(index);
       const left = this.barLefts[index];
       if (!bar || end === undefined || left === undefined) return;
       for (const measure of staves) {
@@ -1308,11 +1360,6 @@ export class ScoreView {
    */
   private placePlayLine(): void {
     const line = this.options.layout === 'line';
-    if (!line) {
-      this.playLineElement?.remove();
-      this.playLineElement = undefined;
-      return;
-    }
     let el = this.playLineElement;
     if (!el || !el.isConnected) {
       el = this.container.ownerDocument.createElement('div');
@@ -1324,23 +1371,57 @@ export class ScoreView {
     if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
     // As wide as this piece needs, so every note meets it comfortably inside (notes in a bar are spaced for reading,
     // not by time, so at a steady speed they sit a little ahead or behind): the furthest any note drifts, either
-    // side, plus a notehead and a half. At least a beat; at most four (a guard against an oddly drawn piece).
-    const zoom = UNIT * this.osmd.Zoom;
-    const beat = (LINE_BAR_WIDTH / 4) * zoom;
-    const bandWidth = Math.min(4 * beat, Math.max(beat, 2 * (this.drift + BAND_MARGIN) * zoom));
+    // side, plus about two noteheads. At least a beat; at most four (a guard against an oddly drawn piece).
+    const bandWidth = this.bandWidth();
     Object.assign(el.style, {
       position: 'absolute',
+      // The line layout's band stands still, full height, while the music slides under it; the page layout's moves
+      // along each line of music (placed by `placePageBand`), the same band in the same grey.
       top: '0',
-      bottom: '0',
-      left: `${this.options.playLine * 100}%`,
+      bottom: line ? '0' : 'auto',
+      transform: line ? '' : (this.playLineElement?.style.transform ?? ''),
+      left: line ? `${this.options.playLine * 100}%` : '0',
       // A soft band, strongest across the middle, fading at the edges: it says "about here", and the note sounding
       // lights up to say exactly which.
       width: `${bandWidth}px`,
-      marginLeft: `${-bandWidth / 2}px`,
+      marginLeft: line ? `${-bandWidth / 2}px` : '0',
       background: `linear-gradient(90deg, transparent 0%, ${this.options.colors.cursor} 18%, ${this.options.colors.cursor} 82%, transparent 100%)`,
       pointerEvents: 'none',
       zIndex: '1',
     });
+  }
+
+  /** The band's width (px): see `placePlayLine`. */
+  private bandWidth(): number {
+    const zoom = UNIT * this.osmd.Zoom;
+    const beat = (LINE_BAR_WIDTH / 4) * zoom;
+    return Math.min(4 * beat, Math.max(beat, 2 * (this.drift + BAND_MARGIN) * zoom));
+  }
+
+  /**
+   * The page layout's band at `beat`: on the line of music being played, across all its staves, moving at a steady
+   * pace across each bar (as the music does in the line layout), and on to the next line at the end of one.
+   */
+  private placePageBand(beat: number): void {
+    const el = this.playLineElement;
+    const svg = this.svg();
+    if (!el || !svg || this.barEnds.length === 0) return;
+    const i = this.barAt(beat);
+    const top = this.barTops[i];
+    const height = this.barHeights[i];
+    if (top === undefined || height === undefined) return;
+    const scale = UNIT * this.osmd.Zoom;
+    const width = this.bandWidth();
+    // Where the drawing sits in the container (found once per drawing: reading it every frame costs a layout).
+    if (!this.svgAt) {
+      const a = svg.getBoundingClientRect();
+      const b = this.container.getBoundingClientRect();
+      this.svgAt = { x: a.left - b.left, y: a.top - b.top };
+    }
+    const x = this.svgAt.x + (this.steadyX(beat) + this.offset) * scale - width / 2;
+    const y = this.svgAt.y + (top - 1) * scale;
+    el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    el.style.height = `${Math.round((height + 2) * scale)}px`;
   }
 
   /**
@@ -1421,8 +1502,8 @@ export class ScoreView {
       svg.style.transform = '';
       svg.style.willChange = line ? 'transform' : '';
     }
+    this.measureLine();
     if (line) {
-      this.measureLine();
       // Signs at the start of a bar (a time or key change) make the bar before cover more ground: draw that bar
       // narrower by as much, and draw again (once).
       const signs = new Map<number, number>();
