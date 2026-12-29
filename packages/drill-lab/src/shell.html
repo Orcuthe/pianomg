@@ -339,9 +339,10 @@ button:disabled{opacity:.45;cursor:default}
 .villagemap button.spot:hover .piece,.villagemap button.spot:focus-visible .piece,.villagemap .spot.chosen .piece{transform:scale(1.07);filter:drop-shadow(0 0 8px rgba(255,214,120,.9))}
 .villagemap button.spot:hover,.villagemap button.spot:focus-visible,.villagemap .spot.chosen{z-index:5}
 .villagemap button.spot:focus-visible{outline:none}
-/* A wooden sign, hung below each building: a painted board once the picture is made. */
-.villagemap .sign{position:absolute;left:50%;top:100%;transform:translate(-50%,-35%);white-space:nowrap;pointer-events:none;font:700 clamp(12px,1.9vw,19px)/1.15 Almendra,"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;letter-spacing:.02em;color:#fbe9c0;text-shadow:0 1px 0 #2b170a,0 0 3px rgba(0,0,0,.6);padding:4px 12px 5px;border:2px solid #3b2210;border-radius:5px;background:radial-gradient(circle at 6px 50%,#2b1a0e 1.6px,transparent 2.2px),radial-gradient(circle at calc(100% - 6px) 50%,#2b1a0e 1.6px,transparent 2.2px),repeating-linear-gradient(178deg,rgba(255,255,255,.05) 0 2px,rgba(0,0,0,.06) 2px 5px),linear-gradient(#946139,#6e4426);box-shadow:0 2px 4px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,220,170,.35)}
-@media (max-width:560px){.villagemap .sign{display:none}.villagemap .spot.chosen .sign{display:block}.villagemap{margin-bottom:10px}}
+/* A wooden sign, hung below each building: the painted board, or plain wood if it can't load. */
+.villagemap .sign{position:absolute;z-index:6;transform:translate(-50%,-35%);transition:filter .15s;white-space:nowrap;pointer-events:none;font:700 clamp(12px,1.9vw,19px)/1.15 Almendra,"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;letter-spacing:.02em;color:#fbe9c0;text-shadow:0 1px 0 #2b170a,0 0 3px rgba(0,0,0,.6);padding:4px 12px 5px;border:2px solid #3b2210;border-radius:5px;background:url(art/sign-board.webp) center/100% 100% no-repeat,linear-gradient(#946139,#6e4426);padding:7px 18px 8px;border:0;border-radius:3px;box-shadow:0 3px 5px rgba(0,0,0,.45)}
+.villagemap .sign.lit,.villagemap .sign.chosen{filter:brightness(1.2) drop-shadow(0 0 6px rgba(255,214,120,.8))}
+@media (max-width:560px){.villagemap .sign{display:none}.villagemap .sign.chosen{display:block}.villagemap{margin-bottom:10px}}
 .placebanner{margin:10px 0 6px;border-radius:14px;overflow:hidden;line-height:0}
 .placebanner .backdrop{width:100%;aspect-ratio:16/5;max-height:200px;object-fit:cover;object-position:50% 60%;display:block}
 .forger .bubble{position:relative;flex:1;background:light-dark(#fff8e8,#2e2a22);border:2px solid light-dark(#e2cfa0,#5c5240);border-radius:14px;padding:8px 14px;font-size:18px;line-height:1.4}

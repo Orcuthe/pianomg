@@ -28,14 +28,17 @@ been made.
 | Group | Files |
 | --- | --- |
 | Village ground and pieces | village-ground, village-forge, village-tower, village-lab, village-golemyard, village-mine, village-observatory, village-roost, village-well, village-road, village-dash, village-wall, village-wall-1 to village-wall-4 (the wall as it grows) |
-| Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost |
+| New places (stand in the village until their games are built) | village-tavern, village-mill, village-market |
+| Village life (scenery) | deco-cottage-1 to deco-cottage-4, deco-orchard, deco-haycart, deco-barrels, deco-lamp |
+| Villagers and animals | folk-baker, folk-water, folk-bench, folk-children, folk-goat, folk-chickens, folk-cat, folk-horsecart |
+| Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost, place-tavern, place-mill, place-market |
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
-| Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright |
+| Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright, char-bandleader, char-miller |
 | Faces (for speech bubbles) | face-forger, face-mage, face-alchemist and one for every other character: square crops of the character pictures |
 | Dragons | dragon-1, dragon-2, dragon-3 |
 | Items | item-sword, item-battleaxe, item-roundshield, item-helmet, item-bow, item-potion-red, item-potion-violet, item-potion-blue, item-goldpurse, item-starshard, item-ore, item-gems, item-wallstone |
 | Raiders | raider-boulder, raider-ogre, raider-vulture |
-| Frames, badge and title | frame-spellbook, frame-parchment, badge-title, title |
+| Frames, badge, sign and title | frame-spellbook, frame-parchment, badge-title, sign-board (the blank board the village's signs are lettered on), title |
 | App icon | icon (512 WebP), icon-1024 (PNG, for the app stores) |
 
 ## Where the game uses them
