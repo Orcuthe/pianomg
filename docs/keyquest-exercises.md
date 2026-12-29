@@ -25,7 +25,7 @@ Environments are fantasy only: forest, sea, mountains and desert ruins to begin 
 
 The village offers exercises for general piano playing on material tied to no piece. A quest offers exercises for learning its piece: some are its own (the key bits, the gate trials, the finale); others are visits to a village place from inside the quest, such as the smith forging the key the quest needs. On a visit the place, its screens and its rules are the same; only the material (the piece's notes) and the reward (the quest's item) change.
 
-The plan of 7 December kept the village mainly for reading notes and rhythm. Since 29 December the village has the Mage's Tower too, and this catalogue proposes village games for more of the general skills below (see "To agree").
+The village is for every skill that applies to every piece, not only reading notes and rhythm (agreed 29 December 2026; the plan of 7 December named notes and rhythm because they were the only such games then). It now has the Mage's Tower, and is to gain village games for the other general skills below.
 
 Still to decide when quests are built (from the plan):
 
@@ -46,11 +46,11 @@ The fifteen skills a pianist needs, from the skills review. Each one is covered 
 | Steady pulse | Keeping an even beat, not speeding up in easy bits or slowing in hard ones | New exercise | Exercise 2, the later stages of the Golem Yard |
 | Knowing the keyboard | Finding keys by feel and landmark without looking down; moving hand positions | New exercise | Exercise 6, the Portal Circle |
 | Technique | Even, controlled fingers; scales and arpeggios; thumb-under; smooth and detached playing | New exercise | Exercise 5, the Dragon Roost. Relaxed hands still need a teacher |
-| Hand coordination | Hands together, and hands doing different jobs | New exercise | Exercise 7, the Forge's two-handed mode; PianOMG's trail; Hands together on quests |
+| Hand coordination | Hands together, and hands doing different jobs | New exercise | Exercise 7, the Forge's two-handed mode; PianOMG's trail; the Hands together stage on quests |
 | Sight-reading | Playing something new at first sight, reading ahead, not stopping to fix | New exercise | Exercise 4, the Mine Rails |
 | The ear | Hearing and copying back, spotting mistakes, telling major from minor | New exercise | Exercise 8, the Sphinx and the Mimic |
 | Understanding the music | Keys, chords, phrases, repeats, sections | Quest only | Finding the repeats on quests; PianOMG's piece card |
-| Expression | Loud and soft, smooth and detached, shaping a phrase, pedal | New exercise | Exercise 9, the Troll Bridge (digital piano only). Pedal later |
+| Expression | Loud and soft, smooth and detached, shaping a phrase, pedal | Not planned yet | Left to the pupil and teacher (agreed 29 December): the app needn't teach and test everything. Smooth and detached are in exercise 5 |
 | Fingering | Choosing and keeping to good fingers | App can't judge | Shown in the music, not judged: the app can't see fingers |
 | Memory | Playing without the music | Not planned yet | Optional; cold starts on quests help |
 | Practising well | Small chunks, slow first, fixing the hard bit rather than playing from the top | Covered now | Built into PianOMG's trail and the shape of each quest |
@@ -74,14 +74,14 @@ From the plan's "Mini-games in quests", with the quest-only stages it names.
 | Key Dash | Speed reading of the piece's notes | Exists; seeded |
 | Rhythm tap | The rhythm before the notes | Built in the village as the Crystal Caves; becomes exercise 1 |
 | Join the joins | Last bar onto beat 1 of the next section | New |
-| Hands together | Blocked chords, then slow and steady | New |
+| Hands together | Blocking (exercise 3 on the piece's hand positions), then a slow two-handed run | A quest stage made of other exercises, not an exercise of its own (agreed 29 December) |
 | The climb | Speed ladder, sprints, cold starts | New |
 | Side trial | A few tricky bars | New |
 | The finale | Perform | New |
 
 ### New exercises (proposed 29 December)
 
-Nine new exercises cover the skills marked New exercise above; the tenth, the chase, is built. Steady pulse was only a gap in the review; it is proposed here as an exercise of its own.
+Eight new exercises cover the skills marked New exercise above, the chase is built, and the backward chase reuses it for long passages. Steady pulse is its own exercise, so a quest can use it alone, but in the village it is the later stages of the Golem Yard, not a building of its own (agreed 29 December). Loud and soft was proposed and dropped (29 December).
 
 | # | Exercise | Skill | What the pupil does | Judged on | Gets harder by | Input |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -93,8 +93,8 @@ Nine new exercises cover the skills marked New exercise above; the tenth, the ch
 | 6 | Keyboard geography | Knowing the keyboard | Jumps between far-apart notes, eyes on the screen | Right note, time to land | Wider jumps, less warning | Any |
 | 7 | Hands apart | Hand coordination | Left hand keeps a steady pattern while the right plays a rhythm | Both hands in time | Busier right hand, then left-hand patterns that move | Any |
 | 8 | By ear | The ear | Copies a short tune heard but not shown; later finds the one wrong note in a replay | Notes and rhythm copied | Longer tunes, wider range, then spot the difference | Any |
-| 9 | Loud and soft | Expression | Plays a passage at the loudness asked for, including getting louder or softer | How hard keys are struck; pedal later | Finer steps between loud and soft | MIDI only |
 | 10 | Echo and chase (built) | Learning a passage | Watches a passage played, copies it, then outruns a chaser in rounds getting faster | Notes right, ahead of the chaser, Great at full speed | Rounds speed up to the real tempo | Any |
+| 11 | Backward chase | Learning a long passage | Learns the last chunk as a chase, then the chunk before joined on to it, and so on back to the start | As the chase, over the joined chunks | More chunks; the rounds speed up as in the chase | Any |
 
 ## Ways to learn a piece
 
@@ -105,12 +105,12 @@ The nineteen techniques teachers use to learn a piece, from the skills review, r
 | Listen and look first | Hear it; find repeats, sections, the key and the hard bits | Quest only | PianOMG's Listen and piece card; the preview map; finding the repeats as a puzzle |
 | Rhythm alone | Tap the rhythm before learning the notes | Quest only | Rhythm tap: exercise 1 on the piece's own rhythm |
 | Notes alone | Right notes, with the timing set aside | Covered now | Wait for Me, At My Own Pace |
-| Hands separately, then together | Each hand alone, then both, often slowly | Covered now | PianOMG's trail; Hands together |
+| Hands separately, then together | Each hand alone, then both, often slowly | Covered now | PianOMG's trail; the Hands together stage |
 | Small chunks | A bar or phrase at a time | Covered now | Copy Me, two bars at a time |
 | Joining chunks | Practise across the join so no seams show | Covered now | Joins on the trail; Join the joins |
 | Slow, then faster | Step the speed up to full | Covered now | The speed ladder; spell rounds |
-| Backward chaining | Learn the end first, then add the bar before, so you always finish on what you know best | Quest only | A new exercise |
-| Blocking | Play the notes under one hand position together as a chord, to learn the shapes and the moves | Quest only | Exercise 3 on the piece's own hand positions; Hands together starts with it |
+| Backward chaining | Learn the end first, then add the bar before, so you always finish on what you know best | Quest only | Exercise 11, the backward chase: the usual exercise for long tricky passages (agreed 29 December) |
+| Blocking | Play the notes under one hand position together as a chord, to learn the shapes and the moves | Quest only | Exercise 3 on the piece's own hand positions; the Hands together stage starts with it |
 | Rhythm variations | Play a run long-short, then short-long, then straight, to even it out | Quest only | A new exercise |
 | Isolate the tricky bit | Loop the hard spot until it's right three times running | Covered now | Loop; spells; side trials |
 | Cold starts | Start cleanly from any bar without a run-up | Quest only | The climb; exercise 6 on the piece |
@@ -119,7 +119,7 @@ The nineteen techniques teachers use to learn a piece, from the skills review, r
 | Melody or bass alone | Hear and play the main line to understand its shape | Covered now | Listen with one hand muted |
 | Spot the difference | Hear the passage with a deliberate mistake and find it | Quest only | Exercise 8 on the piece |
 | Play-through without stopping | The whole piece, keeping going after slips | Quest only | Exercise 4 on the whole piece; the finale |
-| Add the expression | Loud and soft, smooth and detached, once the notes are secure | Quest only | Exercise 9 on the piece's own markings |
+| Add the expression | Loud and soft, smooth and detached, once the notes are secure | Not planned yet | Left to the pupil and teacher |
 | Spaced repetition | Come back to a learnt section on later days to keep it | Quest only | Spaced refreshers at camp |
 
 ## Costumes
@@ -143,7 +143,6 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | The lantern trail | Light the lamps along the way (built) | Forest, ruins |
 |  | The rune lock | Sound the runes in order (built) | Ruins, mountains |
 |  | The creature's call | Answer a shy creature's song to win its trust (built) | Forest, mountains, sea |
-|  | The bridge | Build a bridge from the far bank (rare; quests only) | Any |
 |  | The Wandering Wizard | A wizard teaches a spell, a phrase at a time | Any |
 |  | The Druid's Charm | A druid teaches a charm among the trees | Forest |
 |  | The Siren's Song | A sea-singer teaches a song | Sea |
@@ -180,7 +179,7 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | Row and Steer | Steer and row at once (proposed) | Sea |
 |  | The Drawbridge | Turn its two cranks together (proposed) | Ruins |
 |  | Reins and Brake | Drive a cart down the pass (proposed) | Mountains |
-| Hands together | The Loom | Weave two threads into one cloth | Any |
+| Hands together (quest stage) | The Loom | Weave two threads into one cloth | Any |
 |  | Haul Both Sails | Raise two sails at once | Sea |
 |  | Turn the Twin Dials | Open a two-handed lock | Ruins, mountains |
 | By ear (and spot the difference) | The Sphinx and the Mimic | Answer the Sphinx's riddle by ear; find the Mimic's false note (proposed) | Village |
@@ -188,10 +187,6 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | The Guiding Birdsong | Follow the birds' tune to the path (proposed) | Forest |
 |  | The Cavern Echo | Answer the echoes (proposed) | Mountains |
 |  | The Haunted Music Box | Find its ghostly wrong note (proposed) | Ruins |
-| Loud and soft | The Troll Bridge | Tiptoe past the sleeping troll, then shatter the ice (proposed) | Village |
-|  | The Sleeping Giant | Creep past quietly (proposed) | Mountains |
-|  | The Whale's Call | Call a whale up from the deep (proposed) | Sea |
-|  | The Stone Guardian | Wake it gently (proposed) | Ruins |
 | The Forge (piece's notes) | The Rune-Key | Forge the key that opens the way | Forest, mountains, ruins |
 |  | The Anchor | Forge a new anchor | Sea |
 |  | The Scarab Key | Cast the key to the tomb door | Ruins |
@@ -224,8 +219,15 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | The Trapdoor Halls | Fall into a hall and play your way out | Ruins, mountains |
 |  | The Portal | A portal drops you into the piece at a landmark bar | Any |
 |  | The Torn Map | Start from whichever piece of the map you find (proposed) | Any |
-| Backward chaining | Back to Camp | Retrace your footprints from the end (proposed) | Forest, mountains |
-|  | The Scroll | Unroll a scroll from its end (proposed) | Any |
+| Backward chase | Back to Camp | Retrace your footprints from the end of the trail, a stretch further each time (the usual costume) | Forest, mountains |
+|  | The Bridge | Build a bridge from the far bank, plank by plank (rare) | Any |
+|  | The Labyrinth Thread | Follow the thread back from the heart of the maze to the door | Ruins |
+|  | The Anchor Chain | Haul the chain up link by link from the anchor | Sea |
+|  | The Summit Steps | Cut steps down from the summit to the valley | Mountains |
+|  | The Beacon Chain | Light the beacons from the castle back to the border | Mountains, forest |
+|  | The Unwoven Tapestry | Reweave it from the last thread backwards | Any |
+|  | The Homing Birds | Each bird released flies back to the one before | Forest |
+|  | The Scroll | Unroll a scroll from its end | Any |
 | Rhythm variations | The Goblin Bard | Copy the bard's teasing versions of the run (proposed) | Any |
 |  | The Smuggler's Knock | Coded knocks, long-short and short-long (proposed) | Sea |
 |  | The Woodland Fair | Dance the run in different steps (proposed) | Forest |
@@ -283,23 +285,25 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 | The Portal Circle | Waystones | Open market stalls from far-off lands, each selling that environment's clothes and accessories |
 | The Forge | Weapons, from metals and blueprints | As now |
 | The Sphinx | Riddle clues | Enough clues open the Sphinx's vault, which holds a rare item |
-| The Troll Bridge | Troll trinkets | Odd hats, amulets and charms the troll hands over once won round |
 | The Mage's Tower | Spells | Magic points and titles, as now |
 | The Alchemy Lab | Potions | As now |
 
 **On quests**, the main reward is progress along the trail towards finishing the piece. Quests also pay gold, metal and scraps as in the village, plus things only quests give: a named weapon or relic, a trophy for the village square, and the piece's spells. Proposed on 29 December: each quest game also pays a smaller share of its exercise's special reward, so learning a piece still builds the dragon, the weapons and the rest. A trial skipped by passing a benchmark or gate pays in full, with a small bonus. A trial simply skipped pays nothing, so the easy rewards of doing it are the reason not to.
 
+## Agreed on 29 December 2026
+
+- The village is for every skill that applies to every piece; quests are for the piece.
+- Hands together is a quest stage (blocking, then a slow two-handed run), not an exercise of its own; blocking belongs to reading by shape; hands doing different jobs (exercise 7) stays a village game.
+- Backward chaining (the backward chase) is the usual exercise for long tricky passages, with Back to Camp as its usual costume and the bridge as a rare one; more costumes are listed above.
+- Steady pulse is its own exercise in the catalogue, but in the village it is the later stages of the Golem Yard.
+- Loud and soft is dropped: the app needn't teach and test everything, and it is easy to learn without it.
+
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
-- [ ] The new exercises: any to drop, merge or add?
-- [ ] What the village is for: notes and rhythm only (the plan of 7 December), or village games for the other general skills too (proposed)
-- [ ] Whether steady pulse is its own exercise or a later stage of rhythm reading
-- [ ] How Hands together (blocked chords, then slow and steady), blocking and exercise 7 (hands doing different jobs) fit together
-- [ ] Loud and soft needs a digital piano: keep it, knowing microphone users can't play it?
-- [ ] The usual costume for backward chaining, with the bridge as its rare one
-- [ ] Memory and key signatures: leave for later, or plan now?
-- [ ] The village game for each exercise
-- [ ] The special reward for each village game, and whether gold should be capped per day
-- [ ] Whether quest games pay a share of special rewards, beside the quest's own item
-- [ ] Which to build first: the Mine Rails and the Golem Yard were suggested, as they replace the Crystal Caves
+- [ ] Key signatures (proposed: add them to the existing note games now) and memory (proposed: later)
+- [ ] Gold for practice (proposed: tapered after about 20 minutes a day rather than capped)
+- [ ] Whether quest games pay a small share of special rewards, beside the quest's own item (proposed: yes)
+- [ ] The special reward for each village game; waystones may overlap with gold buying clothes (alternative: they unlock new quest environments)
+- [ ] The village game for each exercise; the Portal Circle is the least vivid
+- [ ] Which to build first (proposed: the Golem Yard, replacing the Crystal Caves, then the Mine Rails)
