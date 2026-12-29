@@ -648,3 +648,16 @@ describe('late notes', () => {
     expect(player.takeLateness()).toEqual({ notes: 0, worst: 0 });
   });
 });
+
+describe('pauses', () => {
+  it('leaves the click silent while a note is held under a pause', () => {
+    // Bar 2 held: beats 4 to 8 at two-thirds speed.
+    const held = { ...score, holds: [{ start: 4, end: 8 }], tempos: [{ start: 0, bpm: 120 }, { start: 4, bpm: 80 }, { start: 8, bpm: 120 }] };
+    const p = new PracticePlayer(held, { clock, instrument: piano, metronome, ticker, lookahead: 0.15, startDelay: 0.05 });
+    p.setMetronome(true);
+    p.play();
+    advanceTo(6);
+    // Bar 1's four clicks, then only the held bar's first beat (at 2.05 s), and nothing until the end.
+    expect(metronome.clicks.map(([t]) => t)).toEqual([0.05, 0.55, 1.05, 1.55, 2.05]);
+  });
+});
