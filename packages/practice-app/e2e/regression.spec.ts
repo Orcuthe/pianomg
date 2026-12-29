@@ -527,7 +527,8 @@ test.describe("KeyQuest's painted art", () => {
     await expect(map.locator('[data-opens=toForge]')).toHaveCount(1);
     await expect(map.locator('[data-opens=toTower]')).toHaveCount(1);
     await expect(map.locator('[data-opens=toYard]')).toHaveCount(1);
-    await expect(map.locator('[data-opens=toMine]')).toHaveCount(0);
+    await expect(map.locator('[data-opens=toMine]')).toHaveCount(1);
+    await expect(map.locator('[data-opens=toObservatory]')).toHaveCount(0);
     await map.locator('[data-opens=toForge]').click();
     await expect(page.locator('#forgeScreen')).toBeVisible();
     await expect(page.locator('#forgeScreen .placebanner img')).toBeVisible();
