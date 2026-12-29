@@ -351,6 +351,25 @@ button:disabled{opacity:.45;cursor:default}
 .forgerpop .card{max-width:560px;width:100%;background:var(--bg,#fff);border-radius:18px;padding:6px 14px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .forgerpop .close{min-width:90px}
 .forger .face svg{width:100%;height:100%}
+.forger .face img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:#3a2a20;box-sizing:border-box}
+/* The painted village map, and the picture at the top of each place (art/). */
+@font-face{font-family:Almendra;font-weight:700;font-display:swap;src:url(art/fonts/almendra-700.woff2) format("woff2")}
+.villagemap{position:relative;aspect-ratio:calc(16*var(--crop-w,100))/calc(9*var(--crop-h,100));margin:8px 0 14px;border-radius:16px;overflow:hidden;background:#4b5a34;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.villagemap .stage{position:absolute;aspect-ratio:16/9}
+.villagemap .ground{position:absolute;inset:0;width:100%;height:100%;display:block}
+.villagemap .spot{position:absolute;transform:translate(-50%,-100%);min-height:0;padding:0;margin:0;border:0;border-radius:0;background:none;display:block;line-height:0;-webkit-tap-highlight-color:transparent}
+.villagemap .spot.still{pointer-events:none}
+.villagemap .spot::before{content:'';position:absolute;left:8%;right:8%;bottom:-2%;height:14%;background:radial-gradient(ellipse at center,rgba(20,14,6,.38),transparent 70%);z-index:-1;pointer-events:none}
+.villagemap .piece{width:100%;height:auto;display:block;transition:transform .15s ease,filter .15s ease;transform-origin:50% 100%}
+.villagemap button.spot:hover .piece,.villagemap button.spot:focus-visible .piece,.villagemap .spot.chosen .piece{transform:scale(1.07);filter:drop-shadow(0 0 8px rgba(255,214,120,.9))}
+.villagemap button.spot:hover,.villagemap button.spot:focus-visible,.villagemap .spot.chosen{z-index:5}
+.villagemap button.spot:focus-visible{outline:none}
+/* A wooden sign, hung below each building: the painted board, or plain wood if it can't load. */
+.villagemap .sign{position:absolute;z-index:6;transform:translate(-50%,-35%);transition:filter .15s;white-space:nowrap;pointer-events:none;font:700 clamp(10px,1.4vw,15px)/1.15 Almendra,"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;letter-spacing:.02em;color:#fbe9c0;text-shadow:0 1px 0 #2b170a,0 0 3px rgba(0,0,0,.6);padding:4px 12px 5px;border:2px solid #3b2210;border-radius:5px;background:url(art/sign-board.webp) center/100% 100% no-repeat,linear-gradient(#946139,#6e4426);padding:5px 12px 6px;border:0;border-radius:3px;box-shadow:0 2px 4px rgba(0,0,0,.45)}
+.villagemap .sign.lit,.villagemap .sign.chosen{filter:brightness(1.2) drop-shadow(0 0 6px rgba(255,214,120,.8))}
+@media (max-width:560px){.villagemap .sign{display:none}.villagemap .sign.chosen{display:block}.villagemap{margin-bottom:10px}}
+.placebanner{margin:10px 0 6px;border-radius:14px;overflow:hidden;line-height:0}
+.placebanner .backdrop{width:100%;aspect-ratio:16/5;max-height:200px;object-fit:cover;object-position:50% 60%;display:block}
 .forger .bubble{position:relative;flex:1;background:light-dark(#fff8e8,#2e2a22);border:2px solid light-dark(#e2cfa0,#5c5240);border-radius:14px;padding:8px 14px;font-size:18px;line-height:1.4}
 .forger .bubble::before{content:"";position:absolute;left:-10px;top:20px;border:8px solid transparent;border-right-color:light-dark(#e2cfa0,#5c5240)}
 .forger .bubble b{display:block;font-size:14px;color:var(--gold);letter-spacing:.04em}

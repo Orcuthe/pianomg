@@ -6,3 +6,5 @@ coverage/
 packages/practice-app/www/
 test-results/
 playwright-report/
+packages/drill-lab/village-preview.jpg
+packages/drill-lab/village-layout.json

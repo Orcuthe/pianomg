@@ -514,6 +514,27 @@ test.describe('one timing check', () => {
   });
 });
 
+test.describe("KeyQuest's painted art", () => {
+  test('the village map loads its pictures, and a building opens its place, with its picture and teacher', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    const map = page.locator('.villagemap');
+    await expect(map).toBeVisible();
+    // Every building's picture loaded (none hidden for failing), and none for a place the game lacks.
+    await expect.poll(() => map.locator('img.piece').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    await expect(map.locator('[data-opens=toForge]')).toHaveCount(1);
+    await expect(map.locator('[data-opens=toTower]')).toHaveCount(1);
+    await expect(map.locator('[data-opens=toYard]')).toHaveCount(1);
+    await expect(map.locator('[data-opens=toMine]')).toHaveCount(0);
+    await map.locator('[data-opens=toForge]').click();
+    await expect(page.locator('#forgeScreen')).toBeVisible();
+    await expect(page.locator('#forgeScreen .placebanner img')).toBeVisible();
+    await expect.poll(() => page.locator('#forgerHall .face img').evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  });
+});
+
 test.describe("KeyQuest's Golem Yard", () => {
   test('the drum falls silent and the golem keeps marching on the pupil\'s beat; stones go into the wall', async ({ page }) => {
     await page.goto(APP);
