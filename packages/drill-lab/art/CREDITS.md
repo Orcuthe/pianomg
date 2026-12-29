@@ -52,3 +52,5 @@ pictures load as needed rather than making the page bigger. `src/art.ts` puts th
 - the teachers' faces in their speech bubbles (so far the Master Forger).
 
 If a picture can't be loaded, the game carries on as before.
+
+`layout.py` lays the village out: each piece is sized from its real height and how far back it stands, matched to the perspective of the ground picture, so the whole village is to one scale. Every piece's ground patch is feathered into the grass.

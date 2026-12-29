@@ -21,5 +21,5 @@ writeFileSync(`${dir}dist/index.html`, html);
 console.log(`drill-lab: wrote dist/index.html (${Math.round(html.length / 1024)} KB)`);
 
 // The painted art (see art/CREDITS.md) sits beside the page, in art/, and loads as it is needed.
-cpSync(`${dir}art`, `${dir}dist/art`, { recursive: true, filter: (f) => !f.endsWith('icon-1024.png') });
+cpSync(`${dir}art`, `${dir}dist/art`, { recursive: true, filter: (f) => !f.endsWith('icon-1024.png') && !f.endsWith('.py') });
 console.log('drill-lab: copied the art into dist/art');
