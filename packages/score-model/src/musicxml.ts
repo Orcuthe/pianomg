@@ -1,7 +1,7 @@
 import { isStep, pitchFromSpelling } from './pitch.js';
 import { buildScore, type RawMeasure, type RawNote } from './build.js';
 import { endingNumbers, jumpWords, playOrder, type BarNav } from './repeats.js';
-import type { Articulation, DynamicMark, Part, Score, TempoMark, TimeSignature, ValidationIssue } from './types.js';
+import type { Articulation, DynamicMark, Hand, Part, Score, TempoMark, TimeSignature, ValidationIssue } from './types.js';
 import { child, children, elements, num, parseXml, path, ScoreParseError, text, type XmlElement } from './xml.js';
 
 /** Noteheads that mean a sound rather than a pitch, such as a finger click or a knock: tapped on any key. */
@@ -131,8 +131,12 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
   const nav: BarNav[] = [];
   /** The ending bracket open at the end of the last bar, if any. */
   let openEnding: number[] | null = null;
+  /** A hand written over a staff's notes ("LH", "R.H.", "m.s."), for when the hands cross: staff → hand. */
+  const handMarks = new Map<number, Hand>();
 
   children(partEl, 'measure').forEach((measureEl, measureIndex) => {
+    /** Staves with a note in this bar: a hand mark lasts until a bar where its staff has none. */
+    const sounding = new Set<number>();
     let pos = 0;
     let maxPos = 0;
     let lastNoteStart = 0;
@@ -216,7 +220,10 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
             if (child(dt, 'coda') && bar.coda === undefined) bar.coda = 'coda';
             for (const w of children(dt, 'words')) {
               const said = (w.textContent ?? '').trim();
-              if (said) words.push({ writtenMeasure: measureIndex, text: said });
+              // A hand mark says which hand plays, not how: it isn't one of the piece's words.
+              const hand = handWord(said);
+              if (hand) handMarks.set(num(el, 'staff') ?? 1, hand);
+              else if (said) words.push({ writtenMeasure: measureIndex, text: said });
             }
             const wedge = child(dt, 'wedge')?.getAttribute('type');
             if (wedge === 'crescendo' || wedge === 'diminuendo') hairpins.push({ writtenMeasure: measureIndex, type: wedge });
@@ -339,6 +346,7 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
           }
 
           const clef = clefs.get(staff) ?? (staff === 1 ? 'G' : 'F');
+          sounding.add(staff);
           notes.push({
             partId,
             pitch: pitchFromSpelling(step, alter, octave),
@@ -347,7 +355,7 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
             duration: beatOf(duration),
             staff,
             voice,
-            hand: staves >= 2 ? (staff === 1 ? 'right' : 'left') : clef === 'F' ? 'left' : 'right',
+            hand: handMarks.get(staff) ?? (staves >= 2 ? (staff === 1 ? 'right' : 'left') : clef === 'F' ? 'left' : 'right'),
             fingering,
             articulations,
             slurs,
@@ -364,6 +372,8 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
       }
     }
 
+    // A hand mark ends with the passage: at a bar where its staff plays nothing.
+    for (const staff of [...handMarks.keys()]) if (!sounding.has(staff)) handMarks.delete(staff);
     if (closeEnding) openEnding = null;
     if (bar.daCapo || bar.dalSegno !== undefined || bar.toCoda !== undefined || bar.fine) hasRepeats = true;
     nav.push(bar);
@@ -391,3 +401,18 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
   });
   return { staves, notes, measures, tempos, dynamics, words, hairpins, hasRepeats, nav };
 }
+
+/**
+ * The hand a word written over the music names, for passages where the hands cross: "LH", "L.H.", "RH",
+ * "R.H. over", and the Italian and French "m.s."/"m.g." (left) and "m.d." (right). Anything else: none.
+ */
+export function handWord(said: string): Hand | undefined {
+  const m = /^\(?\s*(l|r|m\.?\s*s|m\.?\s*g|m\.?\s*d)\.?\s*(h\.?)?\s*\)?(\s+(over|under|sopra|sotto|dessus|dessous))?\s*$/i.exec(said.trim());
+  if (!m) return undefined;
+  const which = m[1]!.toLowerCase().replace(/[.\s]/g, '');
+  // A bare "l" or "r" isn't a hand: "LH"/"RH" need their "H".
+  if ((which === 'l' || which === 'r') && !m[2]) return undefined;
+  if (which === 'l' || which === 'ms' || which === 'mg') return 'left';
+  return 'right';
+}
+

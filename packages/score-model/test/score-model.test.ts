@@ -84,7 +84,13 @@ describe('MusicXML', () => {
   });
 
   it('reads tempo and dynamics', () => {
-    expect(score.tempos).toEqual([{ start: 0, bpm: 116 }]);
+    // The last note's pause slows the music while it's held.
+    expect(score.tempos).toEqual([
+      { start: 0, bpm: 116 },
+      { start: 12, bpm: 116 / 1.5 },
+      { start: 16, bpm: 116 },
+    ]);
+    expect(score.holds).toEqual([{ start: 12, end: 16 }]);
     expect(score.dynamics).toEqual([{ start: 0, measureIndex: 0, mark: 'mf', partId: 'P1' }]);
     expect(score.notes[0]!.velocity).toBeCloseTo(0.6);
   });
