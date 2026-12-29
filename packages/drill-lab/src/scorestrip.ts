@@ -25,7 +25,7 @@ export class ScoreStrip {
   private readonly sheet: HTMLDivElement;
   private tune: Tune | null = null;
   private results = new Map<TuneNote, Result>();
-  /** A rhythm to tap (the Crystal Caves): one line, no clef, quavers beamed. */
+  /** A rhythm to play (the Golem Yard): one line, no clef, quavers beamed. */
   private rhythm = false;
   maxHeight: number | null = null;
   /** Where the line sits across the view. */

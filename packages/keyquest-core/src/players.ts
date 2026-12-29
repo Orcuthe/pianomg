@@ -40,8 +40,10 @@ export interface Player {
   shelf: number;
   /** Traversal: each journey's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
-  /** The Crystal Caves: the rhythm stage and tempo reached. */
+  /** The Golem Yard (saved as `caves`, from when it was the Crystal Caves): the rhythm stage and tempo reached. */
   caves?: RhythmProgress;
+  /** Stones the golem has laid in the village wall. */
+  wall?: number;
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -201,6 +203,7 @@ export function parseSave(data: unknown): Save {
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
       journeys: parseJourneys(p.journeys),
       ...(parseRhythmProgress(p.caves) ? { caves: parseRhythmProgress(p.caves)! } : {}),
+      ...(typeof p.wall === 'number' && p.wall > 0 ? { wall: Math.floor(p.wall) } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
       ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),
