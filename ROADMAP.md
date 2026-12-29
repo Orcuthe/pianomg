@@ -70,6 +70,10 @@ Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai
 
 Build order: one app; starting a piece; (the Bluetooth review, above, comes next); the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
 
+### Exercises, costumes and rewards (draft, 29 December 2026)
+
+A draft catalogue of KeyQuest's games, built from the skills review: [docs/keyquest-exercises.md](docs/keyquest-exercises.md). Every game is a piano exercise in a costume. The exercise is agreed once; the village game and each quest version are costumes, and a quest costume need have nothing to do with the village one. It maps the 15 piano skills and 19 ways of learning a piece to what covers them, proposes nine new exercises (with the Golem Yard replacing the Crystal Caves), and gives each village game gold for genuine practice plus a special reward of its own. Quests pay mainly in trail progress. Still to agree: the list at the end of that document.
+
 ## Next: from the Yousician assessment (December 2026)
 
 Ideas taken from an assessment of how Yousician teaches and measures piano playing. It reads as a second-hand summary, so details are to be checked as we go.
