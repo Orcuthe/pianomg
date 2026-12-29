@@ -38,6 +38,8 @@ export interface PianoSamplerOptions {
 interface Voice {
   source: AudioBufferSourceNode;
   gain: GainNode;
+  /** When it starts (audio clock). */
+  at: number;
 }
 
 /**
@@ -117,12 +119,26 @@ export class PianoSampler implements Instrument {
     source.connect(gain).connect(this.output);
     source.start(start);
     source.stop(releaseAt + this.options.release * 2);
-    const voice = { source, gain };
+    const voice = { source, gain, at: start };
     this.voices.add(voice);
     source.onended = () => {
       this.voices.delete(voice);
       gain.disconnect();
     };
+  }
+
+  /** Take back the notes due to start at or after `time` (not yet sounding), so they can be scheduled again. */
+  cancelFrom(time: number): void {
+    for (const v of this.voices) {
+      if (v.at < time - 1e-4) continue;
+      try {
+        v.source.stop(0);
+      } catch {
+        // already stopped
+      }
+      this.voices.delete(v);
+      v.gain.disconnect();
+    }
   }
 
   stopAll(): void {
@@ -144,6 +160,8 @@ export class MetronomeClick implements Metronome {
   private readonly ctx: BaseAudioContext;
   private readonly output: GainNode;
   private readonly oscillators = new Set<OscillatorNode>();
+  /** When each click or tap starts (audio clock). */
+  private readonly starts = new WeakMap<OscillatorNode, number>();
 
   constructor(ctx: BaseAudioContext, options: { destination?: AudioNode; volume?: number } = {}) {
     this.ctx = ctx;
@@ -168,6 +186,7 @@ export class MetronomeClick implements Metronome {
     osc.start(start);
     osc.stop(start + 0.06);
     this.oscillators.add(osc);
+    this.starts.set(osc, start);
     osc.onended = () => {
       this.oscillators.delete(osc);
       gain.disconnect();
@@ -189,10 +208,24 @@ export class MetronomeClick implements Metronome {
     osc.start(start);
     osc.stop(start + 0.08);
     this.oscillators.add(osc);
+    this.starts.set(osc, start);
     osc.onended = () => {
       this.oscillators.delete(osc);
       gain.disconnect();
     };
+  }
+
+  /** Take back the notes due to start at or after `time` (not yet sounding), so they can be scheduled again. */
+  cancelFrom(time: number): void {
+    for (const osc of this.oscillators) {
+      if ((this.starts.get(osc) ?? 0) < time - 1e-4) continue;
+      try {
+        osc.stop(0);
+      } catch {
+        // already stopped
+      }
+      this.oscillators.delete(osc);
+    }
   }
 
   stopAll(): void {

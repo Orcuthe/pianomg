@@ -19,6 +19,8 @@ export interface ScheduledBacking {
 export interface BackingInstrument {
   play(sound: ScheduledBacking): void;
   stopAll(): void;
+  /** Take back the sounds due to start at or after `time`, so they can be scheduled again. */
+  cancelFrom?(time: number): void;
 }
 
 export type BackingParts = Record<BackingPart, boolean>;
@@ -97,6 +99,10 @@ export class Accompaniment implements BeatTrack {
       if (e.beat >= w.to - EPSILON) break;
       this.send(e, e.beat, w);
     }
+  }
+
+  cancelFrom(time: number): void {
+    this.instrument.cancelFrom?.(time);
   }
 
   stopAll(): void {

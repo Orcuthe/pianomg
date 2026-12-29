@@ -36,6 +36,11 @@ export interface RunLog {
    * velocity 0-127]. Releases: velocity -1.
    */
   played: Array<[number, number, number | null, number]>;
+  /**
+   * The app's own notes that went out late during the run (the device too busy to keep up, so they were heard late
+   * or bunched together), and the latest by how much, in seconds. Absent in recordings made before it was counted.
+   */
+  late?: { notes: number; worst: number };
   /** How it was marked, when it ended. */
   result?: { overall: number; bars: Array<[number, number]>; note?: string };
 }

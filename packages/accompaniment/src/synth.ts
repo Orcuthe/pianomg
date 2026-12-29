@@ -10,6 +10,8 @@ export interface BackingSynthOptions {
 interface Voice {
   sources: AudioScheduledSourceNode[];
   env: GainNode;
+  /** When it starts (audio clock). */
+  at?: number;
 }
 
 /**
@@ -53,6 +55,22 @@ export class BackingSynth implements BackingInstrument {
         return this.snare(s.velocity, t);
       case 'hat':
         return this.hat(s.velocity, t);
+    }
+  }
+
+  /** Take back the notes due to start at or after `time` (not yet sounding), so they can be scheduled again. */
+  cancelFrom(time: number): void {
+    for (const v of this.voices) {
+      if (v.at === undefined || v.at < time - 1e-4) continue;
+      for (const s of v.sources) {
+        try {
+          s.stop(0);
+        } catch {
+          // already stopped
+        }
+      }
+      this.voices.delete(v);
+      v.env.disconnect();
     }
   }
 
@@ -167,7 +185,7 @@ export class BackingSynth implements BackingInstrument {
   // ---- helpers ---------------------------------------------------------------------
 
   private start(sources: AudioScheduledSourceNode[], env: GainNode, t: number, stop: number) {
-    const voice = { sources, env };
+    const voice = { sources, env, at: t };
     for (const s of sources) {
       s.start(t);
       s.stop(stop);

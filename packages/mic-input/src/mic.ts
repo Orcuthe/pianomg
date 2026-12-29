@@ -198,10 +198,12 @@ export class MicInput {
 
   /**
    * Notes the app is playing out loud for the next `seconds`, such as the other hand in play-along,
-   * so the speaker isn't taken for the learner. Headphones avoid the problem altogether.
+   * so the speaker isn't taken for the learner. Headphones avoid the problem altogether. `after`: starting that
+   * many seconds from now, for notes planned ahead.
    */
-  suppress(midis: Iterable<number>, seconds: number): void {
-    this.listener.suppress(midis, this.context.currentTime + seconds);
+  suppress(midis: Iterable<number>, seconds: number, after = 0): void {
+    const now = this.context.currentTime;
+    this.listener.suppress(midis, now + seconds, after > 0 ? now + after : -Infinity);
   }
 
   /**

@@ -246,8 +246,11 @@ export class ListeningSwitch {
         );
         // The app's own notes, played out loud, must not count as the learner's.
         // Until they have reached the microphone (the check measures how long that takes) and died away.
-        audio.onPlay = (n) =>
-          this.mic?.suppress([n.midi], Math.max(0, n.time - (audio.ctx?.currentTime ?? 0)) + n.duration + 0.4 + (this.calibration?.echo?.delay ?? 0));
+        // From when it sounds (notes are planned up to 0.6 seconds ahead), less a little for the clocks' wobble.
+        audio.onPlay = (n) => {
+          const after = Math.max(0, n.time - (audio.ctx?.currentTime ?? 0));
+          this.mic?.suppress([n.midi], after + n.duration + 0.4 + (this.calibration?.echo?.delay ?? 0), after - 0.05);
+        };
       }
       this.mic.latency = this.latency.mic;
       this.mic.calibrate(this.calibration);

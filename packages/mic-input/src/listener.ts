@@ -82,7 +82,8 @@ export class PitchListener {
   private lastOnset = -Infinity;
   private pending: Array<{ at: number; readyAt: number; before: Float32Array; echoBefore: Float32Array | null; strength: number }> = [];
   private expected: number[] = [];
-  private suppressed = new Map<number, number>();
+  /** Notes the app is playing out loud: key → the stretches of clock time [from, until] it sounds. */
+  private suppressed = new Map<number, Array<[number, number]>>();
   private _level = 0;
   /** What the app played, sample for sample with the microphone, when it is passed to `push()`. */
   private reference: Float32Array | null = null;
@@ -139,9 +140,20 @@ export class PitchListener {
     this.expected = [...midis];
   }
 
-  /** Notes the app is playing out loud until `until` (clock seconds), so the speaker isn't mistaken for the learner. */
-  suppress(midis: Iterable<number>, until: number): void {
-    for (const m of midis) this.suppressed.set(m, Math.max(until, this.suppressed.get(m) ?? 0));
+  /**
+   * Notes the app is playing out loud until `until` (clock seconds), so the speaker isn't mistaken for the learner;
+   * from `from`, if they start later (the app plans its notes ahead), so the learner's own notes before then count.
+   */
+  suppress(midis: Iterable<number>, until: number, from = -Infinity): void {
+    for (const m of midis) {
+      const spans = this.suppressed.get(m) ?? [];
+      const overlap = spans.find(([a, b]) => from <= b && until >= a);
+      if (overlap) {
+        overlap[0] = Math.min(overlap[0], from);
+        overlap[1] = Math.max(overlap[1], until);
+      } else spans.push([from, until]);
+      this.suppressed.set(m, spans);
+    }
   }
 
   /**
@@ -295,7 +307,15 @@ export class PitchListener {
         added[k] = Math.max(0, after[k]! - p.before[k]! * 1.1 - app);
       }
       const time = this.timeOf(p.at);
-      for (const [m, until] of this.suppressed) if (until < time) this.suppressed.delete(m);
+      const quiet: number[] = [];
+      for (const [m, spans] of this.suppressed) {
+        const left = spans.filter(([, until]) => until >= time);
+        if (!left.length) this.suppressed.delete(m);
+        else {
+          this.suppressed.set(m, left);
+          if (left.some(([from]) => from <= time)) quiet.push(m);
+        }
+      }
       const notes = detectNotes(added, {
         sampleRate: this.sampleRate,
         size: this.size,
@@ -303,7 +323,7 @@ export class PitchListener {
         maxNotes: this.options.maxNotes,
         sensitivity: this.options.sensitivity,
         expected: this.expected,
-        suppressed: this.suppressed.keys(),
+        suppressed: quiet,
       });
       const velocity = Math.min(1, 0.2 + p.strength);
       const kept = extra > 0 ? this.confirmed(notes.map((n) => n.midi), after, p.before, p.readyAt + extra, p.readyAt + extra + third) : null;
