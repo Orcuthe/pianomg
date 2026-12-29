@@ -242,6 +242,8 @@ export interface ForgeChoice {
    * once the item has been forged Flawless. The item is Master-forged, a little stronger.
    */
   master?: boolean;
+  /** An order in a key (sharps positive, flats negative): the notes are read in the key. Hot forging only. */
+  key?: number;
 }
 
 /** The drill settings for one forging. */
@@ -260,6 +262,7 @@ export function forgeDrill(choice: ForgeChoice, stats: StatsBook): DrillSettings
     ...style,
     timing,
     pool: m.notes(),
+    ...(choice.key && choice.hot && !choice.master ? { key: choice.key } : {}),
     shapes: b.shapes,
     selection: 'adaptive',
     stats,

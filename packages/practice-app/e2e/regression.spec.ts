@@ -565,6 +565,43 @@ test.describe("KeyQuest's Golem Yard", () => {
   });
 });
 
+test.describe("KeyQuest's orders in a key", () => {
+  test('the Forger takes an order in G major: the key signature is drawn, every F is F♯, and the order pays', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { asking(): { midis: number[]; noteIndex: number } | null; play(m: number, t?: number): void; forgeAt(b: string, m: string): void; keyOrder(k: number): void };
+    const hooks = 'keyquestTest';
+    await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.forgeAt('beltknife', 'copper'), hooks);
+    await page.reload();
+    await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.keyOrder(1), hooks);
+    await expect(page.locator('#takeKeyOrder')).toContainText('Take the order in G major');
+    await expect(page.locator('#takeKeyOrder')).toContainText('every F is F♯');
+    await page.click('#takeKeyOrder');
+    await expect(page.locator('#startForge')).toHaveText('Forge it in G major');
+    await page.click('#startForge');
+    await expect(page.locator('#drillScreen')).toBeVisible();
+    // The key signature: one sharp on each stave, and no sign by the notes it covers.
+    await expect.poll(() => page.locator('#stave svg .vf-keysignature').count(), { timeout: 10_000 }).toBe(2);
+    for (let n = 0; n < 200; n++) {
+      const a = await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.asking(), hooks);
+      if (!a) {
+        if (await page.locator('#forgedScreen').isVisible()) break;
+        await page.waitForTimeout(100);
+        continue;
+      }
+      const midi = a.midis[a.noteIndex]!;
+      // Bass F, a landmark in copper, is asked as F♯ in G major: never F.
+      expect(midi % 12).not.toBe(5);
+      await page.evaluate(([h, m]) => (globalThis as unknown as Record<string, Hooks>)[h as string]!.play(m as number), [hooks, midi]);
+      await page.waitForTimeout(150);
+    }
+    await expect(page.locator('#forgedScreen')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#forgedLines')).toContainText('The order in G major: +');
+  });
+});
+
 test.describe("KeyQuest's Mine Rails", () => {
   test('the cart never waits: every note is the pupil\'s, the lantern hides the track ahead, and a slip is counted with the recovery', async ({ page }) => {
     await page.goto(APP);

@@ -70,6 +70,8 @@ export interface EndCondition {
 
 export interface DrillSettings {
   pool: readonly DrillNote[];
+  /** A key signature (sharps positive, flats negative): notes are asked as read in the key. */
+  key?: number;
   shapes?: readonly WeightedShape[];
   selection?: Selection;
   focus?: number;
@@ -226,11 +228,13 @@ export class DrillSession {
       judge: { ...DEFAULT_JUDGE, ...settings.judge },
       end: settings.end ?? {},
       beat: settings.beat ?? false,
+      key: settings.key ?? 0,
     };
     this.stats = settings.stats ?? new StatsBook();
     this.clock = settings.clock ?? Date.now;
     this.generator = new ItemGenerator({
       pool: settings.pool,
+      key: this.settings.key,
       shapes: settings.shapes,
       selection: this.settings.selection,
       focus: settings.focus,

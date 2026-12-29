@@ -1,4 +1,4 @@
-import { drillNote, staffPosition, stepFrom, type Clef, type DrillNote } from './notes.js';
+import { drillNote, inKey, poolInKey, staffPosition, stepFrom, type Clef, type DrillNote, type KeyFifths } from './notes.js';
 import { weightedPick, type Random } from './random.js';
 import type { StatsBook } from './stats.js';
 
@@ -42,6 +42,8 @@ export interface DrillItem {
 
 export interface GeneratorOptions {
   pool: readonly DrillNote[];
+  /** A key signature: every note asked is read in the key (F is F♯ in G major). Default none. */
+  key?: KeyFifths;
   shapes?: readonly WeightedShape[];
   selection?: Selection;
   /** For `weakest`: how many of the weakest notes to work on. Default 5. */
@@ -57,9 +59,10 @@ export class ItemGenerator {
   private last: string | null = null;
   private readonly ranges = new Map<Clef, [number, number]>();
 
-  constructor(private readonly options: GeneratorOptions) {
+  constructor(private options: GeneratorOptions) {
     if (options.pool.length === 0) throw new Error('A drill needs at least one note.');
-    for (const note of options.pool) {
+    if (options.key) this.options = { ...options, pool: poolInKey(options.pool, options.key) };
+    for (const note of this.options.pool) {
       const p = staffPosition(note.pitch);
       const [lo, hi] = this.ranges.get(note.clef) ?? [p, p];
       this.ranges.set(note.clef, [Math.min(lo, p), Math.max(hi, p)]);
@@ -72,7 +75,10 @@ export class ItemGenerator {
     for (let attempt = 0; attempt < 40; attempt++) {
       const { shape } = weightedPick(shapes, (s) => s.weight ?? 1, this.options.random)!;
       const root = this.pickRoot();
-      const item = this.build(shape, root);
+      const built = this.build(shape, root);
+      // Steps and chords are counted on the letters, then read in the key.
+      const key = this.options.key;
+      const item = built && key ? { ...built, notes: built.notes.map((n) => inKey(n, key)) } : built;
       if (item) {
         this.last = root.key;
         return item;
