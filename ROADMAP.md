@@ -154,6 +154,7 @@ What each signal means, the same in the page and scrolling layouts (the falling 
 2. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
 3. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
 4. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
+- **Playing from memory** (KeyQuest, 29 December 2026): left out for now, as exams at these grades don't require it. Idea for later: on replays of a learnt piece the music fades bar by bar ("Play from the fog").
 
 ## To tune after play-testing
 

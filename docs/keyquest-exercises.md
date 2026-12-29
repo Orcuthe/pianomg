@@ -52,7 +52,7 @@ The fifteen skills a pianist needs, from the skills review. Each one is covered 
 | Understanding the music | Keys, chords, phrases, repeats, sections | Quest only | Finding the repeats on quests; PianOMG's piece card |
 | Expression | Loud and soft, smooth and detached, shaping a phrase, pedal | Not planned yet | Left to the pupil and teacher (agreed 29 December): the app needn't teach and test everything. Smooth and detached are in exercise 5 |
 | Fingering | Choosing and keeping to good fingers | App can't judge | Shown in the music, not judged: the app can't see fingers |
-| Memory | Playing without the music | Not planned yet | Optional; cold starts on quests help |
+| Memory | Playing without the music | Not planned yet | Later (agreed 29 December); cold starts, refreshers and the backward chase help |
 | Practising well | Small chunks, slow first, fixing the hard bit rather than playing from the top | Covered now | Built into PianOMG's trail and the shape of each quest |
 | Performing | Playing through to the end, recovering from slips | New exercise | Exercise 4 on quests and the finale: the play-through rewards recovering, not just accuracy |
 
@@ -313,11 +313,11 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Steady pulse is its own exercise in the catalogue, but in the village it is the later stages of the Golem Yard.
 - Loud and soft is dropped: the app needn't teach and test everything, and it is easy to learn without it.
 - Key signatures are added to the existing note games as later stages, with no new building: the Forge (orders "in G major", say), then Key Dash and Defend the Village; the Alchemy Lab diagnoses a forgotten key signature as a mix-up. On quests the piece's own key signature applies. Grade 1 needs one sharp or flat; grade 3 reaches two or three.
+- Memory is left out for now: graded exams at these grades don't require it, and early memorising can mask weak reading. Cold starts, spaced refreshers and the backward chase already build the habits it needs. A later idea, on the roadmap: the music fades bar by bar on replays ("Play from the fog").
 
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
-- [ ] Memory (proposed: later)
 - [ ] Gold for practice (proposed: tapered after about 20 minutes a day rather than capped)
 - [ ] Whether quest games pay a small share of special rewards, beside the quest's own item (proposed: yes)
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
