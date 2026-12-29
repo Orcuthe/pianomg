@@ -157,6 +157,7 @@ import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
 import { INTRO, checklist, forgerPop, forgerSays } from './forger.js';
+import { addBanners, buildVillageMap } from './art.js';
 import { Inputs } from './inputs.js';
 import { KeyStrip } from './keys.js';
 import { GrandStave } from './stave.js';
@@ -615,6 +616,9 @@ $('copyReport').addEventListener('click', async () => {
 });
 
 $('toForge').addEventListener('click', () => show('forge'));
+// The painted village map and the pictures at the top of each place (from art/, beside this page).
+buildVillageMap(document.querySelector('#homeScreen .village')!);
+addBanners();
 $('toGear').addEventListener('click', () => show('gear'));
 $('toDefend').addEventListener('click', () => show('siege'));
 $('toPractice').addEventListener('click', () => show('practice'));

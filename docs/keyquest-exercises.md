@@ -46,7 +46,7 @@ The fifteen skills a pianist needs, from the skills review. Each one is covered 
 | Steady pulse | Keeping an even beat, not speeding up in easy bits or slowing in hard ones | New exercise | Exercise 2, the later stages of the Golem Yard |
 | Knowing the keyboard | Finding keys by feel and landmark without looking down; moving hand positions | New exercise | Exercise 6, the Portal Circle |
 | Technique | Even, controlled fingers; scales and arpeggios; thumb-under; smooth and detached playing | New exercise | Exercise 5, the Dragon Roost. Relaxed hands still need a teacher |
-| Hand coordination | Hands together, and hands doing different jobs | New exercise | Exercise 7, the Forge's two-handed mode; PianOMG's trail; the Hands together stage on quests |
+| Hand coordination | Hands together, and hands doing different jobs | New exercise | Exercise 7, the Water Mill in the village; the Forge's two-handed mode; PianOMG's trail; the Hands together stage on quests |
 | Sight-reading | Playing something new at first sight, reading ahead, not stopping to fix | New exercise | Exercise 4, the Mine Rails |
 | The ear | Hearing and copying back, spotting mistakes, telling major from minor | New exercise | Exercise 8, the Sphinx and the Mimic |
 | Understanding the music | Keys, chords, phrases, repeats, sections | Quest only | Finding the repeats on quests; PianOMG's piece card |
@@ -69,7 +69,7 @@ From the plan's "Mini-games in quests", with the quest-only stages it names.
 | Copy Me | Learning a tricky passage by echo, one hand at a time | Exists in PianOMG; in KeyQuest as the chase (below) |
 | The Forge | The piece's notes and intervals, accuracy first | Exists; seeded with the piece's notes on quests |
 | The Alchemy Lab | The bars' wrong notes and mix-ups, untimed | Exists; seeded |
-| Traversal | One hand over the piece's own music | Exists; plays the real piece |
+| Traversal | One hand over the piece's own music | Exists; plays the real piece. In the village it becomes the Tavern; on quests it has many costumes (agreed 29 December) |
 | Defend the Village | Reading the piece's notes several at a time | Exists; seeded |
 | Key Dash | Speed reading of the piece's notes | Exists; seeded |
 | Rhythm tap | The rhythm before the notes | Built in the village as the Crystal Caves; becomes exercise 1 |
@@ -175,7 +175,8 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 | Keyboard geography | The Portal Circle | Blink between standing stones (proposed; shelved, see "Shelved for more thought") | Village |
 |  | The Rigging Swing | Swing between the ship's ropes (proposed) | Sea |
 |  | The Beacon Towers | Light distant beacons one after another (proposed) | Mountains |
-| Hands apart (two jobs) | The Forge's bellows | Left hand works the bellows, right hand hammers (proposed) | Village |
+| Hands apart (two jobs) | The Water Mill | The left hand keeps the wheel turning with a steady pattern while the right plays the tune; if the left hand stops, so does the wheel (agreed 29 December) | Village |
+|  | The Forge's bellows | Left hand works the bellows, right hand hammers (proposed; set aside for the Water Mill) | Village |
 |  | Row and Steer | Steer and row at once (proposed) | Sea |
 |  | The Drawbridge | Turn its two cranks together (proposed) | Ruins |
 |  | Reins and Brake | Drive a cart down the pass (proposed) | Mountains |
@@ -194,7 +195,11 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | Cure the Withering | Bring a fading glade back to life | Forest |
 |  | Calm the Bewitched Tide | Settle an enchanted sea | Sea |
 |  | Thaw the Frozen Spirit | Warm a spirit trapped in ice | Mountains |
-| Traversal (one hand) | The River Crossing | Step across on the beat | Forest, mountains, ruins |
+| Traversal (one hand) | The Tavern | Play your part with the village band; the crowd claps, stamps and dances, and the room livens up as you keep going (agreed 29 December; replaces Traversal in the village) | Village |
+|  | The River Crossing | Hop from stone to stone across the river, on the beat | Forest, mountains, ruins |
+|  | The Cliff Climb | Climb hold by hold up a cliff face (agreed in principle 29 December) | Mountains |
+|  | Rolling Rocks | Dodge the rocks rolling down at you, in time (agreed in principle 29 December) | Mountains, ruins |
+|  | The Maze Run | Run the maze turn by turn (agreed in principle 29 December) | Ruins, forest |
 |  | Through the Reef | Steer between the rocks | Sea |
 |  | The Ice Bridge | Cross before it cracks | Mountains |
 |  | The Dune Path | Ride the shifting dunes | Ruins |
@@ -271,14 +276,14 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 
 ## Rewards
 
-**In the village**, every game pays gold for genuine practice, and its own special reward for doing well (proposed 29 December). Each special reward feeds a different part of the pupil's progress, so every building is worth visiting.
+**In the village**, every game pays gold for genuine practice, and its own special reward for doing well (proposed 29 December). Each special reward feeds a different part of the pupil's progress, so every building is worth visiting. Rewards change the pupil's character and belongings, never the village picture, which stays the same (agreed 29 December).
 
 - **Gold** is the common currency, paid for real attempts and tapered after 20 minutes so it can't be farmed (see "Agreed"). It buys clothes, armour and accessories.
 - **The special reward** is paid for success and for moving up the game's levels.
 
 | Village game | Special reward | What it does |
 | --- | --- | --- |
-| The Golem Yard | Extra gold, as the golem's builder's wages | The village wall visibly grows as stones are laid |
+| The Golem Yard | Extra gold, as the golem's builder's wages | The wall grows as stones are laid, shown in the Golem Yard itself; the village picture stays the same |
 | The Observatory | Star shards | Enchant weapons and armour so they glow |
 | The Mine Rails | Ore and gems | The materials the Forge needs for unique weapons |
 | The Dragon Roost | The dragon itself | It grows from hatchling to full size and gains colours; it becomes the pupil's companion on quests |
@@ -287,6 +292,9 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 | The Sphinx and the Mimic | Shelved | See "Shelved for more thought" |
 | The Mage's Tower | Spells | Magic points and titles, as now |
 | The Alchemy Lab | Potions | As now |
+| The Tavern | To agree | |
+| The Water Mill | To agree | |
+| The Market | To agree, with its game | |
 
 **On quests**, the main reward is progress along the trail towards finishing the piece. Quests also pay gold, metal and scraps as in the village, plus things only quests give: a named weapon or relic, a trophy for the village square, and the piece's spells. Each quest game also pays its exercise's special reward at the full village rate (agreed 29 December), because practising pieces matters most; learning a piece builds the dragon, the weapons and the rest as fast as village play. A trial skipped by passing a benchmark or gate pays in full, with a small bonus. A trial simply skipped pays nothing, so the easy rewards of doing it are the reason not to.
 
@@ -303,7 +311,7 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 **The ear.** A sphinx sits oddly in a village, is already a desert-ruins Copy Me costume, and the Sphinx and the Mimic is two characters for one building. Whichever is chosen, spot the difference is answered by playing the right note where the wrong one was, so hands stay on the keys. Options to weigh:
 
 - The Songbird Aviary: birds sing tunes to copy; a mockingbird slips in one wrong note. Reward: a collection of birds for an aviary book, perching round the village.
-- The Minstrels' Tavern: a minstrel's tunes to play back to join the tavern band; a rival bard slips in a mistake. Reward: renown, as the band grows and the tavern livens up.
+- The Minstrels' Tavern: a minstrel's tunes to play back to join the tavern band; a rival bard slips in a mistake. Reward: renown, as the band grows and the tavern livens up. (Since 29 December the Tavern is where the village plays along with the band, so this would be a second game in the same building, or set aside.)
 
 ## Agreed on 29 December 2026
 
@@ -318,8 +326,16 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Quest games pay their exercise's special reward at the full village rate (ore for a sight-reading play-through, star shards for reading by shape, and so on), because practising pieces matters more than village play. The quest's own rewards remain trail progress and its unique item; village levels (metals, blueprints, stages) still move only through village play.
 - Build order: the Golem Yard first (replacing the Crystal Caves and reusing its rhythm engine, with steady pulse as its later stages), then the Mine Rails; after them, roughly, key signatures in the note games, the Observatory, then the Dragon Roost.
 
+- **Traversal becomes the Tavern in the village** (29 December, later the same day): playing your part with the music, without stopping, is sound; walking a path was the weak part. In the village, the pupil plays with the village band and the Tavern livens up. On quests the same exercise has many traversal costumes: hopping across stones over a river, climbing a cliff, dodging rocks rolling towards you, running a maze, and more. The game itself may need work too, to be looked at with the Tavern.
+- **The Water Mill** is the village game for hands doing different jobs (exercise 7), in place of the Forge's bellows.
+- **The Market** joins the village. Its game is still to choose: dashing round the stalls felt contrived, so Key Dash stays as it is for now.
+- **The village map** should look lived-in: buildings closer together round the square, with scenery between them (cottages, stalls, villagers, carts, animals), and wooden signs, lettered in a storybook font, for the names. Assembled from separate pictures it never looked like one place, so it is to be one painted picture of the whole village, with tappable areas and signs on top.
+- **The village stays the same** (29 December): it doesn't grow or change as the pupil plays. Progress shows on the pupil's character instead (clothes, armour, gear, titles, companions) and in gold to buy new things. Places not yet built stand in the picture from the start and open when the game has them.
+
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
 - [ ] The village game for each exercise, apart from the two shelved
+- [ ] The Market's game
+- [ ] Whether the Tavern's game needs reworking, beyond its new costume
