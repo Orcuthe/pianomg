@@ -69,6 +69,47 @@ export function naturalsBetween(low: string, high: string, clef?: Clef): DrillNo
   return out;
 }
 
+// ---- Key signatures ----
+
+/**
+ * A key signature as a count of fifths: 1 to 7 sharps (G, D, A, E, B, F♯, C♯ major), 0 for none,
+ * -1 to -7 flats (F, B♭, E♭, A♭, D♭, G♭, C♭ major).
+ */
+export type KeyFifths = number;
+
+const SHARP_ORDER: readonly Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+const FLAT_ORDER: readonly Step[] = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
+const MAJOR_KEYS: Record<number, string> = { [-7]: 'C♭', [-6]: 'G♭', [-5]: 'D♭', [-4]: 'A♭', [-3]: 'E♭', [-2]: 'B♭', [-1]: 'F', 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F♯', 7: 'C♯' };
+
+/** The sharp (+1) or flat (-1) the key signature puts on this letter, or 0. */
+export function keyAlter(fifths: KeyFifths, step: Step): number {
+  if (fifths > 0) return SHARP_ORDER.slice(0, fifths).includes(step) ? 1 : 0;
+  if (fifths < 0) return FLAT_ORDER.slice(0, -fifths).includes(step) ? -1 : 0;
+  return 0;
+}
+
+/** The major key with this signature, such as "G major" or "B♭ major". */
+export const majorKeyName = (fifths: KeyFifths): string => `${MAJOR_KEYS[fifths] ?? 'C'} major`;
+
+/** The key as VexFlow writes it on a stave, such as "G" or "Bb". */
+export const vexKeySpec = (fifths: KeyFifths): string => (MAJOR_KEYS[fifths] ?? 'C').replace('♭', 'b').replace('♯', '#');
+
+/**
+ * A note as read in a key: a plain letter takes the key's sharp or flat (F is F♯ in G major); a note
+ * already written with an accidental keeps it.
+ */
+export function inKey(note: DrillNote, fifths: KeyFifths): DrillNote {
+  if (!fifths || note.pitch.alter !== 0) return note;
+  const alter = keyAlter(fifths, note.pitch.step);
+  return alter ? drillNote(pitchFromSpelling(note.pitch.step, alter, note.pitch.octave), note.clef) : note;
+}
+
+/** A set of notes as read in a key, without repeats. */
+export function poolInKey(pool: readonly DrillNote[], fifths: KeyFifths): DrillNote[] {
+  if (!fifths) return [...pool];
+  return [...new Map(pool.map((n) => inKey(n, fifths)).map((n) => [n.key, n])).values()];
+}
+
 /**
  * Ready-made note sets, easiest first. The game layer gives them their names (metals, regions);
  * here they are just the notes.

@@ -98,7 +98,7 @@ export class DrillView {
   }
 
   draw(): void {
-    this.stave.render({ ...this.view, landmarks: this.landmarks, clarity: this.clarity });
+    this.stave.render({ ...this.view, landmarks: this.landmarks, clarity: this.clarity, key: this.session?.settings.key ?? 0 });
     this.strip.draw();
   }
 

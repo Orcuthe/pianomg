@@ -53,6 +53,8 @@ export interface Player {
   /** Ore and gems brought up from the mine: what the Forge needs for unique weapons. */
   ore?: number;
   gems?: number;
+  /** Orders done in a key at the Forge: enough of them brings the next keys. */
+  keyOrders?: number;
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -217,6 +219,7 @@ export function parseSave(data: unknown): Save {
       ...(Object.keys(parseMines(p.mines)).length ? { mines: parseMines(p.mines) } : {}),
       ...(typeof p.ore === 'number' && p.ore > 0 ? { ore: Math.floor(p.ore) } : {}),
       ...(typeof p.gems === 'number' && p.gems > 0 ? { gems: Math.floor(p.gems) } : {}),
+      ...(typeof p.keyOrders === 'number' && p.keyOrders > 0 ? { keyOrders: Math.floor(p.keyOrders) } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
       ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),

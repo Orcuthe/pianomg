@@ -1,5 +1,5 @@
 import { Accidental, Formatter, GhostNote, Renderer, Stave, StaveConnector, StaveNote, Voice } from 'vexflow/bravura';
-import type { DrillItem, DrillNote } from '@pianomg/drill-engine';
+import { keyAlter, vexKeySpec, type DrillItem, type DrillNote } from '@pianomg/drill-engine';
 
 /** How each note of the prompt is shown. */
 export type NoteState = 'due' | 'later' | 'done' | 'answer';
@@ -18,6 +18,8 @@ export interface StaveFrame {
   clarity?: boolean;
   /** A landmark note to read from, shown in gold before the note asked (Key Dash hints). */
   hint?: DrillNote | null;
+  /** A key signature (sharps positive, flats negative): drawn on both staves; notes show only the accidentals it doesn't give. */
+  key?: number;
 }
 
 const COLOURS = { ink: '#16161d', later: '#8a8a99', done: '#1d7a46', wrong: '#d0312d', answer: '#1d7a46', landmark: 'rgba(240,180,0,0.45)', hint: '#c08a00' };
@@ -27,11 +29,15 @@ function vexKey(note: DrillNote): string {
   return `${note.pitch.step.toLowerCase()}${acc}/${note.pitch.octave}`;
 }
 
-function staveNote(notes: DrillNote[], colour: string): StaveNote {
+function staveNote(notes: DrillNote[], colour: string, key = 0): StaveNote {
   const clef = notes[0]!.clef;
   const sn = new StaveNote({ keys: notes.map(vexKey), duration: 'w', clef });
   notes.forEach((n, i) => {
-    if (n.pitch.alter !== 0) sn.addModifier(new Accidental(n.pitch.alter > 0 ? '#'.repeat(n.pitch.alter) : 'b'.repeat(-n.pitch.alter)), i);
+    // Only what the key signature doesn't already say: F♯ in G major needs no sign; F♮ needs a natural.
+    const fromKey = keyAlter(key, n.pitch.step);
+    if (n.pitch.alter === fromKey) return;
+    const sign = n.pitch.alter === 0 ? 'n' : n.pitch.alter > 0 ? '#'.repeat(n.pitch.alter) : 'b'.repeat(-n.pitch.alter);
+    sn.addModifier(new Accidental(sign), i);
   });
   sn.setStyle({ fillStyle: colour, strokeStyle: colour });
   return sn;
@@ -62,8 +68,13 @@ export class GrandStave {
     ctx.scale(scale, scale);
     const w = width / scale;
     const staveWidth = w - 20;
+    const key = frame.key ?? 0;
     const treble = new Stave(10, 10, staveWidth).addClef('treble');
     const bass = new Stave(10, 120, staveWidth).addClef('bass');
+    if (key) {
+      treble.addKeySignature(vexKeySpec(key));
+      bass.addKeySignature(vexKeySpec(key));
+    }
     treble.setContext(ctx).draw();
     bass.setContext(ctx).draw();
     new StaveConnector(treble, bass).setType('brace').setContext(ctx).draw();
@@ -110,12 +121,12 @@ export class GrandStave {
       state === 'done' ? COLOURS.done : state === 'later' ? COLOURS.later : state === 'answer' ? COLOURS.answer : COLOURS.ink;
     const add = (notes: DrillNote[], state: NoteState) => {
       const clef = notes[0]!.clef;
-      const sn = staveNote(notes, colourFor(state));
+      const sn = staveNote(notes, colourFor(state), key);
       columns.push({ treble: clef === 'treble' ? sn : new GhostNote('w'), bass: clef === 'bass' ? sn : new GhostNote('w') });
     };
 
     if (frame.hint) {
-      const sn = staveNote([frame.hint], COLOURS.hint);
+      const sn = staveNote([frame.hint], COLOURS.hint, key);
       columns.push({ treble: frame.hint.clef === 'treble' ? sn : new GhostNote('w'), bass: frame.hint.clef === 'bass' ? sn : new GhostNote('w') });
     }
     if (item.shape === 'chord') {
@@ -128,7 +139,7 @@ export class GrandStave {
     }
     if (frame.wrong) {
       // The key that was played, beside the note it should have been.
-      const sn = staveNote([frame.wrong], COLOURS.wrong);
+      const sn = staveNote([frame.wrong], COLOURS.wrong, key);
       const at = Math.min((item.shape === 'chord' ? 0 : frame.noteIndex) + (frame.hint ? 1 : 0), columns.length - 1);
       const column = { treble: new GhostNote('w') as StaveNote | GhostNote, bass: new GhostNote('w') as StaveNote | GhostNote };
       column[frame.wrong.clef] = sn;

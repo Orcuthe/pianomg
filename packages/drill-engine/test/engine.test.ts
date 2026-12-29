@@ -6,7 +6,13 @@ import {
   NOTE_SETS,
   StatsBook,
   distance,
+  inKey,
+  keyAlter,
+  majorKeyName,
+  naturalsBetween,
   notes,
+  poolInKey,
+  vexKeySpec,
   parseDeck,
   parseNote,
   seededRandom,
@@ -378,5 +384,43 @@ describe('crossing the staves', () => {
       expect(item.notes).toHaveLength(4);
       for (let k = 1; k < 4; k++) expect(item.notes[k]!.clef).not.toBe(item.notes[k - 1]!.clef);
     }
+  });
+});
+
+describe('key signatures', () => {
+  it('puts the key\'s sharps and flats on the letters, in order', () => {
+    expect(keyAlter(1, 'F')).toBe(1);
+    expect(keyAlter(1, 'C')).toBe(0);
+    expect(keyAlter(2, 'C')).toBe(1);
+    expect(keyAlter(-1, 'B')).toBe(-1);
+    expect(keyAlter(-2, 'E')).toBe(-1);
+    expect(keyAlter(-1, 'E')).toBe(0);
+    expect(majorKeyName(1)).toBe('G major');
+    expect(majorKeyName(-2)).toBe('B♭ major');
+    expect(vexKeySpec(-3)).toBe('Eb');
+  });
+
+  it('reads a plain letter in the key, and leaves written accidentals alone', () => {
+    expect(inKey(parseNote('F4'), 1).pitch.name).toBe('F#4');
+    expect(inKey(parseNote('F4'), 1).pitch.midi).toBe(66);
+    expect(inKey(parseNote('B3'), -1).pitch.name).toBe('Bb3');
+    expect(inKey(parseNote('G4'), 1).pitch.name).toBe('G4');
+    expect(inKey(parseNote('Bb4'), 1).pitch.name).toBe('Bb4');
+    // A set of notes in a key has no repeats.
+    expect(poolInKey(notes('F4', 'F#4', 'G4'), 1).map((n) => n.pitch.name)).toEqual(['F#4', 'G4']);
+  });
+
+  it('asks every note of a drill as read in the key, runs and chords included', () => {
+    const gen = new ItemGenerator({
+      pool: naturalsBetween('C4', 'C5', 'treble'),
+      key: 2,
+      shapes: [{ shape: { kind: 'pattern', steps: [1, 1, 1] } }, { shape: { kind: 'chord', steps: [2, 2] } }, { shape: { kind: 'single' } }],
+      random: seededRandom(4),
+    });
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) for (const n of gen.next().notes) seen.add(n.pitch.name);
+    // D major: every F and C is sharp; no plain F or C is ever asked.
+    expect([...seen].some((n) => n.startsWith('F#') || n.startsWith('C#'))).toBe(true);
+    expect([...seen].some((n) => /^[FC]\d/.test(n))).toBe(false);
   });
 });

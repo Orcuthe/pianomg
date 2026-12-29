@@ -1,5 +1,8 @@
-import { DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
+import { majorKeyName, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
 import {
+  keyOrderWords,
+  offerKeyOrder,
+  recordKeyOrder,
   BLUEPRINTS,
   METALS,
   ARMOURS,
@@ -870,7 +873,43 @@ function choiceButton(title: string, about: string, pressed: boolean, enabled: b
 }
 
 function forgeChoiceNow(): ForgeChoice {
-  return { metal: forgeMetal, blueprint: forgeItemId, hot: forgeMode !== 'practice', master: forgeMode === 'master', darkQuench: false };
+  const key = forgeMode === 'hot' && keyOrderTaken && keyOrder ? { key: keyOrder } : {};
+  return { metal: forgeMetal, blueprint: forgeItemId, hot: forgeMode !== 'practice', master: forgeMode === 'master', darkQuench: false, ...key };
+}
+
+/**
+ * An order in a key: once Silver is found, the Forger sometimes has one for the piece on the anvil
+ * ("in G major"), for extra gold. It is offered when the item or metal is chosen, kept until a
+ * forging is done, and the pupil may take it or leave it.
+ */
+let keyOrder: number | null = null;
+let keyOrderTaken = false;
+let keyOrderFor = '';
+function showKeyOrder() {
+  const player = store.player;
+  const box = $('forgeOrder');
+  if (!player || forgeMode !== 'hot') {
+    box.hidden = true;
+    return;
+  }
+  const at = `${forgeItemId}/${forgeMetal}`;
+  if (keyOrderFor !== at) {
+    keyOrderFor = at;
+    keyOrder = offerKeyOrder(player, Math.random, undefined, metalOf(forgeMetal).notes());
+    keyOrderTaken = false;
+  }
+  if (keyOrder === null) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const key = keyOrder;
+  const btn = choiceButton(keyOrderTaken ? `Order taken: ${majorKeyName(key)}` : `Take the order in ${majorKeyName(key)}`, keyOrderWords(key), keyOrderTaken, true, () => {
+    keyOrderTaken = !keyOrderTaken;
+    renderItem();
+  });
+  btn.id = 'takeKeyOrder';
+  box.replaceChildren(btn);
 }
 function rememberForge() {
   const player = store.player;
@@ -1121,6 +1160,8 @@ function renderItem() {
   // What this forging must reach: practice says so on its own button; forging and reforging here.
   $('forgeGoal').textContent = forgeMode === 'hot' ? forgeGoal(b.id, forgeMetal) : '';
   $('forgeGoal').hidden = forgeMode !== 'hot';
+  showKeyOrder();
+  if (forgeMode === 'hot' && keyOrderTaken && keyOrder) $('startForge').textContent += ` in ${majorKeyName(keyOrder)}`;
 }
 $('itemBack').addEventListener('click', () => show('rack'));
 
@@ -1230,7 +1271,7 @@ async function startForging() {
   };
   const mode = forgeMode;
   view.run({
-    title: `${mode === 'practice' ? 'Practice' : mode === 'master' ? 'Master forging' : 'Forging'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}`,
+    title: `${mode === 'practice' ? 'Practice' : mode === 'master' ? 'Master forging' : 'Forging'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}${choice.key ? `, in ${majorKeyName(choice.key)}` : ''}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
     landmarks: forgeLandmarks(choice),
     theme: forgeTheme(
@@ -1299,6 +1340,15 @@ async function startForging() {
       const left = player.metals[choice.metal] ?? 0;
       lines.push(`Used ${ingotCost(b.id)} ${m.name.toLowerCase()} ${ingotCost(b.id) === 1 ? 'ingot' : 'ingots'}: ${left} left.`);
       if (b.kind === 'special') lines.push(SPECIAL_EFFECTS[b.id] ?? '');
+      // An order in a key pays extra; a new order comes with the next forging.
+      let keyWords = '';
+      if (choice.key) {
+        const order = recordKeyOrder(player, item.quality);
+        lines.push(`The order in ${majorKeyName(choice.key)}: +${order.gold} gold. You have ${player.gold}.`);
+        if (order.newKeys.length) keyWords = ` You can read in ${order.newKeys.map(majorKeyName).join(' and ')} now: I'll take orders in those too.`;
+        store.persist();
+      }
+      keyOrderFor = '';
       // The Master Forger's verdict: a new best, the master forge, and what comes next.
       const newBlueprints = BLUEPRINTS.filter((x) => openBlueprints(player).has(x.id) && !before.blueprints.has(x.id));
       const words: string[] = [];
@@ -1313,7 +1363,7 @@ async function startForging() {
         words.push(skilledFor(player, next.id) ? `You have the skill for the ${next.name.toLowerCase()}.` : `Forge it Fine or better for the skill to make the ${next.name.toLowerCase()}.`);
         extra.push(checklist(unlockChecks(player, next.id)));
       }
-      $('forgedForger').replaceChildren(forgerSays(words.join(' ') || 'Good work.', extra));
+      $('forgedForger').replaceChildren(forgerSays((words.join(' ') || 'Good work.') + keyWords, extra));
       $('forgedLines').replaceChildren(...lines.filter(Boolean).map((line) => Object.assign(document.createElement('li'), { textContent: line })));
       const again = forgeMode === 'master' ? masterChecks(player, b.id, m.id) : hotChecks(player, b.id, m.id);
       $('forgeAgain').textContent = allDone(again) ? (forgeMode === 'master' ? 'Master forge again' : 'Reforge it') : 'Back to the item';
@@ -2428,6 +2478,31 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
   journey: () => travel.upcoming,
   /** The Mine Rails' notes still to come, and when each is due on the page clock. */
   mine: () => mineRun.upcoming,
+  /** Ready the pupil to forge an item for real, with silver found (for automated tests). */
+  forgeAt: (blueprint: BlueprintId, metal: MetalId) => {
+    const p = store.player;
+    if (!p) return;
+    p.practice.metals[metal] = 9;
+    if (!p.practice.items.includes(blueprint)) p.practice.items.push(blueprint);
+    p.metals[metal] = 9;
+    if (!p.found.includes('silver')) p.found.push('silver');
+    Object.assign(p.choices, { forgeMetal: metal, forgeBlueprint: blueprint, forgeMode: 'hot' });
+    store.persist();
+  },
+  /** Have the Forger offer an order in this key for the piece on the anvil (for automated tests). */
+  keyOrder: (key: number) => {
+    const c = store.player?.choices;
+    if (c && isBlueprint(c.forgeBlueprint) && isMetal(c.forgeMetal)) {
+      forgeItemId = c.forgeBlueprint;
+      forgeMetal = c.forgeMetal;
+      forgeMode = c.forgeMode as ForgeMode;
+      forgeKind = blueprintOf(forgeItemId).kind;
+    }
+    keyOrderFor = `${forgeItemId}/${forgeMetal}`;
+    keyOrder = key;
+    keyOrderTaken = false;
+    show('item');
+  },
   /** Put the pupil at a stage and tempo of a seam (for automated tests). */
   mineAt: (seam: RouteId, hand: Hand, stage: MineStage, tempo: number) => {
     if (!store.player) return;
