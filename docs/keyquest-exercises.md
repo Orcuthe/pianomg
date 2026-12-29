@@ -273,7 +273,7 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 
 **In the village**, every game pays gold for genuine practice, and its own special reward for doing well (proposed 29 December). Each special reward feeds a different part of the pupil's progress, so every building is worth visiting.
 
-- **Gold** is the common currency, paid for real attempts (proposed: capped per day so it can't be farmed). It buys clothes, armour and accessories.
+- **Gold** is the common currency, paid for real attempts and tapered after 20 minutes so it can't be farmed (see "Agreed"). It buys clothes, armour and accessories.
 - **The special reward** is paid for success and for moving up the game's levels.
 
 | Village game | Special reward | What it does |
@@ -314,11 +314,11 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Loud and soft is dropped: the app needn't teach and test everything, and it is easy to learn without it.
 - Key signatures are added to the existing note games as later stages, with no new building: the Forge (orders "in G major", say), then Key Dash and Defend the Village; the Alchemy Lab diagnoses a forgotten key signature as a mix-up. On quests the piece's own key signature applies. Grade 1 needs one sharp or flat; grade 3 reaches two or three.
 - Memory is left out for now: graded exams at these grades don't require it, and early memorising can mask weak reading. Cold starts, spaced refreshers and the backward chase already build the habits it needs. A later idea, on the roadmap: the music fades bar by bar on replays ("Play from the fog").
+- Gold for practice tapers rather than stopping: full rate for the first 20 minutes of play, then half, then a quarter, back to full once 3 hours have passed since the taper began (so a morning and an evening session both earn fully). An attempt counts when a round is finished with a reasonable share of right notes. Special rewards are paid for success and are not tapered.
 
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
-- [ ] Gold for practice (proposed: tapered after about 20 minutes a day rather than capped)
 - [ ] Whether quest games pay a small share of special rewards, beside the quest's own item (proposed: yes)
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
 - [ ] The village game for each exercise, apart from the two shelved
