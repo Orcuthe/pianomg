@@ -100,6 +100,10 @@ The exercise names table (each exercise's village version and its quest costumes
 
 Build order: one app; starting a piece; (the Bluetooth review, above, comes next); the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
 
+### The exercise catalogue (29 December 2026)
+
+KeyQuest's exercises and their costumes now live in one place: [docs/keyquest-exercises.md](docs/keyquest-exercises.md). The quest builder's catalogue is to be built from it. It merges the plan's "Many names for each exercise" (7 December) with the skills review: the 15 piano skills and 19 ways of learning a piece, what covers each, the exercises built and proposed, every costume with the environments it fits, and the rewards. Every game is a piano exercise in a costume; a quest costume need have nothing to do with the village one. Decisions agreed on 29 December are listed at the end of that file (the village covers every general skill; Hands together is a quest stage; the backward chase for long passages; steady pulse within the Golem Yard; loud and soft dropped), followed by the questions still open. Other proposals are marked as such until agreed.
+
 ## Next: from the Yousician assessment (December 2026)
 
 Ideas taken from an assessment of how Yousician teaches and measures piano playing. It reads as a second-hand summary, so details are to be checked as we go.
@@ -180,6 +184,7 @@ What each signal means, the same in the page and scrolling layouts (the falling 
 2. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
 3. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
 4. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
+- **Playing from memory** (KeyQuest, 29 December 2026): left out for now, as exams at these grades don't require it. Idea for later: on replays of a learnt piece the music fades bar by bar ("Play from the fog").
 
 ## To tune after play-testing
 
@@ -224,6 +229,10 @@ Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmb
 - **Copy me**: the app plays a bar, counts the pupil in, and they copy it. Two good tries in a row move on; bars chain into phrases (1, 2, 1–2, 3, 2–3 …); the app slows down, or waits on a troublesome note, when a bar keeps going wrong; then it speeds up towards the piece's speed. Rules in a new package 18, `@pianomg/practice-coach`, which the guided practice programme would also use.
 
 ## Parked
+
+### Two village games to rethink (29 December 2026)
+
+Shelved for more thought: the village costumes for keyboard geography (the Portal Circle; options include a Siege Range, a Grappling Hook and a Messenger Falcon) and for the ear (the Sphinx and the Mimic; options include a Songbird Aviary and a Minstrels' Tavern). The exercises themselves stand. Details in [docs/keyquest-exercises.md](docs/keyquest-exercises.md), under "Shelved for more thought".
 
 ### Two-player co-op in Defend the Village
 
