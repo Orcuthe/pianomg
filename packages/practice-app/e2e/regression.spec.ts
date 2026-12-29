@@ -543,6 +543,35 @@ test.describe("KeyQuest's Golem Yard", () => {
   });
 });
 
+test.describe("KeyQuest's Mine Rails", () => {
+  test('the cart never waits: every note is the pupil\'s, the lantern hides the track ahead, and a slip is counted with the recovery', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { mine(): Array<{ midi: number; due: number }>; play(m: number, t?: number): void; mineAt(seam: string, hand: string, stage: number, tempo: number): void };
+    await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.mineAt('valley', 'right', 3, 100));
+    await page.click('#toMine');
+    await page.locator('#seams button', { hasText: 'The silver seam' }).click();
+    await expect(page.locator('#mineAbout')).toContainText('Stage 3 of 4');
+    await expect(page.locator('#mineGoal')).toContainText('never stops');
+    await page.click('#startMine');
+    await expect.poll(() => page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.mine().length), { timeout: 10_000 }).toBeGreaterThan(8);
+    // The lantern: the music past one bar ahead is dark.
+    await expect(page.locator('#scoreStrip .fog')).toBeVisible();
+    const due: Array<{ midi: number; due: number }> = await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.mine());
+    // Every note on its beat (as heard, allowing for the 210 ms the device is late), but the third missed.
+    for (const [i, n] of due.entries()) {
+      await page.waitForFunction((at) => performance.now() / 1000 >= at + 0.2, n.due, { timeout: 30_000 });
+      if (i !== 2) await page.evaluate(([m, at]) => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.play(m, at), [n.midi, n.due + 0.21]);
+    }
+    await expect(page.locator('#mineDoneScreen')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#mineLines')).toContainText(`${due.length - 1} of ${due.length} notes right, 1 missed.`);
+    await expect(page.locator('#mineLines')).toContainText('straight back on the next note');
+    await expect(page.locator('#mineLines')).toContainText('The cart brought up');
+  });
+});
+
 test.describe('hits shown everywhere', () => {
   test('the falling notes are marked as on the sheet music, even with the sheet music hidden', async ({ page }) => {
     await openPiece(page);

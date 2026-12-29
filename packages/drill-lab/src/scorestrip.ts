@@ -23,6 +23,10 @@ export class ScoreStrip {
   private anchors = new Map<number, Array<[number, number]>>();
   private readonly cursor: HTMLDivElement;
   private readonly sheet: HTMLDivElement;
+  /** The dark beyond the lantern's reach (the Mine Rails): the music past it can't be read yet. */
+  private readonly fog: HTMLDivElement;
+  private reachBeats: number | null = null;
+  private plain = false;
   private tune: Tune | null = null;
   private results = new Map<TuneNote, Result>();
   /** A rhythm to play (the Golem Yard): one line, no clef, quavers beamed. */
@@ -38,7 +42,10 @@ export class ScoreStrip {
     this.sheet.className = 'sheet';
     this.cursor = document.createElement('div');
     this.cursor.className = 'cursor';
-    host.replaceChildren(this.sheet, this.cursor);
+    this.fog = document.createElement('div');
+    this.fog.className = 'fog';
+    this.fog.hidden = true;
+    host.replaceChildren(this.sheet, this.fog, this.cursor);
   }
 
   /** Where the child played, in sheet pixels, so they can see each key against its note. */
@@ -46,9 +53,13 @@ export class ScoreStrip {
   /** The sheet x under the line now. */
   private nowX = 0;
 
-  start(tune: Tune, options: { rhythm?: boolean } = {}): void {
+  start(tune: Tune, options: { rhythm?: boolean; reach?: number | null } = {}): void {
     this.tune = tune;
+    // Every note the pupil's (the Mine Rails): plain ink, no gold, as music is read at sight.
+    this.plain = tune.notes.every((n) => n.child || n.rest);
     this.rhythm = !!options.rhythm;
+    this.reachBeats = options.reach ?? null;
+    this.fog.hidden = this.reachBeats === null;
     this.results.clear();
     this.taps = [];
     this.draw();
@@ -76,10 +87,10 @@ export class ScoreStrip {
     return m;
   }
 
-  /** Scroll so the music at this bar and beat (fractional) sits under the line. */
-  at(bar: number, beat: number): void {
+  /** The sheet x of the music at this bar and beat (fractional), or null past the end. */
+  private xAt(bar: number, beat: number): number | null {
     const xs = this.anchors.get(bar);
-    if (!xs) return;
+    if (!xs) return null;
     let x = xs[0]![1];
     for (let i = 0; i < xs.length - 1; i++) {
       const [b0, x0] = xs[i]!;
@@ -87,11 +98,24 @@ export class ScoreStrip {
       if (beat >= b0 && beat <= b1) x = x0 + ((x1 - x0) * (beat - b0)) / Math.max(0.001, b1 - b0);
       else if (beat > b1) x = x1;
     }
+    return x;
+  }
+
+  /** Scroll so the music at this bar and beat (fractional) sits under the line. */
+  at(bar: number, beat: number): void {
+    const x = this.xAt(bar, beat);
+    if (x === null) return;
     this.nowX = x;
     const view = this.host.clientWidth || 600;
     const line = view * ScoreStrip.LINE;
     this.cursor.style.transform = `translateX(${line.toFixed(1)}px)`;
     this.sheet.style.transform = `translateX(${(line - x).toFixed(1)}px)`;
+    if (this.reachBeats !== null) {
+      // The lantern lights this many beats ahead of the line; past the last bar, nothing is hidden.
+      const ahead = bar * 4 + beat + this.reachBeats;
+      const far = this.xAt(Math.floor(ahead / 4), ahead - Math.floor(ahead / 4) * 4);
+      this.fog.style.transform = `translateX(${(far === null ? view : line + far - x).toFixed(1)}px)`;
+    }
   }
 
   /** Draw the whole tune, once a note's been judged too: a long strip, three bars to a view. */
@@ -142,7 +166,7 @@ export class ScoreStrip {
         if (n.length === 1.5 || n.length === 3) Dot.buildAndAttach([sn], { all: true });
         if (!rhythm && n.note.pitch.alter !== 0) sn.addModifier(new Accidental(n.note.pitch.alter > 0 ? '#' : 'b'), 0);
         const result = this.results.get(n);
-        const colour = result ? RESULT[result] : n.child ? GOLD : INK;
+        const colour = result ? RESULT[result] : n.child && !this.plain ? GOLD : INK;
         sn.setStyle({ fillStyle: colour, strokeStyle: colour });
         return sn;
       });
@@ -155,7 +179,7 @@ export class ScoreStrip {
       for (const beam of beams) beam.setContext(ctx).draw();
       // The child's notes: a soft gold band through them, so they're easy to spot.
       notes.forEach((n, k) => {
-        if (!n.child || this.results.has(n)) return;
+        if (!n.child || this.plain || this.results.has(n)) return;
         if (rhythm) {
           const nx = vex[k]!.getAbsoluteX();
           ctx.save();
