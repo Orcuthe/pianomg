@@ -525,11 +525,42 @@ test.describe("KeyQuest's painted art", () => {
     // Every building's picture loaded (none hidden for failing), and none for a place the game lacks.
     await expect.poll(() => map.locator('img.piece').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
     await expect(map.locator('[data-opens=toForge]')).toHaveCount(1);
+    await expect(map.locator('[data-opens=toTower]')).toHaveCount(1);
+    await expect(map.locator('[data-opens=toYard]')).toHaveCount(1);
     await expect(map.locator('[data-opens=toMine]')).toHaveCount(0);
     await map.locator('[data-opens=toForge]').click();
     await expect(page.locator('#forgeScreen')).toBeVisible();
     await expect(page.locator('#forgeScreen .placebanner img')).toBeVisible();
     await expect.poll(() => page.locator('#forgerHall .face img').evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  });
+});
+
+test.describe("KeyQuest's Golem Yard", () => {
+  test('the drum falls silent and the golem keeps marching on the pupil\'s beat; stones go into the wall', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { rhythm(): number[]; play(m: number, t?: number): void; yardAt(stage: number, tempo: number): void };
+    await expect(page.locator('#yardSummary')).toContainText('stone golem');
+    // Stage 5 at the top tempo, so the round is short: two bars with the drum silent.
+    await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.yardAt(5, 100));
+    await page.click('#toYard');
+    await expect(page.locator('#yardAbout')).toContainText('Stage 5 of 6');
+    await expect(page.locator('#yardGoal')).toContainText('falls silent for a bar');
+    await page.click('#startYard');
+    await expect.poll(() => page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.rhythm().length), { timeout: 10_000 }).toBeGreaterThan(0);
+    const due: number[] = await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.rhythm());
+    // Every note exactly on its beat, the silent bars included.
+    for (const t of due) {
+      await page.waitForFunction((at) => performance.now() / 1000 >= at - 0.05, t, { timeout: 20_000 });
+      await page.evaluate((at) => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.play(60, at), t);
+    }
+    await expect(page.locator('#yardDoneScreen')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#yardStars')).toHaveAttribute('aria-label', '3 of 3 stars');
+    await expect(page.locator('#yardLines')).toContainText('When the drum fell silent, you kept the beat steady.');
+    await expect(page.locator('#yardLines')).toContainText(`The wall: ${due.length} stones`);
+    await expect(page.locator('#yardLines')).toContainText('On to stage 6: longer silences!');
   });
 });
 
@@ -646,5 +677,61 @@ test.describe('coming back to pieces', () => {
     await expect(page.locator('#comeBackList li')).toContainText(/stars? to win · last played 4 days ago/);
     await page.locator('#comeBackList a').click();
     await expect(page).toHaveURL(new RegExp(`#/piece/${id}$`));
+  });
+});
+
+test.describe("KeyQuest's Mage's Tower", () => {
+  test('a spell learnt in rounds: slowly with the music waiting, then in time; a fizzle goes straight back in', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Due = { midi: number; due: number | null };
+    const spell = () => page.evaluate(() => (globalThis as unknown as { keyquestTest: { spell(): Due[] } }).keyquestTest.spell());
+    const play = (midi: number) => page.evaluate((m) => (globalThis as unknown as { keyquestTest: { play(m: number): void } }).keyquestTest.play(m), midi);
+    await page.click('#toTower');
+    await expect(page.locator('#towerRank')).toContainText('Novice');
+    await page.locator('#towerOffer button').click();
+    // Round 1: the mage casts it, then it waits for each note. A wrong key first only stalls the wand.
+    await expect.poll(async () => (await spell()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect((await spell()).every((u) => u.due === null)).toBe(true);
+    await play((await spell())[0]!.midi + 1);
+    await expect(page.locator('#feedback')).toContainText('the wand stalls');
+    const playThrough = async () => {
+      for (let i = 0; i < 20; i++) {
+        const up = await spell();
+        if (!up.length) break;
+        await play(up[0]!.midi);
+        await page.waitForTimeout(60);
+      }
+      await expect(page.locator('#spellDoneScreen')).toBeVisible({ timeout: 10_000 });
+    };
+    await playThrough();
+    await expect(page.locator('#spellDoneLines')).toContainText('1 after a wrong key');
+    // A short spell needs every note right first time for "Great!": then the same round again, cleanly.
+    if ((await page.locator('#spellDoneTitle').textContent()) === 'Nearly. Try that round again.') {
+      await page.click('#spellNext');
+      await expect.poll(async () => (await spell()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+      await playThrough();
+    }
+    await expect(page.locator('#spellDoneTitle')).toHaveText('Round passed! The spell glows brighter.');
+    // Round 2: in time, each note on its beat.
+    await page.click('#spellNext');
+    await expect.poll(async () => (await spell()).some((u) => u.due !== null), { timeout: 30_000 }).toBe(true);
+    await expect(page.locator('#progress')).toContainText('Round 2 of 5, at 65%');
+    for (const u of await spell()) {
+      await page.waitForFunction((d) => performance.now() / 1000 >= d, u.due! - 0.03, { timeout: 20_000 });
+      await play(u.midi);
+    }
+    await expect(page.locator('#spellDoneTitle')).toHaveText('Round passed! The spell glows brighter.', { timeout: 10_000 });
+    // Round 3: nothing played, so the ember catches up and the spell fizzles: straight back into the same round, no menu.
+    await page.click('#spellNext');
+    await expect.poll(async () => (await spell()).some((u) => u.due !== null), { timeout: 30_000 }).toBe(true);
+    await expect(page.locator('#feedback')).toContainText('fizzled', { timeout: 15_000 });
+    await expect(page.locator('#progress')).toContainText('Round 3 of 5', { timeout: 10_000 });
+    await expect(page.locator('#drillScreen')).toBeVisible();
+    await page.click('#stop');
+    // Back at the tower: the spell is under way, charged two rounds of five.
+    await expect(page.locator('#towerLearning .pips')).toHaveAttribute('aria-label', 'Charged 2 of 5');
   });
 });

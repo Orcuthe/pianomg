@@ -59,7 +59,12 @@ import {
   rhythmGold,
   rhythmProgress,
   rhythmScraps,
+  RHYTHM_LAST_STAGE,
+  type RhythmStage,
   RHYTHM_STAGES,
+  silentBars,
+  wallProgress,
+  wallStones,
   recordJourney,
   type Hand,
   type RouteId,
@@ -135,7 +140,7 @@ import { JourneyScene } from './journeyart.js';
 import { ScoreStrip } from './scorestrip.js';
 import { TraversalRun } from './traversalrun.js';
 import { RhythmRun } from './rhythmrun.js';
-import { CaveScene } from './cavesart.js';
+import { GolemScene } from './golemart.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
 import { Checkup, type CheckupResult } from './checkup.js';
 import { BEATS, PACES, RANGES, type PaceId, type RangeId } from './diag.js';
@@ -145,6 +150,9 @@ import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
+import { ROUNDS, beginSpell, charge, costume, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
+import { SpellRun } from './spellrun.js';
+import { SpellView } from './spellart.js';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
@@ -169,7 +177,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'caves' | 'cavesdone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -214,7 +222,8 @@ inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
   if (travel.active) travel.heardKey(note);
-  else if (caves.active) caves.heardKey(note);
+  else if (yard.active) yard.heardKey(note);
+  else if (spellRun.active) spellRun.heardKey(note);
   else if (siege.active) siege.heard(note);
   else if (dash.active) dash.heard(note);
   else view.heard(note);
@@ -239,7 +248,8 @@ function show(screen: Screen) {
   if (screen === 'item') renderItem();
   if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'travel') renderTravel();
-  if (screen === 'caves') renderCaves();
+  if (screen === 'yard') renderYard();
+  if (screen === 'tower') renderTower();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -318,9 +328,18 @@ function renderHome() {
   $('travelSummary').textContent = best.some((st) => st > 1)
     ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
     : 'Journey across the land to music: play the gold notes in time.';
-  const cave = rhythmProgress(player);
-  $('cavesSummary').textContent =
-    cave.stage > 1 || cave.best ? `Stage ${cave.stage} of 4: ${RHYTHM_STAGES[cave.stage].toLowerCase()}, at ${cave.tempo} beats a minute.` : 'Tap the rhythm on any key to light the crystals.';
+  const yardNow = rhythmProgress(player);
+  const wallNow = wallProgress(player.wall ?? 0);
+  $('yardSummary').textContent =
+    yardNow.stage > 1 || yardNow.best || player.wall
+      ? `Stage ${yardNow.stage} of ${RHYTHM_LAST_STAGE}: ${RHYTHM_STAGES[yardNow.stage].toLowerCase()}. The wall: ${wallNow.name.toLowerCase()}.`
+      : 'Play the rhythm on any key, and the stone golem builds the village wall.';
+  const magic = magicLevel(player);
+  const learning = spellbook(player).learning.length;
+  $('towerSummary').textContent =
+    magic.learnt || learning
+      ? `${magic.title}: ${magic.learnt} ${magic.learnt === 1 ? 'spell' : 'spells'} learnt${learning ? `, ${learning} on the go` : ''}.`
+      : 'Learn spells: echo the mage, slowly at first, then up to speed.';
   $('labSummary').textContent = player.potions.length
     ? `${player.potions.length} of ${player.shelf} bottles on your shelf. Brew more from the notes you find hardest.`
     : 'Brew potions from the notes you find hardest. No clock.';
@@ -650,16 +669,18 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'caves') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'yard' | 'spell') {
   const forge = mode === true;
   const battle = mode === 'siege';
-  const journey = mode === 'travel' || mode === 'caves';
+  const journey = mode === 'travel' || mode === 'yard';
   $('cauldron').hidden = mode !== 'lab';
   $('journey').hidden = mode !== 'travel';
-  $('cave').hidden = mode !== 'caves';
+  $('yard').hidden = mode !== 'yard';
+  $('spell').hidden = mode !== 'spell';
   $('scoreStrip').hidden = !journey;
   $('beatDots').hidden = !journey;
-  if (journey) {
+  if (journey || mode === 'spell') {
+    $('belt').hidden = true;
     $('heat').hidden = true;
     $('forgeScene').hidden = true;
     $('battlefield').hidden = true;
@@ -1602,12 +1623,15 @@ const journeyScene = new JourneyScene($('journey'));
 const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 leaveJourney = () => {
   travel.leave();
-  caves.leave();
+  yard.leave();
+  spellRun.leave();
+  cancelSpellRetry();
 };
 // The app put in the background (home button, another app, screen off): no music playing on.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && travel.active) travel.stop();
-  if (document.hidden && caves.active) caves.stop();
+  if (document.hidden && yard.active) yard.stop();
+  if (document.hidden && spellRun.active) spellRun.stop();
 });
 let travelRoute: RouteId = 'fields';
 let travelHand: Hand = 'right';
@@ -1729,68 +1753,247 @@ async function startTravel() {
 }
 $('toTravel').addEventListener('click', () => show('travel'));
 
-// ---- The Crystal Caves ----
-const caves = new RhythmRun(scoreStrip, new CaveScene($('cave')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+// ---- The Mage's Tower ----
+const spellRun = new SpellRun(new SpellView($('spell')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
+/** The new spell the tower offers now: kept while the screen is open, made afresh once begun. */
+let towerOffer: Spell | null = null;
+/** This visit to a spell: cast at full speed only the first time, and how many fizzles in a row. */
+let spellVisit: { id: string; fizzles: number } | null = null;
+/** Going straight back in after a fizzle: a moment's pause, which Stop (or leaving) cancels. */
+let spellRetry: ReturnType<typeof setTimeout> | null = null;
+function cancelSpellRetry(): boolean {
+  if (!spellRetry) return false;
+  clearTimeout(spellRetry);
+  spellRetry = null;
+  return true;
+}
 
-function renderCaves() {
+function pipsOf(record: SpellRecord): HTMLElement {
+  const box = document.createElement('span');
+  const lit = charge(record.progress);
+  box.className = `pips${record.progress.learnt ? ' full' : ''}`;
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', record.progress.learnt ? 'Learnt: fully charged' : `Charged ${lit} of ${ROUNDS}`);
+  for (let i = 0; i < ROUNDS; i++) box.append(Object.assign(document.createElement('span'), { className: i < lit ? 'on' : '' }));
+  return box;
+}
+
+function handsWords(spell: Spell): string {
+  const hands = new Set(spell.notes.map((n) => n.hand));
+  return hands.size === 2 ? 'Both hands' : hands.has('left') ? 'Left hand' : 'Right hand';
+}
+
+function spellCard(spell: Spell, opts: { record?: SpellRecord; offer?: boolean; button: string; onClick: () => void }): HTMLElement {
+  const card = document.createElement('div');
+  card.className = `spellcard${opts.offer ? ' offer' : ''}`;
+  const name = Object.assign(document.createElement('strong'), { textContent: opts.offer ? `A new spell: ${spell.name}` : spell.name });
+  const about = Object.assign(document.createElement('span'), { className: 'muted', textContent: `${handsWords(spell)}${spell.credit ? ` · ${spell.credit}` : ''}` });
+  card.append(name, about);
+  if (opts.record) {
+    const line = document.createElement('span');
+    line.append(pipsOf(opts.record), ` ${opts.record.progress.learnt ? 'Learnt' : roundPlan(spell, opts.record.progress).label}`);
+    card.append(line);
+  }
+  const row = Object.assign(document.createElement('div'), { className: 'row' });
+  const b = Object.assign(document.createElement('button'), { className: opts.offer || opts.record?.progress.learnt === false ? 'go' : '', textContent: opts.button });
+  b.addEventListener('click', opts.onClick);
+  row.append(b);
+  card.append(row);
+  return card;
+}
+
+function rankText(player: KqPlayer): string {
+  const level = magicLevel(player);
+  const floor = towerFloor(player);
+  const learnt = level.learnt ? `, ${level.learnt} ${level.learnt === 1 ? 'spell' : 'spells'} learnt` : '';
+  const half = (n: number) => `${Math.floor(n) || (n % 1 ? '' : '0')}${n % 1 ? '½' : ''}`;
+  const next = level.next ? ` ${level.next.title} at ${level.next.more + level.points}: you have ${half(level.points)} (a spell from a piece counts 1, a tower spell ½).` : '';
+  return `${level.title}${learnt}.${next} You study in ${floor.name}: ${floor.about.charAt(0).toLowerCase()}${floor.about.slice(1)}`;
+}
+
+function renderTower() {
+  const player = store.player;
+  if (!player) return show('players');
+  $('towerRank').textContent = rankText(player);
+  if (!towerOffer || spellRecord(player, towerOffer.id)) towerOffer = nextTowerSpell(player, Math.random);
+  const offer = towerOffer;
+  $('towerOffer').replaceChildren(
+    spellCard(offer, {
+      offer: true,
+      button: 'Learn it',
+      onClick: () => {
+        beginSpell(player, offer);
+        store.persist();
+        void startSpell(offer.id);
+      },
+    }),
+  );
+  const book = spellbook(player);
+  $('towerLearningHead').hidden = !book.learning.length;
+  $('towerLearning').replaceChildren(...book.learning.map((r) => spellCard(r.spell, { record: r, button: 'Carry on', onClick: () => void startSpell(r.spell.id) })));
+  $('towerLearntHead').hidden = !book.learnt.length;
+  $('towerLearnt').replaceChildren(...book.learnt.map((r) => spellCard(r.spell, { record: r, button: 'Cast it', onClick: () => void startSpell(r.spell.id) })));
+  const t = deviceLatency();
+  $('towerTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('towerTiming').hidden = t.checked;
+}
+
+async function startSpell(id: string, again = false) {
+  const player = store.player;
+  if (!player) return show('players');
+  const record = spellRecord(player, id);
+  if (!record) return show('tower');
+  await inputs.connect();
+  const first = spellVisit?.id !== id;
+  if (first) spellVisit = { id, fizzles: 0 };
+  const plan = roundPlan(record.spell, record.progress);
+  const levelBefore = magicLevel(player);
+  drillScreen('spell');
+  spellRun.run({
+    spell: record.spell,
+    plan,
+    castFirst: first && !again,
+    straightIn: again,
+    latency: deviceLatency().seconds,
+    octaves: store.device.input === 'mic' && !store.device.micStrict,
+    onFinished: ({ score, completed }) => {
+      if (!completed) return show('tower');
+      const { progress, event } = recordRound(record.spell, record.progress, score.passed);
+      record.progress = progress;
+      const gold = withFortune(roundGold(score, event), charms(player));
+      player.gold += gold;
+      store.persist();
+      const visit = spellVisit!;
+      if (score.fizzled) {
+        visit.fizzles++;
+        // Straight back in, as the spell fizzles: no menu, no fuss. Three in a row, and a breather.
+        if (visit.fizzles < 3) {
+          spellRetry = setTimeout(() => {
+            spellRetry = null;
+            if (document.body.dataset.screen === 'drill') void startSpell(id, event !== 'droppedBack');
+          }, 1400);
+          return;
+        }
+      } else visit.fizzles = 0;
+      const level = magicLevel(player);
+      const next = roundPlan(record.spell, progress);
+      const words = costume('spell').words;
+      const titles: Record<typeof event, string> = {
+        passed: progress.round === ROUNDS && progress.fullPasses === 1 ? 'Full speed! Once more to learn it.' : words.passed,
+        nextHand: 'Your right hand has it. Now the left.',
+        learnt: words.learnt(record.spell.name),
+        failed: score.fizzled ? 'The spell keeps fizzling.' : plan.passBy === 'great' && plan.round === 5 ? 'Ahead of the ember, but not quite "Great!". Again!' : 'Nearly. Try that round again.',
+        droppedBack: "Let's slow it down a little.",
+        cast: `${record.spell.name}, cast!`,
+      };
+      $('spellDoneTitle').textContent = titles[event];
+      $('spellDonePips').replaceChildren(pipsOf(record));
+      const c = score.counts;
+      const lines = [
+        score.fizzled
+          ? 'The ember kept catching your wand. Breathe, and try again: keep the pace, and a wrong key costs ground.'
+          : `${c.sure} of ${score.notes} notes right and in time${c.wobble ? `, ${c.wobble} a little early or late` : ''}${c.stumble ? `, ${c.stumble} after a wrong key` : ''}.`,
+        gold ? `+${gold} gold. You have ${player.gold}.` : '',
+        level.title !== levelBefore.title ? `You are now ${/^[AEIOU]/.test(level.title) ? 'an' : 'a'} ${level.title}!` : '',
+        event === 'droppedBack' ? `Back to ${next.label.toLowerCase()} for now.` : '',
+        progress.learnt ? `It's in your spellbook.${level.next ? ` ${level.next.title} next.` : ''}` : `Next: ${next.label.toLowerCase()}.`,
+      ].filter(Boolean);
+      $('spellDoneLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      $('spellNext').textContent = progress.learnt ? 'Cast it again' : event === 'failed' || event === 'droppedBack' ? 'Try again' : 'Next round';
+      show('spelldone');
+    },
+  });
+}
+$('toTower').addEventListener('click', () => show('tower'));
+$('spellNext').addEventListener('click', () => spellVisit && void startSpell(spellVisit.id));
+$('spellToTower').addEventListener('click', () => show('tower'));
+
+// ---- The Golem Yard (once the Crystal Caves) ----
+const yard = new RhythmRun(scoreStrip, new GolemScene($('yard')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+
+function renderYard() {
   const player = store.player;
   if (!player) return show('players');
   const p = rhythmProgress(player);
-  $('cavesAbout').textContent = `Stage ${p.stage} of 4: ${RHYTHM_STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute.`;
-  $('cavesGoal').textContent = p.stage < 4 ? 'Three stars takes you deeper, to the next stage.' : 'The deepest cave: three stars makes the music a little faster.';
+  const wall = wallProgress(player.wall ?? 0);
+  $('yardAbout').textContent = `Stage ${p.stage} of ${RHYTHM_LAST_STAGE}: ${RHYTHM_STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute.`;
+  $('yardGoal').textContent =
+    p.stage === 5 || p.stage === 6
+      ? `The drum falls silent for ${p.stage === 5 ? 'a bar' : 'two bars'} at a time: keep the beat yourself. ${p.stage < RHYTHM_LAST_STAGE ? 'Three stars takes you to the next stage.' : 'Three stars makes the drum a little faster.'}`
+      : 'Three stars takes you to the next stage.';
+  $('yardWall').textContent = `The wall: ${wall.name.toLowerCase()}, ${player.wall ?? 0} stones laid${wall.toNext !== null ? `, ${wall.toNext} more to the next stretch` : ''}.`;
+  $('yardWallFill').style.width = `${Math.round(wall.fraction * 100)}%`;
   const t = deviceLatency();
-  $('cavesTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
-  $('cavesTiming').hidden = t.checked;
+  $('yardTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('yardTiming').hidden = t.checked;
 }
 
-async function startCaves() {
+async function startYard() {
   const player = store.player;
   if (!player) return show('players');
   await inputs.connect();
   const progress = rhythmProgress(player);
-  drillScreen('caves');
-  caves.run({
-    title: 'The Crystal Caves',
+  drillScreen('yard');
+  yard.run({
+    title: 'The Golem Yard',
     tune: makeRhythm(progress.stage, Math.random),
+    silent: silentBars(progress.stage, Math.random),
     tempo: progress.tempo,
     latency: deviceLatency().seconds,
     onFinished: ({ score, completed }) => {
-      if (!completed) return show('caves');
+      if (!completed) return show('yard');
       const gold = withFortune(rhythmGold(score), charms(player));
       player.gold += gold;
       const scraps = rhythmScraps(score, Math.random);
       player.scraps += scraps;
+      const stones = wallStones(score);
+      const before = wallProgress(player.wall ?? 0);
+      player.wall = (player.wall ?? 0) + stones;
+      const after = wallProgress(player.wall);
       const change = recordRhythm(player, score);
       store.persist();
       const next = rhythmProgress(player);
-      $('cavesTitle').textContent = score.stars === 3 ? 'The cave is ablaze with light!' : score.stars === 2 ? 'The cave glows.' : 'A few crystals shine in the dark.';
-      $('cavesStars').innerHTML = starsHtml(score.stars);
-      $('cavesStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
+      $('yardTitle').textContent = score.stars === 3 ? 'The golem builds a fine stretch of wall!' : score.stars === 2 ? 'The wall grows.' : 'A few stones laid, and a few gaps.';
+      $('yardStars').innerHTML = starsHtml(score.stars);
+      $('yardStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
       const c = score.counts;
       const timing =
         score.typicalOffset === null
           ? ''
           : Math.abs(score.typicalOffset) <= 0.05
-            ? 'Your taps were right on time.'
+            ? 'Your notes were right on time.'
             : score.typicalOffset < 0
-              ? 'Your taps tended to come early: count, and wait for each note.'
-              : 'Your taps tended to come late: get ready a moment ahead.';
+              ? 'Your notes tended to come early: count, and wait for each one.'
+              : 'Your notes tended to come late: get ready a moment ahead.';
+      const q = score.silent;
+      const held =
+        !q
+          ? ''
+          : q.onTime === q.notes && (q.typicalOffset === null || Math.abs(q.typicalOffset) <= 0.08)
+            ? 'When the drum fell silent, you kept the beat steady.'
+            : q.typicalOffset !== null && q.typicalOffset < -0.08
+              ? 'When the drum fell silent, you hurried: keep counting, and wait for each beat.'
+              : q.typicalOffset !== null && q.typicalOffset > 0.08
+                ? 'When the drum fell silent, you slowed down: keep the beat moving.'
+                : `When the drum fell silent, ${q.onTime} of ${q.notes} notes were in time.`;
       const lines = [
-        `${c.sure} ${c.sure === 1 ? 'crystal' : 'crystals'} lit right on time${c.wobble ? `, ${c.wobble} a little off` : ''}${c.missed ? `, ${c.missed} missed` : ''}, out of ${score.taps}.`,
-        score.strays ? `${score.strays} ${score.strays === 1 ? 'tap' : 'taps'} where no note started: on rests and long notes, wait.` : '',
+        `${c.sure} ${c.sure === 1 ? 'stone' : 'stones'} laid right on time${c.wobble ? `, ${c.wobble} a little off` : ''}${c.missed ? `, ${c.missed} missed` : ''}, out of ${score.taps}.`,
+        score.strays ? `${score.strays} ${score.strays === 1 ? 'stomp' : 'stomps'} where no note started: on rests and long notes, wait.` : '',
+        held,
         timing,
+        after.stretch > before.stretch ? `The wall is now ${after.name.toLowerCase()}!` : `The wall: ${player.wall} stones${after.toNext !== null ? `, ${after.toNext} to the next stretch` : ''}.`,
         `+${gold} gold. You have ${player.gold}.`,
         scraps ? `Found a blueprint scrap. You have ${player.scraps}.` : '',
-        change.stageUp ? `Deeper into the caves, stage ${next.stage}: ${RHYTHM_STAGES[next.stage].toLowerCase()}!` : change.tempoUp ? `Next time the clicks go a little faster: ${next.tempo} beats a minute.` : '',
+        change.stageUp ? `On to stage ${next.stage}: ${RHYTHM_STAGES[next.stage].toLowerCase()}!` : change.tempoUp ? `Next time the drum goes a little faster: ${next.tempo} beats a minute.` : '',
       ].filter(Boolean);
-      $('cavesLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-      show('cavesdone');
+      $('yardLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('yarddone');
     },
   });
 }
-$('toCaves').addEventListener('click', () => show('caves'));
-$('startCaves').addEventListener('click', () => void startCaves());
-$('cavesAgain').addEventListener('click', () => void startCaves());
+$('toYard').addEventListener('click', () => show('yard'));
+$('startYard').addEventListener('click', () => void startYard());
+$('yardAgain').addEventListener('click', () => void startYard());
 $('startTravel').addEventListener('click', () => void startTravel());
 $('travelAgain').addEventListener('click', () => void startTravel());
 $('travelChange').addEventListener('click', () => show('travel'));
@@ -2077,7 +2280,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (travel.active ? travel.stop() : caves.active ? caves.stop() : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (travel.active ? travel.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -2094,8 +2297,16 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
   journey: () => travel.upcoming,
-  /** When each note of the cave's rhythm is due, on the page clock. */
-  rhythm: () => caves.upcoming,
+  /** When each note of the yard's rhythm is due, on the page clock. */
+  rhythm: () => yard.upcoming,
+  /** Put the pupil at a stage and tempo of the Golem Yard (for automated tests). */
+  yardAt: (stage: RhythmStage, tempo: number) => {
+    if (!store.player) return;
+    store.player.caves = { stage, tempo, best: 0 };
+    store.persist();
+  },
+  /** The spell's notes still to play, and when each is due on the page clock (null: the music waits). */
+  spell: () => spellRun.upcoming,
   /** Play a note as if from a keyboard (for automated tests). */
   play: (midi: number, time = performance.now() / 1000) => inputs.onNote({ type: 'on', midi, time, source: 'midi', confidence: 1 }),
 };

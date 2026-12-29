@@ -1,6 +1,6 @@
 import { BackingSynth } from '@pianomg/accompaniment';
 import { BEATS, judgeTap, scoreRhythm, strayTaps, tapWindows, type RhythmScore, type TapResult, type Tune, type TuneNote } from '@pianomg/keyquest-core';
-import type { CaveScene } from './cavesart.js';
+import type { GolemScene } from './golemart.js';
 import type { Inputs, PlayedKey } from './inputs.js';
 import type { KeyStrip } from './keys.js';
 import type { ScoreStrip } from './scorestrip.js';
@@ -22,8 +22,10 @@ interface Elements {
 }
 
 /**
- * Plays a cave: a bar's count-in, then a click on every beat while the rhythm scrolls by. Any key
- * is a tap. Each note is judged once its window has passed; a tap in nobody's window is a stray.
+ * Plays a round in the Golem Yard: a bar's count-in, then the war drum on every beat while the
+ * rhythm scrolls by. Any key is a stomp. Each note is judged once its window has passed; a tap in
+ * nobody's window is a stray. In the silent bars the drum stops, and the beat counter goes dark
+ * too, so the child keeps the beat alone.
  */
 export class RhythmRun {
   private ctx: AudioContext | null = null;
@@ -38,7 +40,7 @@ export class RhythmRun {
 
   constructor(
     private readonly strip: ScoreStrip,
-    private readonly scene: CaveScene,
+    private readonly scene: GolemScene,
     private readonly keys: KeyStrip,
     private readonly inputs: Inputs,
     private readonly el: Elements,
@@ -65,7 +67,7 @@ export class RhythmRun {
     this.strip.tap(near || !started ? 'right' : 'wrong');
     if (started && !near) {
       this.scene.flicker();
-      this.el.feedback.textContent = 'Only tap where a note starts. Rests and long notes: wait.';
+      this.el.feedback.textContent = 'The golem stumbles: only play where a note starts. Rests and long notes: wait.';
       this.el.feedback.dataset.tone = 'bad';
     }
     this.keys.mark(note.midi, 'right');
@@ -103,7 +105,7 @@ export class RhythmRun {
     setTimeout(() => bus.disconnect(), 200);
   }
 
-  run(opts: { title: string; tune: Tune; tempo: number; latency: number; onFinished(outcome: RhythmOutcome): void }): void {
+  run(opts: { title: string; tune: Tune; tempo: number; latency: number; silent?: ReadonlySet<number>; onFinished(outcome: RhythmOutcome): void }): void {
     const ctx = this.audio();
     this.silence();
     if (ctx) {
@@ -112,6 +114,7 @@ export class RhythmRun {
       this.synth = new BackingSynth(ctx, { volume: 0.6, destination: this.bus });
     }
     const { tune, tempo } = opts;
+    const silent = opts.silent ?? new Set<number>();
     this.latency = opts.latency;
     this.taps = [];
     this.stopping = false;
@@ -121,7 +124,9 @@ export class RhythmRun {
     const bars = tune.chords.length;
     this.el.title.textContent = opts.title;
     this.el.progress.textContent = `0 of ${toTap.length}`;
-    this.el.feedback.textContent = 'Count along with the clicks, then tap each note as it starts, on any key.';
+    this.el.feedback.textContent = silent.size
+      ? 'Count along with the drum. When it falls silent, keep the beat yourself: the golem is counting on you.'
+      : 'Count along with the drum, then play each note as it starts, on any key.';
     this.el.feedback.dataset.tone = 'plain';
     this.strip.start(tune, { rhythm: true });
     this.scene.start(toTap.length);
@@ -140,10 +145,12 @@ export class RhythmRun {
       const click = (at: number, first: boolean, soft = false) =>
         this.synth!.play({ sound: first ? 'kick' : 'hat', part: 'drums', midi: [], velocity: soft ? 0.5 : first ? 0.8 : 0.9, time: at, duration: 0.1 });
       for (let i = 0; i < BEATS; i++) click(audioStart - countIn + i * beat, i === 0);
-      for (let b = 0; b < bars * BEATS; b++) click(audioStart + b * beat, b % BEATS === 0, true);
+      for (let b = 0; b < bars * BEATS; b++) if (!silent.has(Math.floor(b / BEATS))) click(audioStart + b * beat, b % BEATS === 0, true);
     }
 
     const results: Array<{ result: TapResult; offset: number | null }> = [];
+    const inSilence = toTap.map((n) => silent.has(n.bar));
+    const score = (upTo: number) => scoreRhythm(results, strayTaps(this.due.slice(0, upTo), this.taps, used), inSilence.slice(0, upTo));
     const used = new Set<number>();
     let next = 0;
     const end = pageStart + bars * BEATS * beat + 0.2;
@@ -154,7 +161,7 @@ export class RhythmRun {
       this.finish = null;
       if (completed) setTimeout(() => !this.running && this.silence(), 800);
       else this.silence();
-      opts.onFinished({ score: scoreRhythm(results, strayTaps(this.due, this.taps, used)), completed });
+      opts.onFinished({ score: scoreRhythm(results, strayTaps(this.due, this.taps, used), inSilence), completed });
     };
     this.finish = () => done(false);
 
@@ -165,20 +172,35 @@ export class RhythmRun {
     });
     this.el.beats.replaceChildren(...dots);
     let shown = '';
+    let quiet = false;
     const showBeat = (bar: number, b: number | null) => {
       const key = `${bar}:${b}`;
       if (key === shown) return;
       shown = key;
+      const hush = bar >= 0 && silent.has(bar);
+      if (hush !== quiet) {
+        quiet = hush;
+        this.scene.quiet(hush);
+        this.el.beats.classList.toggle('quiet', hush);
+        if (hush) {
+          this.el.feedback.textContent = 'The drum falls silent: keep the beat!';
+          this.el.feedback.dataset.tone = 'plain';
+        }
+      }
+      if (!hush && b !== null) this.scene.beat();
       const mine = new Set(toTap.filter((n) => n.bar === bar).map((n) => Math.floor(n.beat)));
       dots.forEach((d, i) => {
         d.classList.toggle('child', bar >= 0 && mine.has(i));
-        d.classList.toggle('now', b === i);
+        // No lit beat while the drum is silent: the child keeps the count.
+        d.classList.toggle('now', b === i && !hush);
       });
     };
 
     const frame = () => {
       if (!this.running) {
         showBeat(-1, null);
+        this.scene.quiet(false);
+        this.el.beats.classList.remove('quiet');
         return;
       }
       const t = now();
@@ -203,7 +225,7 @@ export class RhythmRun {
         this.scene.light(next, judged.result);
         this.say(judged.result, judged.offset);
         next++;
-        this.el.progress.textContent = `${next} of ${toTap.length} · ${'★'.repeat(scoreRhythm(results, strayTaps(this.due.slice(0, next), this.taps, used)).stars)}`;
+        this.el.progress.textContent = `${next} of ${toTap.length} · ${'★'.repeat(score(next).stars)}`;
       }
       if (t >= end && next >= toTap.length) {
         done(!this.stopping);
@@ -216,9 +238,9 @@ export class RhythmRun {
 
   private say(result: TapResult, offset: number | null) {
     const words: Record<TapResult, string> = {
-      sure: 'Right on time! A crystal lights up.',
+      sure: 'Right on time! A stone goes into the wall.',
       wobble: offset !== null && offset < 0 ? 'A little early: wait for it.' : 'A little late: be ready for it.',
-      missed: 'Missed one: that crystal stays dark.',
+      missed: 'Missed one: a gap in the wall.',
     };
     this.el.feedback.textContent = words[result];
     this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';

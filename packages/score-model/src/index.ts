@@ -4,11 +4,11 @@ import { parseMusicXml } from './musicxml.js';
 import type { Hand, NoteEvent, Score } from './types.js';
 
 export * from './types.js';
-export { parseMusicXml, DYNAMIC_VELOCITY } from './musicxml.js';
+export { parseMusicXml, handWord, DYNAMIC_VELOCITY } from './musicxml.js';
 export { parseMxl, extractMxl } from './mxl.js';
 export { parseMidi, DEFAULT_SPLIT_POINT, type MidiOptions } from './midi.js';
 export { pitchFromMidi, pitchFromSpelling } from './pitch.js';
-export { secondsAt, beatAt, bpmAt, DEFAULT_BPM } from './tempo.js';
+export { secondsAt, beatAt, bpmAt, DEFAULT_BPM, HOLD_STRETCH } from './tempo.js';
 export { ScoreParseError } from './xml.js';
 export { findSections, sectionOf, type Section, type SectionOptions } from './sections.js';
 export { playOrder, type BarNav } from './repeats.js';

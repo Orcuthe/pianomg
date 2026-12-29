@@ -2,6 +2,7 @@ import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemNam
 import { better } from './smithing.js';
 import { parseJourneys, type JourneyProgress } from './traversal.js';
 import { parseRhythmProgress, type RhythmProgress } from './rhythm.js';
+import { parseSpellbook, type SpellRecord } from './spells.js';
 import { SHELF_PRICES, SHELF_START, parsePotions, type Potion } from './alchemy.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
 import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
@@ -40,8 +41,12 @@ export interface Player {
   shelf: number;
   /** Traversal: each journey's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
-  /** The Crystal Caves: the rhythm stage and tempo reached. */
+  /** The Golem Yard (saved as `caves`, from when it was the Crystal Caves): the rhythm stage and tempo reached. */
   caves?: RhythmProgress;
+  /** Stones the golem has laid in the village wall. */
+  wall?: number;
+  /** The Mage's Tower: spells begun and learnt, each with how far it has got. */
+  spells?: SpellRecord[];
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -201,6 +206,8 @@ export function parseSave(data: unknown): Save {
       potions: parsePotions(p.potions, shelfOf(p.shelf)),
       journeys: parseJourneys(p.journeys),
       ...(parseRhythmProgress(p.caves) ? { caves: parseRhythmProgress(p.caves)! } : {}),
+      ...(typeof p.wall === 'number' && p.wall > 0 ? { wall: Math.floor(p.wall) } : {}),
+      ...(Array.isArray(p.spells) && parseSpellbook(p.spells).length ? { spells: parseSpellbook(p.spells) } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
       ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),

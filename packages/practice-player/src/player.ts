@@ -587,6 +587,8 @@ export class PracticePlayer {
       const offset = m.implicit || m.duration < (m.timeSignature.beats * step) - EPSILON ? m.duration % step : 0;
       for (let b = m.start + offset; b < m.start + m.duration - EPSILON; b += step) {
         if (b < from - EPSILON || b >= to - EPSILON) continue;
+        // Silent while a note is held under a pause, so the click doesn't hurry it.
+        if (this.score.holds?.some((h) => b > h.start + EPSILON && b < h.end - EPSILON)) continue;
         const beatNumber = Math.round((b - m.start - offset) / step);
         const accent = beatNumber === 0 && !m.implicit;
         this.metronome!.click(this.timeOfBeat(b), accent);
