@@ -91,7 +91,7 @@ Quests are back on (they were on hold). Sam's decisions:
 - **Scope**: any sensible order, as long as it gets there.
 - **Grade 1 pieces must work**, such as The Wind (Piano Safari; copyrighted, so never committed: test fixtures are made-up). Checked 29 December: it reads, but needed hands taken from "LH"/"RH" marks where the hands cross and fermatas held rather than kept in strict time (both #130), a difficulty rating calibrated to grades (it rates 8 of 10), and the sustain pedal in the app's own playing.
 
-The exercise names table (each exercise's village version and its quest names, ideas and environments) is in the plan, [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai/artifact/ErXE4mtGaGgx1yDk21MkXo), under "Many names for each exercise"; the quest builder's catalogue is to be built from it.
+The exercise names table (each exercise's village version and its quest costumes, ideas and environments) has moved from the plan into [docs/keyquest-exercises.md](docs/keyquest-exercises.md) (added in #132); the quest builder's catalogue is to be built from it.
 
 Build order: one app; starting a piece; (the Bluetooth review, above, comes next); the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
 
