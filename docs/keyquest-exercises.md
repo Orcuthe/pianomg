@@ -316,10 +316,10 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Memory is left out for now: graded exams at these grades don't require it, and early memorising can mask weak reading. Cold starts, spaced refreshers and the backward chase already build the habits it needs. A later idea, on the roadmap: the music fades bar by bar on replays ("Play from the fog").
 - Gold for practice tapers rather than stopping: full rate for the first 20 minutes of play, then half, then a quarter, back to full once 3 hours have passed since the taper began (so a morning and an evening session both earn fully). An attempt counts when a round is finished with a reasonable share of right notes. Special rewards are paid for success and are not tapered.
 - Quest games pay their exercise's special reward at the full village rate (ore for a sight-reading play-through, star shards for reading by shape, and so on), because practising pieces matters more than village play. The quest's own rewards remain trail progress and its unique item; village levels (metals, blueprints, stages) still move only through village play.
+- Build order: the Golem Yard first (replacing the Crystal Caves and reusing its rhythm engine, with steady pulse as its later stages), then the Mine Rails; after them, roughly, key signatures in the note games, the Observatory, then the Dragon Roost.
 
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
 - [ ] The village game for each exercise, apart from the two shelved
-- [ ] Which to build first (proposed: the Golem Yard, replacing the Crystal Caves, then the Mine Rails)
