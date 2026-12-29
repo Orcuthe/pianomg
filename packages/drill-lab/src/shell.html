@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -252,6 +252,46 @@ button:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){#yard *{animation:none!important;transition:none!important}}
 .wallbar{height:8px;border-radius:4px;background:#e6dccb;overflow:hidden;margin:4px 0 10px}
 .wallbar div{height:100%;background:#8b867d}
+/* The Mage's Tower: deep violet, starlight and gold. Spells are drawn on parchment, the curls in gold light. */
+.place.tower{background:#2a1f45;border-color:#2a1f45;color:#ece4ff}
+.place.tower strong{color:#d9b8ff}
+.place.tower span{color:#cbbfe6}
+#spell{margin:6px 0 0;border-radius:14px;background:#f6efdc;box-shadow:0 0 0 6px #2a1f45,0 0 24px 6px rgba(120,80,220,.35);overflow:hidden}
+#spell svg{display:block;max-width:100%}
+.spellLight .curl.dim{stroke:#b9a46b;stroke-width:1.1;stroke-dasharray:3 3;opacity:.55}
+.spellLight .curl.lit{stroke:var(--spell-lit,#e0a526);stroke-width:2.6;filter:url(#spellGlow);transition:stroke-dashoffset .3s ease-out,stroke .3s}
+.spellLight .curl.lit.demo{stroke:var(--spell-demo,#8b7cf6)}
+.spellLight .head{fill:transparent;transition:fill .2s}
+.spellLight .head.lit{fill:var(--spell-lit,#f0b429);filter:url(#spellGlow)}
+.spellLight .head.wobble{fill:#f3cf7a}
+.spellLight .head.demo{fill:var(--spell-demo,#8b7cf6);opacity:.8}
+.spellLight .head.missed{fill:#8a94a0}
+.spellLight .head.next{fill:rgba(224,165,38,.25);stroke:#e0a526;stroke-width:2;animation:spellPulse 1s ease-in-out infinite}
+.spellLight .wand{fill:none;stroke:var(--spell-leader,#7a4cff);stroke-width:2.5;filter:url(#spellGlow)}
+.spellLight .wand.frozen{stroke:#d0312d;stroke-dasharray:3 2}
+.spellLight .sparks line{stroke:var(--spell-lit,#e0a526);stroke-width:2;stroke-linecap:round}
+@keyframes spellSpark{from{opacity:1}to{opacity:0;transform:scale(1.7)}}
+.spellLight .ember{fill:var(--spell-chaser,#e8452c);filter:url(#spellGlow)}
+.spellLight .puff{fill:#d0312d;opacity:.55;transform-box:fill-box;transform-origin:center;animation:spellPuff .6s ease-out forwards}
+.spellLight .sparks g{transform-box:fill-box;transform-origin:center;animation:spellSpark .45s ease-out forwards}
+.spellLight.cast .curl.lit,.spellLight.cast .head.lit{stroke:#ffcf3a;fill:#ffcf3a;animation:spellCast .9s ease-out}
+.spellLight.fizzle .curl.lit{stroke:#a39a8a}
+@keyframes spellPulse{50%{stroke-width:3.5;fill:rgba(224,165,38,.45)}}
+@keyframes spellPuff{to{opacity:0;transform:scale(1.8)}}
+@keyframes spellCast{30%{stroke-width:5;opacity:1}100%{stroke-width:2.6}}
+@media (prefers-reduced-motion:reduce){.spellLight *{animation:none!important;transition:none!important}}
+.spells{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:8px 0}
+.spellcard{border:1px solid var(--edge);border-radius:14px;padding:12px 14px;background:var(--panel);display:flex;flex-direction:column;gap:6px}
+.spellcard.offer{background:#2a1f45;border-color:#2a1f45;color:#ece4ff}
+.spellcard.offer .muted{color:#cbbfe6}
+.spellcard strong{font-size:19px}
+.spellcard .row{margin:4px 0 0}
+.pips{display:inline-flex;gap:5px;align-items:center}
+.pips span{width:14px;height:14px;border-radius:50%;background:var(--edge)}
+.pips span.on{background:#e0a526}
+.pips.full span{background:#ffcf3a;box-shadow:0 0 8px #ffcf3a}
+@keyframes shine{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@keyframes flicker{0%,100%{filter:none}40%{filter:brightness(.55)}}
 #journey{position:relative;height:clamp(56px,10vh,96px);margin:6px 0 0;border-radius:12px;overflow:hidden;background:linear-gradient(#cfe7f3,#e8f3f8)}
 #journey .ground{position:absolute;left:0;right:0;bottom:0;height:46%;background:#5b9bd5}
 #journey[data-route=valley] .ground{background:#b89968}
@@ -348,6 +388,7 @@ button:disabled{opacity:.45;cursor:default}
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
       <button class="place travel" id="toTravel"><strong>Traversal</strong><span id="travelSummary">Journey across the land to music: play the gold notes in time.</span></button>
       <button class="place yard" id="toYard"><strong>The Golem Yard</strong><span id="yardSummary">Play the rhythm on any key, and the stone golem builds the village wall.</span></button>
+      <button class="place tower" id="toTower"><strong>The Mage's Tower</strong><span id="towerSummary">Learn spells: echo the mage, slowly at first, then up to speed.</span></button>
       <button class="place lab" id="toLab"><strong>The Alchemy Lab</strong><span id="labSummary">Brew potions from the notes you find hardest. No clock.</span></button>
       <button class="place dash" id="toDash"><strong>Key Dash</strong><span id="dashSummary">Race through 20 notes. How fast can you read them?</span></button>
       <button class="place" id="toGear"><strong>Your gear</strong><span id="gearSummary">Nothing forged yet.</span></button>
@@ -416,6 +457,7 @@ button:disabled{opacity:.45;cursor:default}
     <div id="battlefield" hidden></div>
     <div id="journey" hidden aria-hidden="true"></div>
     <div id="yard" hidden aria-hidden="true"></div>
+    <div id="spell" hidden></div>
     <div id="scoreStrip" hidden></div>
     <div id="beatDots" hidden aria-hidden="true"></div>
     <div id="dashHud" hidden><span id="dashClock" aria-label="Time">0.0</span><div id="dashTrack" aria-hidden="true"></div></div>
@@ -551,6 +593,28 @@ button:disabled{opacity:.45;cursor:default}
     <div class="wallbar" aria-hidden="true"><div id="yardWallFill"></div></div>
     <p id="yardTiming" class="note"></p>
     <div class="row"><button id="startYard" class="go">Start building</button></div>
+  </section>
+
+  <section id="towerScreen" aria-label="The Mage's Tower">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Mage's Tower</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">The mage casts a spell, and you echo it. Learn it slowly first, with the music waiting for each note; then faster, round by round, up to full speed, keeping ahead of the ember. Every round you pass charges the spell. Full speed twice in a row, and it's yours.</p>
+    <p id="towerRank" class="note"></p>
+    <div id="towerOffer" class="spells"></div>
+    <h3 id="towerLearningHead">Spells you're learning</h3>
+    <div id="towerLearning" class="spells"></div>
+    <h3 id="towerLearntHead">Your spellbook</h3>
+    <div id="towerLearnt" class="spells"></div>
+    <p id="towerTiming" class="note"></p>
+  </section>
+
+  <section id="spellDoneScreen" aria-label="How the spell went">
+    <h2 id="spellDoneTitle"></h2>
+    <div id="spellDonePips"></div>
+    <ul id="spellDoneLines"></ul>
+    <div class="row">
+      <button id="spellNext" class="go">Next round</button>
+      <button id="spellToTower">Back to the tower</button>
+    </div>
   </section>
 
   <section id="yardDoneScreen" aria-label="How the building went">

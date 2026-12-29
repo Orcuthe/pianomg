@@ -48,6 +48,8 @@ export interface NoteEvent {
   hand: Hand;
   /** Staff number inside its part, starting at 1. Piano: 1 = treble, 2 = bass. */
   staff: number;
+  /** The clef it's written in, where the score says (MusicXML): a stave can change clef part-way. */
+  clef?: 'treble' | 'bass';
   voice: string;
   /** Id of the part (instrument) the note belongs to. */
   partId: string;
@@ -153,8 +155,13 @@ export interface Score {
   writtenMeasures?: Measure[];
   /** All notes, sorted by start time and then by pitch, low to high. */
   notes: NoteEvent[];
-  /** Tempo changes, sorted by start. Always has at least one entry. */
+  /**
+   * Tempo changes, sorted by start. Always has at least one entry. Pauses (fermatas) are in it: the music slows
+   * while a held note sounds (see `holds`), so playing, the place marker and the judging all keep with it.
+   */
   tempos: TempoMark[];
+  /** Notes held under a pause (fermata): the stretches of beats [start, end) played slower. */
+  holds?: Array<{ start: number; end: number }>;
   dynamics: DynamicMark[];
   /** Problems found while reading, such as bars whose beats don't add up. */
   issues: ValidationIssue[];
