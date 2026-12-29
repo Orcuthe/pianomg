@@ -276,14 +276,14 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 
 ## Rewards
 
-**In the village**, every game pays gold for genuine practice, and its own special reward for doing well (proposed 29 December). Each special reward feeds a different part of the pupil's progress, so every building is worth visiting.
+**In the village**, every game pays gold for genuine practice, and its own special reward for doing well (proposed 29 December). Each special reward feeds a different part of the pupil's progress, so every building is worth visiting. Rewards change the pupil's character and belongings, never the village picture, which stays the same (agreed 29 December).
 
 - **Gold** is the common currency, paid for real attempts and tapered after 20 minutes so it can't be farmed (see "Agreed"). It buys clothes, armour and accessories.
 - **The special reward** is paid for success and for moving up the game's levels.
 
 | Village game | Special reward | What it does |
 | --- | --- | --- |
-| The Golem Yard | Extra gold, as the golem's builder's wages | The village wall visibly grows as stones are laid |
+| The Golem Yard | Extra gold, as the golem's builder's wages | The wall grows as stones are laid, shown in the Golem Yard itself; the village picture stays the same |
 | The Observatory | Star shards | Enchant weapons and armour so they glow |
 | The Mine Rails | Ore and gems | The materials the Forge needs for unique weapons |
 | The Dragon Roost | The dragon itself | It grows from hatchling to full size and gains colours; it becomes the pupil's companion on quests |
@@ -329,7 +329,8 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - **Traversal becomes the Tavern in the village** (29 December, later the same day): playing your part with the music, without stopping, is sound; walking a path was the weak part. In the village, the pupil plays with the village band and the Tavern livens up. On quests the same exercise has many traversal costumes: hopping across stones over a river, climbing a cliff, dodging rocks rolling towards you, running a maze, and more. The game itself may need work too, to be looked at with the Tavern.
 - **The Water Mill** is the village game for hands doing different jobs (exercise 7), in place of the Forge's bellows.
 - **The Market** joins the village. Its game is still to choose: dashing round the stalls felt contrived, so Key Dash stays as it is for now.
-- **The village map** should look lived-in: buildings closer together round the square, with scenery between them (cottages, stalls, villagers, carts, animals), and wooden signs, lettered in a storybook font, for the names.
+- **The village map** should look lived-in: buildings closer together round the square, with scenery between them (cottages, stalls, villagers, carts, animals), and wooden signs, lettered in a storybook font, for the names. Assembled from separate pictures it never looked like one place, so it is to be one painted picture of the whole village, with tappable areas and signs on top.
+- **The village stays the same** (29 December): it doesn't grow or change as the pupil plays. Progress shows on the pupil's character instead (clothes, armour, gear, titles, companions) and in gold to buy new things. Places not yet built stand in the picture from the start and open when the game has them.
 
 ## To agree
 
