@@ -28,7 +28,7 @@ been made.
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
 | Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright |
 | Dragons | dragon-1, dragon-2, dragon-3 |
-| Items | item-sword, item-battleaxe, item-roundshield, item-helmet, item-bow, item-potion-red, item-potion-violet, item-potion-blue, item-goldpurse, item-starshard |
+| Items | item-sword, item-battleaxe, item-roundshield, item-helmet, item-bow, item-potion-red, item-potion-violet, item-potion-blue, item-goldpurse, item-starshard, item-ore, item-gems, item-wallstone |
 | Raiders | raider-boulder, raider-ogre, raider-vulture |
 | Frames, badge and title | frame-spellbook, frame-parchment, badge-title, title |
 | App icon | icon (512 WebP), icon-1024 (PNG, for the app stores) |
