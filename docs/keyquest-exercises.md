@@ -288,7 +288,7 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 | The Mage's Tower | Spells | Magic points and titles, as now |
 | The Alchemy Lab | Potions | As now |
 
-**On quests**, the main reward is progress along the trail towards finishing the piece. Quests also pay gold, metal and scraps as in the village, plus things only quests give: a named weapon or relic, a trophy for the village square, and the piece's spells. Each quest game also pays half the village rate of its exercise's special reward (agreed 29 December), so learning a piece still builds the dragon, the weapons and the rest. A trial skipped by passing a benchmark or gate pays in full, with a small bonus. A trial simply skipped pays nothing, so the easy rewards of doing it are the reason not to.
+**On quests**, the main reward is progress along the trail towards finishing the piece. Quests also pay gold, metal and scraps as in the village, plus things only quests give: a named weapon or relic, a trophy for the village square, and the piece's spells. Each quest game also pays its exercise's special reward at the full village rate (agreed 29 December), because practising pieces matters most; learning a piece builds the dragon, the weapons and the rest as fast as village play. A trial skipped by passing a benchmark or gate pays in full, with a small bonus. A trial simply skipped pays nothing, so the easy rewards of doing it are the reason not to.
 
 ## Shelved for more thought
 
@@ -315,7 +315,7 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Key signatures are added to the existing note games as later stages, with no new building: the Forge (orders "in G major", say), then Key Dash and Defend the Village; the Alchemy Lab diagnoses a forgotten key signature as a mix-up. On quests the piece's own key signature applies. Grade 1 needs one sharp or flat; grade 3 reaches two or three.
 - Memory is left out for now: graded exams at these grades don't require it, and early memorising can mask weak reading. Cold starts, spaced refreshers and the backward chase already build the habits it needs. A later idea, on the roadmap: the music fades bar by bar on replays ("Play from the fog").
 - Gold for practice tapers rather than stopping: full rate for the first 20 minutes of play, then half, then a quarter, back to full once 3 hours have passed since the taper began (so a morning and an evening session both earn fully). An attempt counts when a round is finished with a reasonable share of right notes. Special rewards are paid for success and are not tapered.
-- Quest games pay half the village rate of their exercise's special reward (ore for a sight-reading play-through, star shards for reading by shape, and so on), so a pupil busy on a quest still sees the village grow. The quest's own rewards remain trail progress and its unique item; village levels (metals, blueprints, stages) still move only through village play.
+- Quest games pay their exercise's special reward at the full village rate (ore for a sight-reading play-through, star shards for reading by shape, and so on), because practising pieces matters more than village play. The quest's own rewards remain trail progress and its unique item; village levels (metals, blueprints, stages) still move only through village play.
 
 ## To agree
 
