@@ -47,7 +47,7 @@ The fifteen skills a pianist needs, from the skills review. Each one is covered 
 | Knowing the keyboard | Finding keys by feel and landmark without looking down; moving hand positions | New exercise | Exercise 6, the Portal Circle |
 | Technique | Even, controlled fingers; scales and arpeggios; thumb-under; smooth and detached playing | New exercise | Exercise 5, the Dragon Roost. Relaxed hands still need a teacher |
 | Hand coordination | Hands together, and hands doing different jobs | New exercise | Exercise 7, the Water Mill in the village; the Forge's two-handed mode; PianOMG's trail; the Hands together stage on quests |
-| Sight-reading | Playing something new at first sight, reading ahead, not stopping to fix | New exercise | Exercise 4, the Mine Rails |
+| Sight-reading | Playing something new at first sight, reading ahead, not stopping to fix | Built (29 December) | Exercise 4, the Mine Rails |
 | The ear | Hearing and copying back, spotting mistakes, telling major from minor | New exercise | Exercise 8, the Sphinx and the Mimic |
 | Understanding the music | Keys, chords, phrases, repeats, sections | Quest only | Finding the repeats on quests; PianOMG's piece card |
 | Expression | Loud and soft, smooth and detached, shaping a phrase, pedal | Not planned yet | Left to the pupil and teacher (agreed 29 December): the app needn't teach and test everything. Smooth and detached are in exercise 5 |
@@ -163,7 +163,7 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | The Rune Door | Rune patterns open a sealed door (proposed) | Ruins |
 |  | The Stepping Stones | Cross the river by the stones' pattern (proposed) | Forest |
 |  | The Rigging Knots | Tie the knot patterns to set the sails (proposed) | Sea |
-| Sight-reading | The Mine Rails | A mine cart races a track written in music (proposed) | Village |
+| Sight-reading | The Mine Rails | A mine cart rides a track written in music; the lantern lights less of it, deeper down (built 29 December) | Village |
 |  | The Rapids | Ride a raft down the river (proposed) | Forest |
 |  | The Glacier Run | A sled run down the ice (proposed) | Mountains |
 |  | Before the Storm | Outrun a storm under full sail (proposed) | Sea |

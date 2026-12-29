@@ -1,7 +1,12 @@
 import { BackingSynth } from '@pianomg/accompaniment';
 import { BEATS, STEP_WINDOWS, judgeStep, scoreJourney, type Heard, type JourneyScore, type RouteId, type StepResult, type Tune, type TuneNote } from '@pianomg/keyquest-core';
 import type { Inputs, PlayedKey } from './inputs.js';
-import type { JourneyScene } from './journeyart.js';
+/** The picture above the music: a stone per note and the traveller (Traversal), or the cart on its rails (the Mine Rails). */
+export interface TrackScene {
+  start(id: string, steps: number): void;
+  step(i: number, result: StepResult): void;
+  arrive(): void;
+}
 import type { KeyStrip } from './keys.js';
 import type { ScoreStrip } from './scorestrip.js';
 
@@ -40,12 +45,13 @@ export class TraversalRun {
   private latency = 0;
   private octaves = false;
   private hook = false;
+  private mine = false;
   /** The child's next note, to colour a key's mark on the music. */
   private expected: number | null = null;
 
   constructor(
     private readonly strip: ScoreStrip,
-    private readonly scene: JourneyScene,
+    private readonly scene: TrackScene,
     private readonly keys: KeyStrip,
     private readonly inputs: Inputs,
     private readonly el: Elements,
@@ -153,6 +159,8 @@ export class TraversalRun {
     octaves: boolean;
     /** A grappling hook: a missed note scores as a stumble. */
     hook?: boolean;
+    /** The Mine Rails: the cart's words, and the lantern lighting this many beats ahead. */
+    mine?: { lantern: number };
     onFinished(outcome: JourneyOutcome): void;
   }): void {
     const ctx = this.audio();
@@ -170,9 +178,12 @@ export class TraversalRun {
     const childNotes = tune.notes.filter((n) => n.child);
     this.el.title.textContent = opts.title;
     this.el.progress.textContent = `0 of ${childNotes.length}`;
-    this.el.feedback.textContent = "It's all about rhythm: count along with the clicks, then play each gold note right on its beat.";
+    this.mine = !!opts.mine;
+    this.el.feedback.textContent = this.mine
+      ? 'Read ahead and keep going: the cart never stops. Play every note in time, and if you slip, catch the next one.'
+      : "It's all about rhythm: count along with the clicks, then play each gold note right on its beat.";
     this.el.feedback.dataset.tone = 'plain';
-    this.strip.start(tune);
+    this.strip.start(tune, { reach: opts.mine?.lantern ?? null });
     this.scene.start(opts.routeId, childNotes.length);
     this.keys.fit(tune.notes.map((n) => n.note.pitch.midi));
     this.keys.clear();
@@ -308,6 +319,17 @@ export class TraversalRun {
 
   private say(result: StepResult, offset: number | null) {
     const early = offset !== null && offset < 0;
+    if (this.mine) {
+      const cart: Record<StepResult, string> = {
+        sure: 'On the rails! Ore in the cart.',
+        wobble: early ? 'A little early: keep with the beat.' : 'A little late: read ahead to be ready.',
+        stumble: 'A jolt: a wrong key first. Keep rolling!',
+        splash: offset !== null ? 'Too early! Keep with the beat.' : 'Missed one: let it go, and catch the next.',
+      };
+      this.el.feedback.textContent = cart[result];
+      this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';
+      return;
+    }
     const words: Record<StepResult, string> = {
       sure: 'Right on the beat! A sure step.',
       wobble: early ? 'A little early: wait for the beat.' : 'A little late: play right on the beat.',

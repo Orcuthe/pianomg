@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -292,6 +292,30 @@ button:disabled{opacity:.45;cursor:default}
 .pips.full span{background:#ffcf3a;box-shadow:0 0 8px #ffcf3a}
 @keyframes shine{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
 @keyframes flicker{0%,100%{filter:none}40%{filter:brightness(.55)}}
+/* The Mine Rails: a dark tunnel, rails, ore on the track and the cart; the music dark past the lantern. */
+.place.mine{background:#2e2620;border-color:#2e2620;color:#f1e4d0}
+.place.mine strong{color:#f0b35a}
+.place.mine span{color:#d9c6ab}
+#mine{position:relative;height:clamp(56px,10vh,96px);margin:6px 0 0;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 120%,#5a4632,#241c16 60%,#16110d)}
+#mine .rails{position:absolute;left:0;right:0;bottom:14%;height:8px;border-top:3px solid #9a8f84;border-bottom:3px solid #6f665d;background:repeating-linear-gradient(90deg,#5a3d22 0 6px,transparent 6px 22px)}
+#mine .ore{position:absolute;bottom:calc(14% + 9px);width:14px;height:10px;margin-left:-7px;border-radius:40% 50% 35% 45%;background:#8b6a4f;box-shadow:inset -2px -2px 0 #5c4330,0 0 0 1px #3a2b1f;transition:opacity .4s,transform .4s}
+#mine .ore.taken{opacity:0;transform:translateY(-14px)}
+#mine .ore.taken.sure{background:#f0c04a}
+#mine .ore.left{background:#6a625c;opacity:.6}
+#mine .cart{position:absolute;bottom:calc(14% + 4px);width:44px;height:32px;transition:left .35s linear}
+#mine .cart svg{display:block;width:100%;height:100%}
+#mine .cart .body{fill:#7a5a3a;stroke:#3a2a1c;stroke-width:1.5}
+#mine .cart .band{stroke:#b08a4a;stroke-width:2}
+#mine .cart .load{fill:#5e4a3a}
+#mine .cart .wheel{fill:#3a3430;stroke:#9a8f84;stroke-width:1.5}
+#mine .cart .hub{fill:#c9a24a}
+#mine .cart .lamp{fill:#ffd27a;filter:drop-shadow(0 0 4px #ffcc66)}
+#mine .cart.glint .load{animation:glint .5s ease-out}
+#mine .cart.jolt{animation:jolt .4s ease-in-out}
+@keyframes glint{40%{fill:#f0c04a}}
+@keyframes jolt{25%{transform:translateY(-4px) rotate(-4deg)}60%{transform:translateY(1px) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){#mine *{animation:none!important;transition:none!important}}
+#scoreStrip .fog{position:absolute;top:0;bottom:0;left:0;width:200%;pointer-events:none;background:linear-gradient(90deg,rgba(28,22,16,0),rgba(28,22,16,.97) 46px,rgba(28,22,16,.99));will-change:transform}
 #journey{position:relative;height:clamp(56px,10vh,96px);margin:6px 0 0;border-radius:12px;overflow:hidden;background:linear-gradient(#cfe7f3,#e8f3f8)}
 #journey .ground{position:absolute;left:0;right:0;bottom:0;height:46%;background:#5b9bd5}
 #journey[data-route=valley] .ground{background:#b89968}
@@ -406,6 +430,7 @@ button:disabled{opacity:.45;cursor:default}
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
       <button class="place travel" id="toTravel"><strong>Traversal</strong><span id="travelSummary">Journey across the land to music: play the gold notes in time.</span></button>
+      <button class="place mine" id="toMine"><strong>The Mine Rails</strong><span id="mineSummary">Ride the cart down the mine: read the music as it comes, and never stop.</span></button>
       <button class="place yard" id="toYard"><strong>The Golem Yard</strong><span id="yardSummary">Play the rhythm on any key, and the stone golem builds the village wall.</span></button>
       <button class="place tower" id="toTower"><strong>The Mage's Tower</strong><span id="towerSummary">Learn spells: echo the mage, slowly at first, then up to speed.</span></button>
       <button class="place lab" id="toLab"><strong>The Alchemy Lab</strong><span id="labSummary">Brew potions from the notes you find hardest. No clock.</span></button>
@@ -475,6 +500,7 @@ button:disabled{opacity:.45;cursor:default}
     </div>
     <div id="battlefield" hidden></div>
     <div id="journey" hidden aria-hidden="true"></div>
+    <div id="mine" hidden aria-hidden="true"></div>
     <div id="yard" hidden aria-hidden="true"></div>
     <div id="spell" hidden></div>
     <div id="scoreStrip" hidden></div>
@@ -642,6 +668,31 @@ button:disabled{opacity:.45;cursor:default}
     <ul id="yardLines"></ul>
     <div class="row">
       <button id="yardAgain" class="go">Build again</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
+  <section id="mineScreen" aria-label="The Mine Rails">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Mine Rails</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">Ride the cart down the mine. The track is written in music, new every time, and the cart never stops: read ahead, play every note in time, and if you slip, let it go and catch the next. Deeper down, your lantern lights less of the track ahead.</p>
+    <h3>Which seam</h3>
+    <div id="seams" class="choices forgegrid"></div>
+    <h3>Which hand</h3>
+    <div id="mineHands" class="choices"></div>
+    <p id="mineAbout" class="note"></p>
+    <p id="mineGoal" class="goal"></p>
+    <p id="mineStore" class="note"></p>
+    <p id="mineTiming" class="note"></p>
+    <div class="row"><button id="startMine" class="go">Ride down</button></div>
+  </section>
+
+  <section id="mineDoneScreen" aria-label="How the ride went">
+    <h2 id="mineTitle"></h2>
+    <div class="stars" id="mineStars" role="img"></div>
+    <ul id="mineLines"></ul>
+    <div class="row">
+      <button id="mineAgain" class="go">Ride again</button>
+      <button id="mineChange">Choose a seam</button>
       <button class="back">Back to the village</button>
     </div>
   </section>

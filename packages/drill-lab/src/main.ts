@@ -48,6 +48,19 @@ import {
   DASH_LEVELS,
   ROUTES,
   STAGES,
+  LANTERN_BEATS,
+  MINE_LAST_STAGE,
+  MINE_STAGES,
+  SEAMS,
+  addFinds,
+  makeTrack,
+  mineFinds,
+  mineGoal,
+  mineGold,
+  mineProgress,
+  recordMine,
+  recoveries,
+  type MineStage,
   addMetal,
   journeyFinds,
   journeyGold,
@@ -137,6 +150,7 @@ import { DashRun } from './dashrun.js';
 import { Cauldron, bottle } from './labart.js';
 import { BackingSynth } from '@pianomg/accompaniment';
 import { JourneyScene } from './journeyart.js';
+import { MineScene } from './mineart.js';
 import { ScoreStrip } from './scorestrip.js';
 import { TraversalRun } from './traversalrun.js';
 import { RhythmRun } from './rhythmrun.js';
@@ -177,7 +191,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -222,6 +236,7 @@ inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
   if (travel.active) travel.heardKey(note);
+  else if (mineRun.active) mineRun.heardKey(note);
   else if (yard.active) yard.heardKey(note);
   else if (spellRun.active) spellRun.heardKey(note);
   else if (siege.active) siege.heard(note);
@@ -248,6 +263,7 @@ function show(screen: Screen) {
   if (screen === 'item') renderItem();
   if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'travel') renderTravel();
+  if (screen === 'mine') renderMine();
   if (screen === 'yard') renderYard();
   if (screen === 'tower') renderTower();
   if (screen === 'diag') renderDiag();
@@ -328,6 +344,11 @@ function renderHome() {
   $('travelSummary').textContent = best.some((st) => st > 1)
     ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
     : 'Journey across the land to music: play the gold notes in time.';
+  const deepest = SEAMS.map((m) => Math.max(mineProgress(player, m.id, 'right').stage, mineProgress(player, m.id, 'left').stage));
+  $('mineSummary').textContent =
+    deepest.some((st) => st > 1) || player.ore || player.gems
+      ? `Ore ${player.ore ?? 0}, gems ${player.gems ?? 0}. Deepest: ${SEAMS.map((m, i) => `${m.name.replace('The ', '').toLowerCase()}, stage ${deepest[i]}`).join('; ')}.`
+      : 'Ride the cart down the mine: read the music as it comes, and never stop.';
   const yardNow = rhythmProgress(player);
   const wallNow = wallProgress(player.wall ?? 0);
   $('yardSummary').textContent =
@@ -669,12 +690,13 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'yard' | 'spell') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'mine' | 'yard' | 'spell') {
   const forge = mode === true;
   const battle = mode === 'siege';
-  const journey = mode === 'travel' || mode === 'yard';
+  const journey = mode === 'travel' || mode === 'mine' || mode === 'yard';
   $('cauldron').hidden = mode !== 'lab';
   $('journey').hidden = mode !== 'travel';
+  $('mine').hidden = mode !== 'mine';
   $('yard').hidden = mode !== 'yard';
   $('spell').hidden = mode !== 'spell';
   $('scoreStrip').hidden = !journey;
@@ -1623,6 +1645,7 @@ const journeyScene = new JourneyScene($('journey'));
 const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 leaveJourney = () => {
   travel.leave();
+  mineRun.leave();
   yard.leave();
   spellRun.leave();
   cancelSpellRetry();
@@ -1630,6 +1653,7 @@ leaveJourney = () => {
 // The app put in the background (home button, another app, screen off): no music playing on.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && travel.active) travel.stop();
+  if (document.hidden && mineRun.active) mineRun.stop();
   if (document.hidden && yard.active) yard.stop();
   if (document.hidden && spellRun.active) spellRun.stop();
 });
@@ -1752,6 +1776,111 @@ async function startTravel() {
   });
 }
 $('toTravel').addEventListener('click', () => show('travel'));
+
+// ---- The Mine Rails ----
+const mineRun = new TraversalRun(scoreStrip, new MineScene($('mine')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+let mineSeam: RouteId = 'fields';
+let mineHand: Hand = 'right';
+
+function renderMine() {
+  const player = store.player;
+  if (!player) return show('players');
+  const c = player.choices;
+  if (typeof c.mineSeam === 'string' && SEAMS.some((m) => m.id === c.mineSeam)) mineSeam = c.mineSeam as RouteId;
+  if (c.mineHand === 'left' || c.mineHand === 'right') mineHand = c.mineHand;
+  const pick = (change: () => void) => {
+    change();
+    store.persist();
+    renderMine();
+  };
+  $('seams').replaceChildren(
+    ...SEAMS.map((m) => {
+      const right = mineProgress(player, m.id, 'right');
+      const left = mineProgress(player, m.id, 'left');
+      return choiceButton(m.name, `${m.about}. Right hand: stage ${right.stage}, ${right.tempo} beats a minute. Left hand: stage ${left.stage}, ${left.tempo}.`, m.id === mineSeam, true, () =>
+        pick(() => {
+          mineSeam = m.id;
+          player.choices.mineSeam = m.id;
+        }),
+      );
+    }),
+  );
+  $('mineHands').replaceChildren(
+    ...(['right', 'left'] as const).map((h) =>
+      choiceButton(h === 'right' ? 'Right hand' : 'Left hand', h === 'right' ? 'The track on the treble stave' : 'The track on the bass stave', h === mineHand, true, () =>
+        pick(() => {
+          mineHand = h;
+          player.choices.mineHand = h;
+        }),
+      ),
+    ),
+  );
+  const p = mineProgress(player, mineSeam, mineHand);
+  const notes = journeyNotes(mineSeam, mineHand);
+  $('mineAbout').textContent = `Stage ${p.stage} of ${MINE_LAST_STAGE}: ${MINE_STAGES[p.stage as MineStage].toLowerCase()}, at ${p.tempo} beats a minute. Notes ${notes[0]!.pitch.name} to ${notes[notes.length - 1]!.pitch.name}.`;
+  $('mineGoal').textContent = mineGoal(p.stage as MineStage);
+  $('mineStore').textContent = `Brought up so far: ${player.ore ?? 0} ore and ${player.gems ?? 0} ${player.gems === 1 ? 'gem' : 'gems'}, kept for the Forge's finest weapons.`;
+  const t = deviceLatency();
+  $('mineTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('mineTiming').hidden = t.checked;
+}
+
+async function startMine() {
+  const player = store.player;
+  if (!player) return show('players');
+  await inputs.connect();
+  const seamId = mineSeam;
+  const hand = mineHand;
+  const progress = mineProgress(player, seamId, hand);
+  const stage = progress.stage as MineStage;
+  const track = makeTrack(seamId, hand, stage, Math.random);
+  drillScreen('mine');
+  const m = SEAMS.find((x) => x.id === seamId)!;
+  mineRun.run({
+    title: innerWidth < 600 ? 'The Mine Rails' : `${m.name} (${hand} hand)`,
+    routeId: seamId,
+    tune: track,
+    tempo: progress.tempo,
+    latency: deviceLatency().seconds,
+    mic: store.device.input === 'mic',
+    octaves: store.device.input === 'mic' && !store.device.micStrict,
+    mine: { lantern: LANTERN_BEATS[stage] },
+    onFinished: ({ score, steps, completed }) => {
+      if (!completed) return show('mine');
+      const gold = withFortune(mineGold(score), charms(player));
+      player.gold += gold;
+      const finds = mineFinds(score, stage);
+      addFinds(player, finds);
+      const change = recordMine(player, seamId, hand, score);
+      store.persist();
+      $('mineTitle').textContent = score.stars === 3 ? 'Straight down the rails!' : score.stars === 2 ? 'A good ride.' : 'A bumpy ride, but you kept going.';
+      $('mineStars').innerHTML = starsHtml(score.stars);
+      $('mineStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
+      const c = score.counts;
+      const back = recoveries(steps.map((s) => s.result));
+      const next = mineProgress(player, seamId, hand);
+      const lines = [
+        `${c.sure + c.wobble} of ${score.steps} notes right${c.wobble ? ` (${c.wobble} a little early or late)` : ''}${c.stumble ? `, ${c.stumble} after a wrong key` : ''}${c.splash ? `, ${c.splash} missed` : ''}.`,
+        back.slips
+          ? back.recovered === back.slips
+            ? `Every time you slipped, you were straight back on the next note. That's the trick of reading at sight.`
+            : `After a slip, you were straight back on the next note ${back.recovered} of ${back.slips} times. Let a slip go and read on.`
+          : 'Not a single slip!',
+        `+${gold} gold. You have ${player.gold}.`,
+        finds.ore || finds.gems
+          ? `The cart brought up ${[finds.ore ? `${finds.ore} ore` : '', finds.gems ? `${finds.gems} ${finds.gems === 1 ? 'gem' : 'gems'}` : ''].filter(Boolean).join(' and ')}. You have ${player.ore ?? 0} ore and ${player.gems ?? 0} ${player.gems === 1 ? 'gem' : 'gems'}.`
+          : '',
+        change.stageUp ? `Deeper next time, to ${MINE_STAGES[next.stage as MineStage].replace(':', ',').replace(/^The /, 'the ')}!` : change.tempoUp ? `Next time the cart goes a little faster: ${next.tempo} beats a minute.` : '',
+      ].filter(Boolean);
+      $('mineLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('minedone');
+    },
+  });
+}
+$('toMine').addEventListener('click', () => show('mine'));
+$('startMine').addEventListener('click', () => void startMine());
+$('mineAgain').addEventListener('click', () => void startMine());
+$('mineChange').addEventListener('click', () => show('mine'));
 
 // ---- The Mage's Tower ----
 const spellRun = new SpellRun(new SpellView($('spell')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
@@ -2280,7 +2409,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (travel.active ? travel.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (travel.active ? travel.stop() : mineRun.active ? mineRun.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -2297,6 +2426,14 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
   journey: () => travel.upcoming,
+  /** The Mine Rails' notes still to come, and when each is due on the page clock. */
+  mine: () => mineRun.upcoming,
+  /** Put the pupil at a stage and tempo of a seam (for automated tests). */
+  mineAt: (seam: RouteId, hand: Hand, stage: MineStage, tempo: number) => {
+    if (!store.player) return;
+    store.player.mines = { ...(store.player.mines ?? {}), [`${seam}-${hand}`]: { stage, tempo, best: 0 } };
+    store.persist();
+  },
   /** When each note of the yard's rhythm is due, on the page clock. */
   rhythm: () => yard.upcoming,
   /** Put the pupil at a stage and tempo of the Golem Yard (for automated tests). */
