@@ -354,6 +354,7 @@ function parsePart(partEl: XmlElement, partId: string, collectTempo: boolean): P
             beatInMeasure: beatOf(start),
             duration: beatOf(duration),
             staff,
+            ...(clef === 'G' ? { clef: 'treble' as const } : clef === 'F' ? { clef: 'bass' as const } : {}),
             voice,
             hand: handMarks.get(staff) ?? (staves >= 2 ? (staff === 1 ? 'right' : 'left') : clef === 'F' ? 'left' : 'right'),
             fingering,

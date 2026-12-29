@@ -20,7 +20,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@pianomg/drill-engine": "workspace:^"
+    "@pianomg/drill-engine": "workspace:^",
+    "@pianomg/piece-diagnosis": "workspace:^",
+    "@pianomg/score-model": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

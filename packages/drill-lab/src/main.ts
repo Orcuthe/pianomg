@@ -145,6 +145,9 @@ import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
+import { ROUNDS, beginSpell, charge, costume, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
+import { SpellRun } from './spellrun.js';
+import { SpellView } from './spellart.js';
 import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
@@ -168,7 +171,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'caves' | 'cavesdone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'caves' | 'cavesdone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -214,6 +217,7 @@ inputs.onNote = (note) => {
   if (checkup.active) return checkup.picked(note);
   if (travel.active) travel.heardKey(note);
   else if (caves.active) caves.heardKey(note);
+  else if (spellRun.active) spellRun.heardKey(note);
   else if (siege.active) siege.heard(note);
   else if (dash.active) dash.heard(note);
   else view.heard(note);
@@ -239,6 +243,7 @@ function show(screen: Screen) {
   if (screen === 'siege') drawTake('siege', 'siegeTake');
   if (screen === 'travel') renderTravel();
   if (screen === 'caves') renderCaves();
+  if (screen === 'tower') renderTower();
   if (screen === 'diag') renderDiag();
   if (screen === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -320,6 +325,12 @@ function renderHome() {
   const cave = rhythmProgress(player);
   $('cavesSummary').textContent =
     cave.stage > 1 || cave.best ? `Stage ${cave.stage} of 4: ${RHYTHM_STAGES[cave.stage].toLowerCase()}, at ${cave.tempo} beats a minute.` : 'Tap the rhythm on any key to light the crystals.';
+  const magic = magicLevel(player);
+  const learning = spellbook(player).learning.length;
+  $('towerSummary').textContent =
+    magic.learnt || learning
+      ? `${magic.title}: ${magic.learnt} ${magic.learnt === 1 ? 'spell' : 'spells'} learnt${learning ? `, ${learning} on the go` : ''}.`
+      : 'Learn spells: echo the mage, slowly at first, then up to speed.';
   $('labSummary').textContent = player.potions.length
     ? `${player.potions.length} of ${player.shelf} bottles on your shelf. Brew more from the notes you find hardest.`
     : 'Brew potions from the notes you find hardest. No clock.';
@@ -646,16 +657,18 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'caves') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'caves' | 'spell') {
   const forge = mode === true;
   const battle = mode === 'siege';
   const journey = mode === 'travel' || mode === 'caves';
   $('cauldron').hidden = mode !== 'lab';
   $('journey').hidden = mode !== 'travel';
   $('cave').hidden = mode !== 'caves';
+  $('spell').hidden = mode !== 'spell';
   $('scoreStrip').hidden = !journey;
   $('beatDots').hidden = !journey;
-  if (journey) {
+  if (journey || mode === 'spell') {
+    $('belt').hidden = true;
     $('heat').hidden = true;
     $('forgeScene').hidden = true;
     $('battlefield').hidden = true;
@@ -1599,11 +1612,14 @@ const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title
 leaveJourney = () => {
   travel.leave();
   caves.leave();
+  spellRun.leave();
+  cancelSpellRetry();
 };
 // The app put in the background (home button, another app, screen off): no music playing on.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && travel.active) travel.stop();
   if (document.hidden && caves.active) caves.stop();
+  if (document.hidden && spellRun.active) spellRun.stop();
 });
 let travelRoute: RouteId = 'fields';
 let travelHand: Hand = 'right';
@@ -1724,6 +1740,161 @@ async function startTravel() {
   });
 }
 $('toTravel').addEventListener('click', () => show('travel'));
+
+// ---- The Mage's Tower ----
+const spellRun = new SpellRun(new SpellView($('spell')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback') });
+/** The new spell the tower offers now: kept while the screen is open, made afresh once begun. */
+let towerOffer: Spell | null = null;
+/** This visit to a spell: cast at full speed only the first time, and how many fizzles in a row. */
+let spellVisit: { id: string; fizzles: number } | null = null;
+/** Going straight back in after a fizzle: a moment's pause, which Stop (or leaving) cancels. */
+let spellRetry: ReturnType<typeof setTimeout> | null = null;
+function cancelSpellRetry(): boolean {
+  if (!spellRetry) return false;
+  clearTimeout(spellRetry);
+  spellRetry = null;
+  return true;
+}
+
+function pipsOf(record: SpellRecord): HTMLElement {
+  const box = document.createElement('span');
+  const lit = charge(record.progress);
+  box.className = `pips${record.progress.learnt ? ' full' : ''}`;
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', record.progress.learnt ? 'Learnt: fully charged' : `Charged ${lit} of ${ROUNDS}`);
+  for (let i = 0; i < ROUNDS; i++) box.append(Object.assign(document.createElement('span'), { className: i < lit ? 'on' : '' }));
+  return box;
+}
+
+function handsWords(spell: Spell): string {
+  const hands = new Set(spell.notes.map((n) => n.hand));
+  return hands.size === 2 ? 'Both hands' : hands.has('left') ? 'Left hand' : 'Right hand';
+}
+
+function spellCard(spell: Spell, opts: { record?: SpellRecord; offer?: boolean; button: string; onClick: () => void }): HTMLElement {
+  const card = document.createElement('div');
+  card.className = `spellcard${opts.offer ? ' offer' : ''}`;
+  const name = Object.assign(document.createElement('strong'), { textContent: opts.offer ? `A new spell: ${spell.name}` : spell.name });
+  const about = Object.assign(document.createElement('span'), { className: 'muted', textContent: `${handsWords(spell)}${spell.credit ? ` · ${spell.credit}` : ''}` });
+  card.append(name, about);
+  if (opts.record) {
+    const line = document.createElement('span');
+    line.append(pipsOf(opts.record), ` ${opts.record.progress.learnt ? 'Learnt' : roundPlan(spell, opts.record.progress).label}`);
+    card.append(line);
+  }
+  const row = Object.assign(document.createElement('div'), { className: 'row' });
+  const b = Object.assign(document.createElement('button'), { className: opts.offer || opts.record?.progress.learnt === false ? 'go' : '', textContent: opts.button });
+  b.addEventListener('click', opts.onClick);
+  row.append(b);
+  card.append(row);
+  return card;
+}
+
+function rankText(player: KqPlayer): string {
+  const level = magicLevel(player);
+  const floor = towerFloor(player);
+  const learnt = level.learnt ? `, ${level.learnt} ${level.learnt === 1 ? 'spell' : 'spells'} learnt` : '';
+  const half = (n: number) => `${Math.floor(n) || (n % 1 ? '' : '0')}${n % 1 ? '½' : ''}`;
+  const next = level.next ? ` ${level.next.title} at ${level.next.more + level.points}: you have ${half(level.points)} (a spell from a piece counts 1, a tower spell ½).` : '';
+  return `${level.title}${learnt}.${next} You study in ${floor.name}: ${floor.about.charAt(0).toLowerCase()}${floor.about.slice(1)}`;
+}
+
+function renderTower() {
+  const player = store.player;
+  if (!player) return show('players');
+  $('towerRank').textContent = rankText(player);
+  if (!towerOffer || spellRecord(player, towerOffer.id)) towerOffer = nextTowerSpell(player, Math.random);
+  const offer = towerOffer;
+  $('towerOffer').replaceChildren(
+    spellCard(offer, {
+      offer: true,
+      button: 'Learn it',
+      onClick: () => {
+        beginSpell(player, offer);
+        store.persist();
+        void startSpell(offer.id);
+      },
+    }),
+  );
+  const book = spellbook(player);
+  $('towerLearningHead').hidden = !book.learning.length;
+  $('towerLearning').replaceChildren(...book.learning.map((r) => spellCard(r.spell, { record: r, button: 'Carry on', onClick: () => void startSpell(r.spell.id) })));
+  $('towerLearntHead').hidden = !book.learnt.length;
+  $('towerLearnt').replaceChildren(...book.learnt.map((r) => spellCard(r.spell, { record: r, button: 'Cast it', onClick: () => void startSpell(r.spell.id) })));
+  const t = deviceLatency();
+  $('towerTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('towerTiming').hidden = t.checked;
+}
+
+async function startSpell(id: string, again = false) {
+  const player = store.player;
+  if (!player) return show('players');
+  const record = spellRecord(player, id);
+  if (!record) return show('tower');
+  await inputs.connect();
+  const first = spellVisit?.id !== id;
+  if (first) spellVisit = { id, fizzles: 0 };
+  const plan = roundPlan(record.spell, record.progress);
+  const levelBefore = magicLevel(player);
+  drillScreen('spell');
+  spellRun.run({
+    spell: record.spell,
+    plan,
+    castFirst: first && !again,
+    straightIn: again,
+    latency: deviceLatency().seconds,
+    octaves: store.device.input === 'mic' && !store.device.micStrict,
+    onFinished: ({ score, completed }) => {
+      if (!completed) return show('tower');
+      const { progress, event } = recordRound(record.spell, record.progress, score.passed);
+      record.progress = progress;
+      const gold = withFortune(roundGold(score, event), charms(player));
+      player.gold += gold;
+      store.persist();
+      const visit = spellVisit!;
+      if (score.fizzled) {
+        visit.fizzles++;
+        // Straight back in, as the spell fizzles: no menu, no fuss. Three in a row, and a breather.
+        if (visit.fizzles < 3) {
+          spellRetry = setTimeout(() => {
+            spellRetry = null;
+            if (document.body.dataset.screen === 'drill') void startSpell(id, event !== 'droppedBack');
+          }, 1400);
+          return;
+        }
+      } else visit.fizzles = 0;
+      const level = magicLevel(player);
+      const next = roundPlan(record.spell, progress);
+      const words = costume('spell').words;
+      const titles: Record<typeof event, string> = {
+        passed: progress.round === ROUNDS && progress.fullPasses === 1 ? 'Full speed! Once more to learn it.' : words.passed,
+        nextHand: 'Your right hand has it. Now the left.',
+        learnt: words.learnt(record.spell.name),
+        failed: score.fizzled ? 'The spell keeps fizzling.' : plan.passBy === 'great' && plan.round === 5 ? 'Ahead of the ember, but not quite "Great!". Again!' : 'Nearly. Try that round again.',
+        droppedBack: "Let's slow it down a little.",
+        cast: `${record.spell.name}, cast!`,
+      };
+      $('spellDoneTitle').textContent = titles[event];
+      $('spellDonePips').replaceChildren(pipsOf(record));
+      const c = score.counts;
+      const lines = [
+        score.fizzled
+          ? 'The ember kept catching your wand. Breathe, and try again: keep the pace, and a wrong key costs ground.'
+          : `${c.sure} of ${score.notes} notes right and in time${c.wobble ? `, ${c.wobble} a little early or late` : ''}${c.stumble ? `, ${c.stumble} after a wrong key` : ''}.`,
+        gold ? `+${gold} gold. You have ${player.gold}.` : '',
+        level.title !== levelBefore.title ? `You are now ${/^[AEIOU]/.test(level.title) ? 'an' : 'a'} ${level.title}!` : '',
+        event === 'droppedBack' ? `Back to ${next.label.toLowerCase()} for now.` : '',
+        progress.learnt ? `It's in your spellbook.${level.next ? ` ${level.next.title} next.` : ''}` : `Next: ${next.label.toLowerCase()}.`,
+      ].filter(Boolean);
+      $('spellDoneLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      $('spellNext').textContent = progress.learnt ? 'Cast it again' : event === 'failed' || event === 'droppedBack' ? 'Try again' : 'Next round';
+      show('spelldone');
+    },
+  });
+}
+$('toTower').addEventListener('click', () => show('tower'));
+$('spellNext').addEventListener('click', () => spellVisit && void startSpell(spellVisit.id));
+$('spellToTower').addEventListener('click', () => show('tower'));
 
 // ---- The Crystal Caves ----
 const caves = new RhythmRun(scoreStrip, new CaveScene($('cave')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
@@ -2073,7 +2244,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (travel.active ? travel.stop() : caves.active ? caves.stop() : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (travel.active ? travel.stop() : caves.active ? caves.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -2092,6 +2263,8 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
   journey: () => travel.upcoming,
   /** When each note of the cave's rhythm is due, on the page clock. */
   rhythm: () => caves.upcoming,
+  /** The spell's notes still to play, and when each is due on the page clock (null: the music waits). */
+  spell: () => spellRun.upcoming,
   /** Play a note as if from a keyboard (for automated tests). */
   play: (midi: number, time = performance.now() / 1000) => inputs.onNote({ type: 'on', midi, time, source: 'midi', confidence: 1 }),
 };
