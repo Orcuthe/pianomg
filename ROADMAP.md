@@ -68,6 +68,24 @@ Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai
 - **Skipping in KeyQuest**: allowed, but a trial simply skipped pays nothing; one skipped by passing a benchmark or gate pays in full.
 - **Stories without AI**: templates steered by the title's words and the music's character (key, tempo, metre, range).
 
+### Quests, revisited (agreed 29 December 2026)
+
+Quests are back on (they were on hold). Sam's decisions:
+
+- **A piece is a quest**, as long or short as the piece. Longer pieces are quests in chapters; the design allows chapters from the start, even while version 1 uses short pieces.
+- **Quest progress is trail progress**: one record. A stage done in PianOMG shows as done in the quest, and the other way round.
+- **Learning in costume, not just the piece in costume.** The village is general, unfocused practice; a quest is exercises tailored to its piece, chosen from the app's assessment of the piece (which bits will be tricky, and how best to learn them). A quest is a fairly random mix of:
+  - *village places visited for the quest*: forging a quest-specific weapon at the Forge, learning the quest's spell at the mage's tower, brewing a potion at the Alchemy Lab, all on the piece's own notes;
+  - *the quest's own parts*: crossing a river, surviving a raid on the camp and so on (nothing living is hurt: notes are struck, not creatures).
+- **Re-assessing as the pupil goes**: if the app judged the tricky bits wrongly, or a pupil struggles on a bit, the quest adds a side quest aimed at that bit; a bit expected to be hard but passed first time is cleared early, with its rewards.
+- **Rewards for genuine practice as well as success**: unique weapons; spells learnt raise a magic level, which opens magic titles and robes; better clothes, armour, accessories and pet appearance. Practice that is genuine (real attempts, not key-mashing) earns something even before a pass.
+- **Spells are Copy Me in costume**, modelled on learning a spell in Hogwarts Legacy (Sam's report, 29 December): the mage casts and a glyph draws itself, the pupil echoes it, each note in time lights the next point of the glyph, an ember at the beat's pace follows behind, a wrong key stalls rather than fails, and a fizzle retries at once with no penalty. The glyph is the passage's own shape, so every spell looks different. Learnt spells are cast in the finale.
+- **The map**: wanted; Sam has done some work towards it; to revisit later.
+- **Scope**: any sensible order, as long as it gets there.
+- **Grade 1 pieces must work**, such as The Wind (Piano Safari; copyrighted, so never committed: test fixtures are made-up). Checked 29 December: it reads, but needs (to discuss) hands taken from "LH"/"RH" marks where the hands cross, fermatas held rather than kept in strict time, a difficulty rating calibrated to grades (it rates 8 of 10), and the sustain pedal in the app's own playing.
+
+The exercise names table (each exercise's village version and its quest names, ideas and environments) is in the plan, [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai/artifact/ErXE4mtGaGgx1yDk21MkXo), under "Many names for each exercise"; the quest builder's catalogue is to be built from it.
+
 Build order: one app; starting a piece; (the Bluetooth review, above, comes next); the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
 
 ## Next: from the Yousician assessment (December 2026)
