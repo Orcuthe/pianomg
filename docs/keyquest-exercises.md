@@ -172,7 +172,7 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | The Griffin Flight | Fly between the peaks (proposed) | Mountains |
 |  | The Dolphin Escort | Swim through the reef (proposed) | Sea |
 |  | The Great Vine | Climb to the treetops (proposed) | Forest |
-| Keyboard geography | The Portal Circle | Blink between standing stones (proposed) | Village |
+| Keyboard geography | The Portal Circle | Blink between standing stones (proposed; shelved, see "Shelved for more thought") | Village |
 |  | The Rigging Swing | Swing between the ship's ropes (proposed) | Sea |
 |  | The Beacon Towers | Light distant beacons one after another (proposed) | Mountains |
 | Hands apart (two jobs) | The Forge's bellows | Left hand works the bellows, right hand hammers (proposed) | Village |
@@ -182,7 +182,7 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 | Hands together (quest stage) | The Loom | Weave two threads into one cloth | Any |
 |  | Haul Both Sails | Raise two sails at once | Sea |
 |  | Turn the Twin Dials | Open a two-handed lock | Ruins, mountains |
-| By ear (and spot the difference) | The Sphinx and the Mimic | Answer the Sphinx's riddle by ear; find the Mimic's false note (proposed) | Village |
+| By ear (and spot the difference) | The Sphinx and the Mimic | Answer the Sphinx's riddle by ear; find the Mimic's false note (proposed; shelved, see "Shelved for more thought") | Village |
 |  | The Siren's Riddle | Answer a song from the sea (proposed) | Sea |
 |  | The Guiding Birdsong | Follow the birds' tune to the path (proposed) | Forest |
 |  | The Cavern Echo | Answer the echoes (proposed) | Mountains |
@@ -282,13 +282,28 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 | The Observatory | Star shards | Enchant weapons and armour so they glow |
 | The Mine Rails | Ore and gems | The materials the Forge needs for unique weapons |
 | The Dragon Roost | The dragon itself | It grows from hatchling to full size and gains colours; it becomes the pupil's companion on quests |
-| The Portal Circle | Waystones | Open market stalls from far-off lands, each selling that environment's clothes and accessories |
+| The Portal Circle | Shelved | See "Shelved for more thought" |
 | The Forge | Weapons, from metals and blueprints | As now |
-| The Sphinx | Riddle clues | Enough clues open the Sphinx's vault, which holds a rare item |
+| The Sphinx and the Mimic | Shelved | See "Shelved for more thought" |
 | The Mage's Tower | Spells | Magic points and titles, as now |
 | The Alchemy Lab | Potions | As now |
 
 **On quests**, the main reward is progress along the trail towards finishing the piece. Quests also pay gold, metal and scraps as in the village, plus things only quests give: a named weapon or relic, a trophy for the village square, and the piece's spells. Proposed on 29 December: each quest game also pays a smaller share of its exercise's special reward, so learning a piece still builds the dragon, the weapons and the rest. A trial skipped by passing a benchmark or gate pays in full, with a small bonus. A trial simply skipped pays nothing, so the easy rewards of doing it are the reason not to.
+
+## Shelved for more thought
+
+Both exercises stand; only their village costumes are being rethought. Nothing more is to be designed or built for them for now (29 December 2026).
+
+**Keyboard geography.** The Portal Circle felt abstract, with nothing at stake in a miss and a vague reward. Options to weigh:
+
+- The Siege Range: a trebuchet on the village wall lobs stones at straw targets and old boulders across the valley; bigger leaps are longer shots, and the eyes stay on the target. Reward: trebuchet upgrades that help in Defend the Village.
+- The Grappling Hook: swing across a chasm by hooking far-apart anchor points; a miss leaves you dangling for a moment.
+- The Messenger Falcon: send a falcon to watchtowers across the valley.
+
+**The ear.** A sphinx sits oddly in a village, is already a desert-ruins Copy Me costume, and the Sphinx and the Mimic is two characters for one building. Whichever is chosen, spot the difference is answered by playing the right note where the wrong one was, so hands stay on the keys. Options to weigh:
+
+- The Songbird Aviary: birds sing tunes to copy; a mockingbird slips in one wrong note. Reward: a collection of birds for an aviary book, perching round the village.
+- The Minstrels' Tavern: a minstrel's tunes to play back to join the tavern band; a rival bard slips in a mistake. Reward: renown, as the band grows and the tavern livens up.
 
 ## Agreed on 29 December 2026
 
@@ -304,6 +319,6 @@ Games and costumes are kept as data in one catalogue that the quest builder read
 - [ ] Key signatures (proposed: add them to the existing note games now) and memory (proposed: later)
 - [ ] Gold for practice (proposed: tapered after about 20 minutes a day rather than capped)
 - [ ] Whether quest games pay a small share of special rewards, beside the quest's own item (proposed: yes)
-- [ ] The special reward for each village game; waystones may overlap with gold buying clothes (alternative: they unlock new quest environments)
-- [ ] The village game for each exercise; the Portal Circle is the least vivid
+- [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
+- [ ] The village game for each exercise, apart from the two shelved
 - [ ] Which to build first (proposed: the Golem Yard, replacing the Crystal Caves, then the Mine Rails)

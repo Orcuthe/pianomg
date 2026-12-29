@@ -199,6 +199,10 @@ Planned in the [practice modes plan](https://claude.ai/artifact/AS7ghKgXAgpenXmb
 
 ## Parked
 
+### Two village games to rethink (29 December 2026)
+
+Shelved for more thought: the village costumes for keyboard geography (the Portal Circle; options include a Siege Range, a Grappling Hook and a Messenger Falcon) and for the ear (the Sphinx and the Mimic; options include a Songbird Aviary and a Minstrels' Tavern). The exercises themselves stand. Details in [docs/keyquest-exercises.md](docs/keyquest-exercises.md), under "Shelved for more thought".
+
 ### Two-player co-op in Defend the Village
 
 Most families have one piano, so co-op is parked until there is demand.
