@@ -647,15 +647,24 @@ test.describe("KeyQuest's Mage's Tower", () => {
     expect((await spell()).every((u) => u.due === null)).toBe(true);
     await play((await spell())[0]!.midi + 1);
     await expect(page.locator('#feedback')).toContainText('the wand stalls');
-    for (let i = 0; i < 20; i++) {
-      const up = await spell();
-      if (!up.length) break;
-      await play(up[0]!.midi);
-      await page.waitForTimeout(60);
-    }
-    await expect(page.locator('#spellDoneScreen')).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator('#spellDoneTitle')).toHaveText('Round passed! The spell glows brighter.');
+    const playThrough = async () => {
+      for (let i = 0; i < 20; i++) {
+        const up = await spell();
+        if (!up.length) break;
+        await play(up[0]!.midi);
+        await page.waitForTimeout(60);
+      }
+      await expect(page.locator('#spellDoneScreen')).toBeVisible({ timeout: 10_000 });
+    };
+    await playThrough();
     await expect(page.locator('#spellDoneLines')).toContainText('1 after a wrong key');
+    // A short spell needs every note right first time for "Great!": then the same round again, cleanly.
+    if ((await page.locator('#spellDoneTitle').textContent()) === 'Nearly. Try that round again.') {
+      await page.click('#spellNext');
+      await expect.poll(async () => (await spell()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+      await playThrough();
+    }
+    await expect(page.locator('#spellDoneTitle')).toHaveText('Round passed! The spell glows brighter.');
     // Round 2: in time, each note on its beat.
     await page.click('#spellNext');
     await expect.poll(async () => (await spell()).some((u) => u.due !== null), { timeout: 30_000 }).toBe(true);
