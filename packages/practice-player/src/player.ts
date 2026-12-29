@@ -30,6 +30,10 @@ export interface PlayerOptions {
 
 export const MIN_SPEED = 0.1;
 export const MAX_SPEED = 2;
+/** Re-planning after a change hands notes over again from this far ahead (seconds): the ones before it carry on. */
+const REPLAN_LEAD = 0.03;
+/** A note handed over this late (seconds) or more is counted as late: about the most that can't be heard. */
+const LATE_SECONDS = 0.02;
 const EPSILON = 1e-9;
 /** The slowest the music eases to, past a hold, before it stops: an eighth of its speed. */
 const EASE_FLOOR = 0.12;
@@ -79,6 +83,8 @@ export class PracticePlayer {
   private anchorBeat = 0;
   /** Everything before this beat has been handed to the instrument. */
   private scheduledUntil = 0;
+  /** Notes handed to the instrument after their time had passed (heard late, or bunched up): since last taken. */
+  private late = { notes: 0, worst: 0 };
   /** While playing, the music goes no further than this beat until it is moved on (Wait mode). */
   private hold: number | null = null;
   /**
@@ -352,6 +358,7 @@ export class PracticePlayer {
     } else {
       this._speed = next;
     }
+    this.replan();
     this.changed();
   }
 
@@ -365,7 +372,39 @@ export class PracticePlayer {
     if (muted === this.muted.has(hand)) return;
     if (muted) this.muted.add(hand);
     else this.muted.delete(hand);
+    this.replan();
     this.changed();
+  }
+
+  /**
+   * Notes handed over late since last asked (heard late, or bunched up with others), and the worst by how much
+   * (seconds); then start counting again. A busy device that can't keep the scheduler running shows here.
+   */
+  takeLateness(): { notes: number; worst: number } {
+    const late = { notes: this.late.notes, worst: Math.round(this.late.worst * 1000) / 1000 };
+    this.late = { notes: 0, worst: 0 };
+    return late;
+  }
+
+  /**
+   * Playing, and the speed or the hands heard changed: take back what was handed over to start from a moment
+   * from now, and hand it over again as things now are. (Notes are handed over `lookahead` ahead, so without this
+   * that much would play at the old speed, or in the old hands.)
+   */
+  private replan(): void {
+    if (!this.isPlaying) return;
+    const now = this.clock.currentTime;
+    // Counting in, or a loop's next round still to come: from where the music (re)starts.
+    const from = now < this.anchorTime ? this.anchorTime - 1e-4 : now + REPLAN_LEAD;
+    const fromBeat = now < this.anchorTime ? this.anchorBeat : this.beatAtTime(from);
+    if (fromBeat >= this.scheduledUntil - EPSILON) return;
+    // Only when everything handed notes can take them back: otherwise they would be heard twice.
+    if (!this.instrument.cancelFrom || (this.metronome && !this.metronome.cancelFrom) || [...this.tracks].some((t) => !t.cancelFrom)) return;
+    this.instrument.cancelFrom?.(from);
+    this.metronome?.cancelFrom?.(from);
+    for (const track of this.tracks) track.cancelFrom?.(from);
+    this.scheduledUntil = fromBeat;
+    this.tick();
   }
 
   /** Loop between two beats. Playback jumps back to `start` on reaching `end`. */
@@ -526,6 +565,11 @@ export class PracticePlayer {
         hand: n.hand,
         ...(n.tap ? { tap: true } : {}),
       };
+      const lag = this.clock.currentTime - note.time;
+      if (lag > LATE_SECONDS) {
+        this.late.notes++;
+        this.late.worst = Math.max(this.late.worst, lag);
+      }
       // An unpitched note (a click, a knock) is a tap, not a piano note.
       if (n.tap) this.metronome?.tap?.(note.time, note.velocity);
       else this.instrument.playNote(note);

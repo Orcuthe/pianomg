@@ -113,6 +113,13 @@ describe('PitchListener', () => {
     expect(pitches(listener.push(audio, 0))).toEqual([64, 60]);
   });
 
+  it('hears the learner play a note before the app plays it, when the app planned it ahead', () => {
+    const audio = renderNotes([{ midi: 60, start: 0.3 }], { sampleRate: SR, length: 1.5 });
+    const listener = new PitchListener({ sampleRate: SR });
+    listener.suppress([60], 3, 1.9); // the app's C4 will sound from 1.9 seconds: not yet
+    expect(pitches(listener.push(audio, 0))).toEqual([60]);
+  });
+
   it('measures the level for a meter', () => {
     const listener = new PitchListener({ sampleRate: SR });
     listener.push(new Float32Array(4096), 0);

@@ -13,7 +13,7 @@ export interface SynthNote {
 /** A simple synthesised piano, so the app works offline with no sample files to download. */
 export class SynthPiano {
   private readonly out: GainNode;
-  private readonly voices = new Set<{ oscs: OscillatorNode[]; env: GainNode }>();
+  private readonly voices = new Set<{ oscs: OscillatorNode[]; env: GainNode; at: number }>();
   /** Small speakers: make very low notes heard (louder upper partials, a little louder overall). */
   lowBoost = false;
 
@@ -63,12 +63,28 @@ export class SynthPiano {
       o.stop(end + 0.6);
       return o;
     });
-    const voice = { oscs, env };
+    const voice = { oscs, env, at: t };
     this.voices.add(voice);
     oscs[0]!.onended = () => {
       this.voices.delete(voice);
       env.disconnect();
     };
+  }
+
+  /** Take back the notes due to start at or after `time` (not yet sounding), so they can be played again. */
+  cancelFrom(time: number): void {
+    for (const v of this.voices) {
+      if (v.at < time - 1e-4) continue;
+      for (const o of v.oscs) {
+        try {
+          o.stop(0);
+        } catch {
+          // already stopped
+        }
+      }
+      this.voices.delete(v);
+      v.env.disconnect();
+    }
   }
 
   stopAll(): void {
@@ -169,6 +185,7 @@ export class Audio {
       this.onPlay?.(n);
     },
     stopAll: () => this.piano?.stopAll(),
+    cancelFrom: (time: number) => this.piano?.cancelFrom(time),
   };
   readonly click = {
     click: (time: number, accent: boolean) => {
@@ -181,6 +198,7 @@ export class Audio {
       this.metronome?.tap(time, velocity);
     },
     stopAll: () => (this.metronome as { stopAll?: () => void } | null)?.stopAll?.(),
+    cancelFrom: (time: number) => this.metronome?.cancelFrom(time),
   };
   /** The backing band. Its bass and chord notes go to `onPlay` too, so the microphone ignores them. */
   readonly band = {
@@ -190,6 +208,7 @@ export class Audio {
       for (const midi of s.midi) this.onPlay?.({ midi, velocity: s.velocity, time: s.time, duration: s.duration });
     },
     stopAll: () => this.backing?.stopAll(),
+    cancelFrom: (time: number) => this.backing?.cancelFrom(time),
   };
 
   /** Boost very low notes, for small speakers. */

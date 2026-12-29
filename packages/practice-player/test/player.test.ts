@@ -576,3 +576,75 @@ describe('as heard (the sound delay)', () => {
     expect(player.heardRound).toBe(0);
   });
 });
+
+/** An instrument that can take back planned notes, as the app's do. */
+class CancellingInstrument extends RecordingInstrument {
+  cancelled: number[] = [];
+  cancelFrom(time: number) {
+    const keep = this.notes.filter((n) => n.time < time - 1e-4);
+    for (const n of this.notes) if (!keep.includes(n)) this.cancelled.push(n.midi);
+    this.notes = keep;
+  }
+}
+
+describe('planning ahead', () => {
+  let keys: CancellingInstrument;
+  let p: PracticePlayer;
+  beforeEach(() => {
+    keys = new CancellingInstrument();
+    p = new PracticePlayer(score, { clock, instrument: keys, ticker, lookahead: 0.6, startDelay: 0.05 });
+  });
+
+  it('re-plans notes already handed over when the speed changes while playing', () => {
+    p.play();
+    advanceTo(0.5); // D5 (due 0.55) and E5 (due 1.05) are handed over at full speed
+    expect(keys.timeline().map(([n]) => n)).toContain('E5');
+    p.setSpeed(0.5);
+    advanceTo(3);
+    // From 0.5 s (beat 0.9) at half speed, a beat a second: D5 (beat 1) at 0.6, E5 at 1.6, F5 at 2.6.
+    expect(keys.timeline()).toEqual([
+      ['C3', 0.05],
+      ['C5', 0.05],
+      ['D5', 0.6],
+      ['E5', 1.6],
+      ['F5', 2.6],
+    ]);
+  });
+
+  it('re-plans when a hand is muted or unmuted while playing', () => {
+    p.play();
+    advanceTo(1.0);
+    p.setHandMuted('right', true);
+    advanceTo(2.2);
+    expect(keys.cancelled).toEqual([76, 77]); // E5 and F5, planned for 1.05 and 1.55, taken back before they sounded
+    expect(keys.timeline().map(([n]) => n)).toEqual(['C3', 'C5', 'D5', 'E3']);
+    p.setHandMuted('right', false);
+    advanceTo(3);
+    expect(keys.timeline().map(([n]) => n)).not.toContain('G5'); // already begun (2.05) before it was unmuted
+  });
+
+  it('carries on as planned with an instrument that cannot take notes back', () => {
+    const plain = new RecordingInstrument();
+    const q = new PracticePlayer(score, { clock, instrument: plain, ticker, lookahead: 0.6, startDelay: 0.05 });
+    q.play();
+    advanceTo(0.5);
+    q.setSpeed(0.5);
+    advanceTo(3);
+    // E5 was handed over at full speed and plays then, once.
+    const names = plain.timeline().map(([n]) => n);
+    expect(names.filter((n) => n === 'E5')).toHaveLength(1);
+  });
+});
+
+describe('late notes', () => {
+  it('counts notes handed over after their time, and the worst', () => {
+    player.play();
+    advanceTo(0.3);
+    expect(player.takeLateness()).toEqual({ notes: 0, worst: 0 });
+    // The device stalls: no scheduler ticks for 0.9 s, so D5 (0.55) and E5 (1.05) go out late.
+    clock.currentTime = 1.2;
+    ticker.callback?.();
+    expect(player.takeLateness()).toEqual({ notes: 2, worst: 0.65 });
+    expect(player.takeLateness()).toEqual({ notes: 0, worst: 0 });
+  });
+});

@@ -26,6 +26,12 @@ export interface Instrument {
   playNote(note: ScheduledNote): void;
   /** Silence everything that is sounding or scheduled, for pause, seek and stop. */
   stopAll(): void;
+  /**
+   * Take back the notes handed over to start at or after `time` (audio clock), leaving those already sounding,
+   * so they can be handed over again: after a speed change, or a hand muted or unmuted, while playing. Without
+   * it, notes already handed over play as first planned.
+   */
+  cancelFrom?(time: number): void;
 }
 
 /** Something that makes metronome clicks. `MetronomeClick` is the built-in one. */
@@ -34,6 +40,8 @@ export interface Metronome {
   /** An unpitched note in the music, such as a finger click: a short, dry knock. Silent if not given. */
   tap?(time: number, velocity: number): void;
   stopAll?(): void;
+  /** As `Instrument.cancelFrom`, for clicks and taps. */
+  cancelFrom?(time: number): void;
 }
 
 /** The stretch of the piece a track is asked to schedule, from `BeatTrack.schedule`. */
@@ -63,6 +71,8 @@ export interface TrackWindow {
 export interface BeatTrack {
   schedule(window: TrackWindow): void;
   stopAll(): void;
+  /** As `Instrument.cancelFrom`. Without it, the track's notes already scheduled play as first planned. */
+  cancelFrom?(time: number): void;
 }
 
 /** Calls the player's scheduler regularly. Defaults to setInterval. */

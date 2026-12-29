@@ -219,7 +219,7 @@ export class PracticeScreen {
 
     // A little more time in hand than the player's defaults: phones and tablets can stall the page for
     // a moment (a redraw, tidying memory), and notes handed over too late play late, out of time.
-    this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click, lookahead: 0.25, startDelay: 0.08 });
+    this.player = new PracticePlayer(score, { clock: audio.clock, instrument: audio.instrument, metronome: audio.click, lookahead: 0.6, startDelay: 0.08 });
     // The sound delay (lined up, or as the device reports), allowed for once, by the player, for all that follows it.
     this.player.soundDelay = () => audio.soundDelay;
     this.player.setSpeed(s.speed);
@@ -260,6 +260,8 @@ export class PracticeScreen {
       const player = this.player;
       const fresh = (lastState === 'stopped' || lastState === 'paused' || lastState === 'ended') && (state === 'playing' || state === 'counting-in');
       if (fresh && player?.loop && player.position <= player.loop.start + 1e-3) this.sheet?.restartLoop();
+      // Count the app's late notes (for the run's recording) from a fresh start.
+      if (fresh && !this.recorder) player?.takeLateness();
       lastState = state;
       // A redraw put off while the music played.
       if (this.layoutWaiting && !player?.isPlaying) this.showLoopOnly();
@@ -1502,6 +1504,7 @@ export class PracticeScreen {
     const recorder = this.recorder;
     if (!recorder) return;
     this.recorder = null;
+    if (this.player) recorder.log.late = this.player.takeLateness();
     void keepRun(this.library.store, recorder, this.recorded).catch(() => undefined);
     this.recorded = undefined;
   }
