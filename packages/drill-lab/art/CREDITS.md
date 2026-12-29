@@ -12,23 +12,25 @@ been made.
 
 ## How the files were prepared
 
-- Backgrounds (`place-*`, `setting-*`, `village-ground`, `frame-spellbook`): resized to 1600 pixels wide
+- Backgrounds (`place-*`, `setting-*`, `village-ground`, `frame-*`, `title`): resized to 1600 pixels wide
   and saved as WebP.
 - Village pieces (`village-*`): pale background removed, edges softened, resized to 1600 pixels.
 - Characters, dragons and the raider (`char-*`, `dragon-*`, `raider-*`): background removed, resized to
   at most 1100 pixels (800 for the raider).
-- Items (`item-*`): background removed, edges softened, cropped and resized to at most 512 pixels.
+- Items and the badge (`item-*`, `badge-title`): background removed, edges softened, cropped and resized to at most 512 pixels.
 
 ## What is here
 
 | Group | Files |
 | --- | --- |
-| Village ground and pieces | village-ground, village-forge, village-tower, village-lab, village-golemyard, village-mine, village-observatory, village-roost, village-well, village-road, village-dash, village-wall, village-wall-1 |
+| Village ground and pieces | village-ground, village-forge, village-tower, village-lab, village-golemyard, village-mine, village-observatory, village-roost, village-well, village-road, village-dash, village-wall, village-wall-1 to village-wall-4 (the wall as it grows) |
 | Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost |
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
-| Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature |
+| Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright |
 | Dragons | dragon-1, dragon-2, dragon-3 |
 | Items | item-sword, item-battleaxe, item-roundshield, item-helmet, item-bow, item-potion-red, item-potion-violet, item-potion-blue, item-goldpurse, item-starshard |
-| Other | frame-spellbook, raider-boulder |
+| Raiders | raider-boulder, raider-ogre, raider-vulture |
+| Frames, badge and title | frame-spellbook, frame-parchment, badge-title, title |
+| App icon | icon (512 WebP), icon-1024 (PNG, for the app stores) |
 
 These are not yet used by the game. Wiring them in is a separate step.
