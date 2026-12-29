@@ -6,7 +6,7 @@ import { parseSpellbook, type SpellRecord } from './spells.js';
 import { parseMines } from './mine.js';
 import { SHELF_PRICES, SHELF_START, parsePotions, type Potion } from './alchemy.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
-import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
+import { parseDashBests, type DashBest } from './dash.js';
 
 /**
  * Players and their saved progress: one record per child on a shared tablet. Plain JSON, so the
@@ -32,7 +32,8 @@ export interface Player {
   /** The highest wave held on each road. */
   waves: Partial<Record<RoadsId, number>>;
   /** Best Key Dash time and stars on each level. */
-  dash: Partial<Record<DashLevelId, DashBest>>;
+  /** Best dashes, by level, and by level in a key (see `dashBestId`). */
+  dash: Partial<Record<string, DashBest>>;
   /** Ingots in hand, by metal: raiders carry them, and hot forging uses them. */
   metals: Partial<Record<MetalId, number>>;
   /** Metals come across so far, in the order found: these can be practised. */

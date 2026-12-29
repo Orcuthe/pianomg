@@ -1,4 +1,4 @@
-import { NOTE_SETS, notes, type DrillNote, type ItemResult, type Random, type StatsBook, type TargetSettings } from '@pianomg/drill-engine';
+import { NOTE_SETS, notes, poolInKey, type DrillNote, type ItemResult, type Random, type StatsBook, type TargetSettings } from '@pianomg/drill-engine';
 import { METALS, METAL_TIERS, type MetalId } from './forge.js';
 import type { Item } from './forge.js';
 
@@ -101,6 +101,8 @@ export function wave(n: number): Wave {
 export interface SiegeChoice {
   roads: RoadsId;
   wave: number;
+  /** The raiders' notes in a key (sharps positive, flats negative): a quarter more gold. */
+  key?: number;
 }
 
 /** The engine settings for a defence, given the player's weapon. */
@@ -108,7 +110,8 @@ export function siegeTargets(choice: SiegeChoice, weapon: Item | null, stats: St
   const w = wave(choice.wave);
   const power = weapon?.power ?? STICK_POWER;
   return {
-    pool: roads(choice.roads).notes(choice.wave),
+    pool: choice.key ? poolInKey(roads(choice.roads).notes(choice.wave), choice.key) : roads(choice.roads).notes(choice.wave),
+    ...(choice.key ? { key: choice.key } : {}),
     count: w.count,
     concurrent: w.concurrent,
     lives: w.walls,
@@ -184,6 +187,7 @@ export function siegeRewards(
   let gold = kindsDefeated.reduce((sum, k) => sum + OGRES[k].gold, 0);
   if (!held) gold = Math.floor(gold / 2);
   else if (breaches === 0) gold += 5;
+  if (choice.key) gold = Math.round(gold * 1.25);
   let scraps = 0;
   for (const kind of kindsDefeated) if (kind === 'chieftain' || random() < 0.25 + charms.scraps) scraps++;
   // About half the raiders carry an ingot; brutes always do, and chieftains the finest metal.

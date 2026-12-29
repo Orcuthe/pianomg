@@ -3,7 +3,12 @@ import { ItemGenerator, StatsBook, keyAlter, seededRandom } from '@pianomg/drill
 import {
   addPlayer,
   emptySave,
+  dashBestId,
   forgeDrill,
+  parseDashBests,
+  recordDash,
+  siegeRewards,
+  siegeTargets,
   keyOrderWords,
   keyRule,
   keysReached,
@@ -82,5 +87,23 @@ describe('orders in a key', () => {
     const p = addPlayer(save, 'Woody');
     p.keyOrders = 4;
     expect(parseSave(JSON.parse(JSON.stringify(save))).players[0]!.keyOrders).toBe(4);
+  });
+
+  it('give Key Dash its own bests in each key', () => {
+    const p = fresh();
+    const score = { time: 30, notes: 20, wrong: 0, penalty: 0, perNote: 1.5, stars: 4, clean: 20 };
+    expect(recordDash(p, 'treble', score, 1)).toBe(true);
+    expect(p.dash[dashBestId('treble', 1)]?.time).toBe(30);
+    expect(p.dash.treble).toBeUndefined();
+    expect(parseDashBests(JSON.parse(JSON.stringify(p.dash)))['treble@1']?.stars).toBe(4);
+  });
+
+  it('put Defend the Village in a key, for a quarter more gold', () => {
+    const t = siegeTargets({ roads: 'middle', wave: 3, key: -1 }, null, new StatsBook());
+    expect(t.pool.some((n) => n.pitch.step === 'B' && n.pitch.alter === 0)).toBe(false);
+    expect(t.pool.some((n) => n.pitch.step === 'B' && n.pitch.alter === -1)).toBe(true);
+    const plain = siegeRewards(['grunt', 'grunt', 'brute'], 0, true, () => 0.9, { roads: 'middle', wave: 3 });
+    const keyed = siegeRewards(['grunt', 'grunt', 'brute'], 0, true, () => 0.9, { roads: 'middle', wave: 3, key: -1 });
+    expect(keyed.gold).toBe(Math.round(plain.gold * 1.25));
   });
 });

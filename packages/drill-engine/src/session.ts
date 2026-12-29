@@ -466,7 +466,7 @@ export class DrillSession {
       noteIndex,
       expected,
       midi: played.midi,
-      played: nameOfPlayed(expected.pitch, played.midi),
+      played: nameOfPlayed(expected.pitch, played.midi, this.settings.key < 0),
       time: played.time,
       ...d,
     };

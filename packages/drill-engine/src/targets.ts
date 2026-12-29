@@ -55,6 +55,8 @@ export interface Target {
 
 export interface TargetSettings {
   pool: readonly DrillNote[];
+  /** The key the notes are in (sharps positive, flats negative): wrong keys are spelt to suit. */
+  key?: number;
   /** Targets in the run. */
   count: number;
   /** The most live at once. Default 2. */
@@ -433,7 +435,7 @@ export class TargetSession {
     );
     if (nearest) {
       const d = distance(nearest.note.pitch, played.midi);
-      const wrong: WrongKey = { noteIndex: 0, expected: nearest.note, midi: played.midi, played: nameOfPlayed(nearest.note.pitch, played.midi), time: played.time, ...d };
+      const wrong: WrongKey = { noteIndex: 0, expected: nearest.note, midi: played.midi, played: nameOfPlayed(nearest.note.pitch, played.midi, (this.settings.key ?? 0) < 0), time: played.time, ...d };
       nearest.wrongForNote++;
       this.pending.find((p) => p.target === nearest)?.wrong.push(wrong);
       this.emit('wrong', { ...wrong, target: nearest });

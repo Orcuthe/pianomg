@@ -1,5 +1,8 @@
-import { majorKeyName, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
+import { majorKeyName, poolInKey, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
 import {
+  dashBestId,
+  keyRule,
+  keysReached,
   keyOrderWords,
   offerKeyOrder,
   recordKeyOrder,
@@ -872,6 +875,24 @@ function choiceButton(title: string, about: string, pressed: boolean, enabled: b
   return b;
 }
 
+/**
+ * The keys a game can be played in: none (as written), and the keys reached at the Forge, where
+ * orders in a key teach them first. Hidden until the first key is reached.
+ */
+function drawKeyRow(host: HTMLElement, current: number, pick: (key: number) => void): number {
+  const keys = store.player ? keysReached(store.player) : [];
+  const key = keys.includes(current) ? current : 0;
+  host.hidden = !keys.length;
+  host.replaceChildren(
+    ...[0, ...keys].map((k) => {
+      const b = choiceButton(k ? majorKeyName(k) : 'No key', k ? keyRule(k) : 'As written: no key signature', k === key, true, () => pick(k));
+      b.dataset.key = String(k);
+      return b;
+    }),
+  );
+  return key;
+}
+
 function forgeChoiceNow(): ForgeChoice {
   const key = forgeMode === 'hot' && keyOrderTaken && keyOrder ? { key: keyOrder } : {};
   return { metal: forgeMetal, blueprint: forgeItemId, hot: forgeMode !== 'practice', master: forgeMode === 'master', darkQuench: false, ...key };
@@ -1385,7 +1406,7 @@ $('forgedItem').addEventListener('click', () => show('item'));
 $('forgedGear').addEventListener('click', () => show('gear'));
 
 // ---- Defend the Village ----
-let siegeChoice: { roads: RoadsId; wave: number } = { roads: 'green', wave: 1 };
+let siegeChoice: { roads: RoadsId; wave: number; key?: number } = { roads: 'green', wave: 1 };
 
 function renderSiege() {
   const player = store.player;
@@ -1407,6 +1428,12 @@ function drawSiegeChoices() {
       }),
     ),
   );
+  siegeChoice.key = drawKeyRow($('siegeKeys'), Number(player.choices.siegeKey ?? 0) || 0, (k) => {
+    player.choices.siegeKey = String(k);
+    store.persist();
+    drawSiegeChoices();
+  });
+  $('siegeKeysHead').hidden = $('siegeKeys').hidden;
   const top = nextWave(player, siegeChoice.roads);
   siegeChoice.wave = Math.max(1, Math.min(top, siegeChoice.wave));
   const w = waveOf(siegeChoice.wave);
@@ -1457,11 +1484,12 @@ async function startSiege() {
     onWrong: () => useUp('clarity', (p) => siege.lightLandmarks(claritySeconds(p))),
     onBreach: () => useUp('mending', () => siege.mend()),
     onNear: () => useUp('slowing', (p) => siege.hold(potionAmount(p))),
-    title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${roadsOf(choice.roads).name}`,
+    title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${roadsOf(choice.roads).name}${choice.key ? `, in ${majorKeyName(choice.key)}` : ''}`,
     waveNumber: choice.wave,
     walls: w.walls,
     settings,
     landmarks: true,
+    key: choice.key ?? 0,
     onFinished: ({ finished, defeatedKinds, session, completed }) => {
       store.persist();
       if (!completed) return show('siege');
@@ -2236,6 +2264,7 @@ $('timingCheck').addEventListener('click', async () => {
 // ---- Key Dash ----
 type DashChoice = DashLevelId | 'deck';
 let dashChoice: DashChoice = 'landmarks';
+let dashKey = 0;
 
 /** Stars as text: three always shown, filled as earned; a fourth and fifth only when earned. */
 function starsHtml(stars: number): string {
@@ -2270,8 +2299,14 @@ function renderDash() {
 }
 function drawDashLevels() {
   const player = store.player!;
+  dashKey = drawKeyRow($('dashKeys'), Number(player.choices.dashKey ?? 0) || 0, (k) => {
+    player.choices.dashKey = String(k);
+    store.persist();
+    drawDashLevels();
+  });
+  $('dashKeysHead').hidden = $('dashKeys').hidden;
   const buttons = DASH_LEVELS.map((l, i) => {
-    const best = player.dash[l.id];
+    const best = player.dash[dashBestId(l.id, dashKey)];
     const b = choiceButton(`${i + 1}. ${l.name}`, l.about, l.id === dashChoice, true, () => pickDash(l.id));
     const line = document.createElement('small');
     line.textContent = best ? `${starsText(best.stars)}  best ${best.time.toFixed(1)} s` : 'Not dashed yet';
@@ -2308,8 +2343,11 @@ async function startDash() {
     $('dashError').textContent = (error as Error).message;
     return show('dash');
   }
+  // Your own notes are dashed as written; a level can be in a key.
+  const key = choice === 'deck' ? 0 : dashKey;
+  if (key) pool = poolInKey(pool, key);
   await inputs.connect();
-  const name = choice === 'deck' ? 'My notes' : dashLevel(choice).name;
+  const name = (choice === 'deck' ? 'My notes' : dashLevel(choice).name) + (key ? `, in ${majorKeyName(key)}` : '');
   $('dashHud').classList.toggle('noclock', player.choices.dashClock === false);
   drillScreen('dash');
   dash.run({
@@ -2317,12 +2355,13 @@ async function startDash() {
     pool,
     stats: store.stats,
     hints: player.choices.dashHints !== false,
+    key,
     withRules: withMicRule,
     onFinished: ({ score, summary, completed }) => {
       store.persist();
       if (!completed) return show('dash');
-      const previous = choice === 'deck' ? undefined : player.dash[choice];
-      const best = choice !== 'deck' && recordDash(player, choice, score);
+      const previous = choice === 'deck' ? undefined : player.dash[dashBestId(choice, key)];
+      const best = choice !== 'deck' && recordDash(player, choice, score, key);
       store.persist();
       $('dashTitle').textContent = `Key Dash: ${name}`;
       $('dashTime').textContent = `${score.time.toFixed(1)} s`;
@@ -2487,6 +2526,14 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
     p.metals[metal] = 9;
     if (!p.found.includes('silver')) p.found.push('silver');
     Object.assign(p.choices, { forgeMetal: metal, forgeBlueprint: blueprint, forgeMode: 'hot' });
+    store.persist();
+  },
+  /** Give the pupil Silver and this many orders done in a key, so keys are reached (for automated tests). */
+  keysAt: (orders: number) => {
+    const p = store.player;
+    if (!p) return;
+    if (!p.found.includes('silver')) p.found.push('silver');
+    p.keyOrders = orders;
     store.persist();
   },
   /** Have the Forger offer an order in this key for the piece on the anvil (for automated tests). */

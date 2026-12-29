@@ -602,6 +602,53 @@ test.describe("KeyQuest's orders in a key", () => {
   });
 });
 
+test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
+  test('keys reached at the Forge can be chosen; a dash in F major never asks B natural and keeps its own best; the raiders carry the key signature', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { asking(): { midis: number[]; noteIndex: number } | null; play(m: number, t?: number): void; keysAt(n: number): void };
+    const kq = 'keyquestTest';
+    // No keys until an order in a key is reached at the Forge.
+    await page.click('#toDash');
+    await expect(page.locator('#dashKeys')).toBeHidden();
+    await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.keysAt(3), kq);
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.click('#toDash');
+    await expect(page.locator('#dashKeys button')).toHaveCount(5);
+    await page.locator('#dashKeys [data-key="-1"]').click();
+    await page.locator('#dashLevels button', { hasText: 'Treble stave' }).click();
+    await page.click('#startDash');
+    await expect.poll(() => page.locator('#dashScreen svg .vf-keysignature, #drillScreen svg .vf-keysignature').count(), { timeout: 10_000 }).toBeGreaterThan(0);
+    for (let n = 0; n < 300; n++) {
+      if (await page.locator('#dashDoneScreen').isVisible()) break;
+      const a = await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.asking(), kq);
+      if (!a) {
+        await page.waitForTimeout(100);
+        continue;
+      }
+      const midi = a.midis[a.noteIndex]!;
+      expect(midi % 12).not.toBe(11);
+      await page.evaluate(([h, m]) => (globalThis as unknown as Record<string, Hooks>)[h as string]!.play(m as number), [kq, midi]);
+      await page.waitForTimeout(120);
+    }
+    await expect(page.locator('#dashDoneScreen')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#dashTitle')).toHaveText('Key Dash: Treble stave, in F major');
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.click('#toDash');
+    await expect(page.locator('#dashLevels button', { hasText: 'Treble stave' })).toContainText('best');
+    await page.locator('#dashKeys [data-key="0"]').click();
+    await expect(page.locator('#dashLevels button', { hasText: 'Treble stave' })).toContainText('Not dashed yet');
+    // Defend the Village in B flat major: two flats by the tower on each stave.
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.click('#toDefend');
+    await page.locator('#siegeKeys [data-key="-2"]').click();
+    await page.click('#startSiege');
+    await expect(page.locator('.keysig text')).toHaveCount(4);
+  });
+});
+
 test.describe("KeyQuest's Mine Rails", () => {
   test('the cart never waits: every note is the pupil\'s, the lantern hides the track ahead, and a slip is counted with the recovery', async ({ page }) => {
     await page.goto(APP);

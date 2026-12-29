@@ -170,6 +170,6 @@ export function spellPlayed(asked: Pitch, playedMidi: number, preferFlats = fals
 }
 
 /** A sensible name for a played key, near the asked note's spelling ("E4", "F#3"). */
-export function nameOfPlayed(asked: Pitch, playedMidi: number): string {
-  return spellPlayed(asked, playedMidi).name;
+export function nameOfPlayed(asked: Pitch, playedMidi: number, preferFlats = false): string {
+  return spellPlayed(asked, playedMidi, preferFlats).name;
 }

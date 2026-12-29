@@ -424,3 +424,11 @@ describe('key signatures', () => {
     expect([...seen].some((n) => /^[FC]\d/.test(n))).toBe(false);
   });
 });
+
+describe('wrong keys in a flat key', () => {
+  it('are spelt as flats', async () => {
+    const { nameOfPlayed, parseNote } = await import('../src/index.js');
+    expect(nameOfPlayed(parseNote('C4').pitch, 70)).toBe('A#4');
+    expect(nameOfPlayed(parseNote('C4').pitch, 70, true)).toBe('Bb4');
+  });
+});

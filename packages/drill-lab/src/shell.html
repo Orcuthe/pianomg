@@ -153,6 +153,7 @@ button:disabled{opacity:.45;cursor:default}
 .place.dash span{color:#b9c1f2}
 #dashLevels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
 #dashLevels .choice{min-height:96px}
+.choices.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:8px}
 .levels .choice small{display:block;color:var(--gold);font-weight:700;font-size:15px}
 #dashHud{display:flex;align-items:center;gap:14px;margin:4px 0 0}
 #dashClock{font:800 34px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;min-width:4.2ch;text-align:right;color:var(--ink)}
@@ -542,6 +543,8 @@ button:disabled{opacity:.45;cursor:default}
     <p class="about" style="margin-top:8px">Raiders come in from the right, each carrying a boulder along a line or space of the stave: vultures on the treble, ogres on the bass. Play the boulder's note to stop them before they smash the tower.</p>
     <h3>Which roads</h3>
     <div id="roads" class="choices"></div>
+    <h3 id="siegeKeysHead" hidden>Key</h3>
+    <div id="siegeKeys" class="choices keys" hidden></div>
     <h3>Wave</h3>
     <div class="row" style="margin-top:0">
       <button id="waveDown" class="small" aria-label="Easier wave">−</button>
@@ -570,6 +573,8 @@ button:disabled{opacity:.45;cursor:default}
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Key Dash</h2><button class="small back">Back to the village</button></div>
     <p class="about" style="margin-bottom:12px">Twenty notes, one at a time. Play each in the right place on the keyboard as quickly as you can. A wrong key adds a second. Stars come from your average time per note.</p>
     <div id="dashLevels" class="choices levels"></div>
+    <h3 id="dashKeysHead" hidden>Key</h3>
+    <div id="dashKeys" class="choices keys" hidden></div>
     <label class="check" style="margin-top:14px"><input type="checkbox" id="dashClockOn"> Show the clock</label>
     <label class="check"><input type="checkbox" id="dashHints"> Landmark hints: show a nearby landmark if a note takes a while</label>
     <p id="dashStarsAbout" class="note"></p>
