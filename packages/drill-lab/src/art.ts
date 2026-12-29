@@ -39,7 +39,7 @@ const CROP = { left: 10, top: 30, width: 80, height: 70 };
 const PIECES: readonly Piece[] = [
   { art: 'village-observatory', opens: ['toObservatory'], x: 78, base: 50, width: 10 },
   { art: 'village-mine', opens: ['toMine'], x: 19, base: 61, width: 15 },
-  { art: 'village-tower', opens: ['toTower'], x: 33, base: 60, width: 9 },
+  { art: 'village-tower', opens: ['toTower'], x: 33, base: 60, width: 10.5 },
   { art: 'village-golemyard', opens: ['toYard', 'toCaves'], x: 51, base: 60, width: 17 },
   { art: 'village-lab', opens: ['toLab'], x: 69, base: 62, width: 13.5 },
   { art: 'village-wall', opens: ['toDefend'], x: 81, base: 71, width: 14 },
