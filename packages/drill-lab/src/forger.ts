@@ -1,7 +1,9 @@
 /**
- * The Master Forger: the old smith who keeps the Forge, and the rules of it. He greets new smiths,
+ * The Master Forger: the smith who keeps the Forge, and the rules of it: greets new smiths,
  * explains what each step needs, and says, at every locked door, what is still to do.
  */
+
+import { face as paintedFace } from './art.js';
 
 const PORTRAIT = `<svg viewBox="0 0 96 96" aria-hidden="true">
 <defs>
@@ -50,13 +52,11 @@ export function portrait(): string {
   return PORTRAIT.replace(/fg(Glow|Skin|Beard|Clip)/g, `${id}$1`);
 }
 
-/** The Master Forger saying something: his face, and a speech bubble. */
+/** The Master Forger saying something: the painted face (or the drawn one), and a speech bubble. */
 export function forgerSays(text: string | Node[], extra?: Node[]): HTMLElement {
   const box = document.createElement('div');
   box.className = 'forger';
-  const face = document.createElement('div');
-  face.className = 'face';
-  face.innerHTML = portrait();
+  const face = paintedFace('forger', portrait);
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
   const name = document.createElement('b');

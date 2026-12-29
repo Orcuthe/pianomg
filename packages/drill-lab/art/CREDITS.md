@@ -27,10 +27,21 @@ been made.
 | Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost |
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
 | Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright |
+| Faces (for speech bubbles) | face-forger, face-mage, face-alchemist and one for every other character: square crops of the character pictures |
 | Dragons | dragon-1, dragon-2, dragon-3 |
 | Items | item-sword, item-battleaxe, item-roundshield, item-helmet, item-bow, item-potion-red, item-potion-violet, item-potion-blue, item-goldpurse, item-starshard, item-ore, item-gems, item-wallstone |
 | Raiders | raider-boulder, raider-ogre, raider-vulture |
 | Frames, badge and title | frame-spellbook, frame-parchment, badge-title, title |
 | App icon | icon (512 WebP), icon-1024 (PNG, for the app stores) |
 
-These are not yet used by the game. Wiring them in is a separate step.
+## Where the game uses them
+
+`build.mjs` copies this folder to `dist/art`, and PianOMG's build copies it beside `keyquest.html`, so the
+pictures load as needed rather than making the page bigger. `src/art.ts` puts them on screen:
+
+- the village map on the home screen, built from the pieces (a building appears only once the game has
+  its place, and opens that place);
+- a picture at the top of each place's own screen;
+- the teachers' faces in their speech bubbles (so far the Master Forger).
+
+If a picture can't be loaded, the game carries on as before.
