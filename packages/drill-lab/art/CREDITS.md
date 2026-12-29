@@ -10,6 +10,10 @@ the root). No copyrighted characters, artworks or third-party material were used
 The prompts are kept in the "KeyQuest image prompts" working document, with a checklist of what has
 been made.
 
+## The font
+
+`fonts/almendra-700.woff2` is Almendra Bold by Ana Sanfelippo, under the SIL Open Font License 1.1 (`fonts/OFL-Almendra.txt`), taken from the Fontsource package. It letters the village's signs.
+
 ## How the files were prepared
 
 - Backgrounds (`place-*`, `setting-*`, `village-ground`, `frame-*`, `title`): resized to 1600 pixels wide

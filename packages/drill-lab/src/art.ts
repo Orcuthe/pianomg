@@ -17,24 +17,33 @@ interface Piece {
   readonly art: string;
   /** The home screen buttons it can stand for: the first that exists is used. */
   readonly opens: readonly string[];
-  /** Centre across, base down and width, as percentages of the map. */
+  /** Centre across, base down and width, as percentages of the whole ground picture. */
   readonly x: number;
   readonly base: number;
   readonly width: number;
 }
 
-/** Laid out on the village ground, farthest first, so nearer buildings stand in front. */
+/**
+ * The part of the ground picture the map shows, as percentages: most of the sky is cut away, so the
+ * village fills the frame. The map's shape follows from it (set in CSS as --crop-w and --crop-h).
+ */
+const CROP = { left: 10, top: 30, width: 80, height: 70 };
+
+/**
+ * Laid out round the well, farthest first, so nearer buildings stand in front. Room is left for the
+ * places still to come: the Water Mill to the west, the Tavern and the Market by the square.
+ */
 const PIECES: readonly Piece[] = [
-  { art: 'village-mine', opens: ['toMine'], x: 9, base: 63, width: 13 },
-  { art: 'village-golemyard', opens: ['toYard', 'toCaves'], x: 47, base: 57, width: 14 },
-  { art: 'village-tower', opens: ['toTower'], x: 28, base: 58, width: 7.5 },
-  { art: 'village-lab', opens: ['toLab'], x: 70, base: 59, width: 11 },
-  { art: 'village-observatory', opens: ['toObservatory'], x: 87, base: 40, width: 9 },
-  { art: 'village-wall', opens: ['toDefend'], x: 89, base: 64, width: 13 },
-  { art: 'village-well', opens: [], x: 50, base: 72, width: 7 },
-  { art: 'village-dash', opens: ['toDash'], x: 66, base: 84, width: 14 },
-  { art: 'village-forge', opens: ['toForge'], x: 25, base: 90, width: 19 },
-  { art: 'village-road', opens: ['toTravel'], x: 90, base: 92, width: 11 },
+  { art: 'village-observatory', opens: ['toObservatory'], x: 78, base: 50, width: 10 },
+  { art: 'village-mine', opens: ['toMine'], x: 19, base: 61, width: 15 },
+  { art: 'village-tower', opens: ['toTower'], x: 33, base: 60, width: 9 },
+  { art: 'village-golemyard', opens: ['toYard', 'toCaves'], x: 51, base: 60, width: 17 },
+  { art: 'village-lab', opens: ['toLab'], x: 69, base: 62, width: 13.5 },
+  { art: 'village-wall', opens: ['toDefend'], x: 81, base: 71, width: 14 },
+  { art: 'village-well', opens: [], x: 51, base: 76, width: 8 },
+  { art: 'village-dash', opens: ['toDash'], x: 67, base: 89, width: 16 },
+  { art: 'village-forge', opens: ['toForge'], x: 33, base: 94, width: 21 },
+  { art: 'village-road', opens: ['toTravel'], x: 82, base: 93, width: 11 },
 ];
 
 /** A picture, hidden for good if it can't be loaded. */
@@ -51,6 +60,9 @@ function picture(name: string, className: string): HTMLImageElement {
   return img;
 }
 
+/** On a small screen the signs stay hidden: the first tap on a building shows its sign, the second goes in. */
+const small = (): boolean => matchMedia('(max-width: 560px)').matches;
+
 /**
  * The village as a painted map, put in front of the list of places. Each building opens its place by
  * pressing that place's own button, so the map adds nothing new to keep in step: the list stays, with its
@@ -61,14 +73,21 @@ export function buildVillageMap(before: Element): void {
   map.className = 'villagemap';
   map.setAttribute('role', 'group');
   map.setAttribute('aria-label', 'Map of the village');
-  map.style.backgroundImage = `url(${artUrl('village-ground')})`;
+  map.style.setProperty('--crop-w', String(CROP.width));
+  map.style.setProperty('--crop-h', String(CROP.height));
+  const stage = document.createElement('div');
+  stage.className = 'stage';
+  stage.style.width = `${(100 * 100) / CROP.width}%`;
+  stage.style.left = `${(-CROP.left * 100) / CROP.width}%`;
+  stage.style.top = `${(-CROP.top * 100) / CROP.height}%`;
+  const ground = picture('village-ground', 'ground');
   // Without the ground there is no map: leave the list on its own.
-  const probe = new Image();
-  probe.addEventListener('error', () => {
+  ground.addEventListener('error', () => {
     map.hidden = true;
   });
-  probe.src = artUrl('village-ground');
+  stage.append(ground);
 
+  let chosen: HTMLElement | null = null;
   for (const piece of PIECES) {
     const target = piece.opens.map((id) => document.getElementById(id)).find((b) => b !== null);
     if (piece.opens.length > 0 && !target) continue; // A place the game doesn't have yet.
@@ -82,13 +101,22 @@ export function buildVillageMap(before: Element): void {
     if (target) {
       spot.dataset['opens'] = target.id;
       spot.setAttribute('aria-label', name);
-      spot.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: name }));
-      spot.addEventListener('click', () => (target as HTMLElement).click());
+      spot.append(Object.assign(document.createElement('span'), { className: 'sign', textContent: name }));
+      spot.addEventListener('click', () => {
+        if (small() && chosen !== spot) {
+          chosen?.classList.remove('chosen');
+          chosen = spot;
+          spot.classList.add('chosen');
+          return;
+        }
+        (target as HTMLElement).click();
+      });
     } else {
       spot.setAttribute('aria-hidden', 'true');
     }
-    map.append(spot);
+    stage.append(spot);
   }
+  map.append(stage);
   before.before(map);
 }
 
