@@ -40,7 +40,7 @@ The fifteen skills a pianist needs, from the skills review. Each one is covered 
 
 | Skill | What it means | Status | Where in KeyQuest |
 | --- | --- | --- | --- |
-| Reading pitch | Naming and finding written notes in both clefs, ledger lines, sharps and flats | Covered now | The Forge, Defend the Village, Key Dash, the Alchemy Lab. Key signatures are still a gap |
+| Reading pitch | Naming and finding written notes in both clefs, ledger lines, sharps and flats, key signatures | Covered now | The Forge, Defend the Village, Key Dash, the Alchemy Lab. Key signatures to be added as later stages (agreed 29 December) |
 | Reading by shape | Reading the distance between notes (up a third, down a step) instead of naming each one. Fluent readers mostly do this | New exercise | Exercise 3, the Observatory |
 | Reading rhythm | Note lengths, rests, ties, dotted notes, time signatures, counting | New exercise | Exercise 1, the Golem Yard, which replaces the Crystal Caves |
 | Steady pulse | Keeping an even beat, not speeding up in easy bits or slowing in hard ones | New exercise | Exercise 2, the later stages of the Golem Yard |
@@ -312,11 +312,12 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Backward chaining (the backward chase) is the usual exercise for long tricky passages, with Back to Camp as its usual costume and the bridge as a rare one; more costumes are listed above.
 - Steady pulse is its own exercise in the catalogue, but in the village it is the later stages of the Golem Yard.
 - Loud and soft is dropped: the app needn't teach and test everything, and it is easy to learn without it.
+- Key signatures are added to the existing note games as later stages, with no new building: the Forge (orders "in G major", say), then Key Dash and Defend the Village; the Alchemy Lab diagnoses a forgotten key signature as a mix-up. On quests the piece's own key signature applies. Grade 1 needs one sharp or flat; grade 3 reaches two or three.
 
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
-- [ ] Key signatures (proposed: add them to the existing note games now) and memory (proposed: later)
+- [ ] Memory (proposed: later)
 - [ ] Gold for practice (proposed: tapered after about 20 minutes a day rather than capped)
 - [ ] Whether quest games pay a small share of special rewards, beside the quest's own item (proposed: yes)
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
