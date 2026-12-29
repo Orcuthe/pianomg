@@ -514,6 +514,35 @@ test.describe('one timing check', () => {
   });
 });
 
+test.describe("KeyQuest's Golem Yard", () => {
+  test('the drum falls silent and the golem keeps marching on the pupil\'s beat; stones go into the wall', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { rhythm(): number[]; play(m: number, t?: number): void; yardAt(stage: number, tempo: number): void };
+    await expect(page.locator('#yardSummary')).toContainText('stone golem');
+    // Stage 5 at the top tempo, so the round is short: two bars with the drum silent.
+    await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.yardAt(5, 100));
+    await page.click('#toYard');
+    await expect(page.locator('#yardAbout')).toContainText('Stage 5 of 6');
+    await expect(page.locator('#yardGoal')).toContainText('falls silent for a bar');
+    await page.click('#startYard');
+    await expect.poll(() => page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.rhythm().length), { timeout: 10_000 }).toBeGreaterThan(0);
+    const due: number[] = await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.rhythm());
+    // Every note exactly on its beat, the silent bars included.
+    for (const t of due) {
+      await page.waitForFunction((at) => performance.now() / 1000 >= at - 0.05, t, { timeout: 20_000 });
+      await page.evaluate((at) => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.play(60, at), t);
+    }
+    await expect(page.locator('#yardDoneScreen')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#yardStars')).toHaveAttribute('aria-label', '3 of 3 stars');
+    await expect(page.locator('#yardLines')).toContainText('When the drum fell silent, you kept the beat steady.');
+    await expect(page.locator('#yardLines')).toContainText(`The wall: ${due.length} stones`);
+    await expect(page.locator('#yardLines')).toContainText('On to stage 6: longer silences!');
+  });
+});
+
 test.describe('hits shown everywhere', () => {
   test('the falling notes are marked as on the sheet music, even with the sheet music hidden', async ({ page }) => {
     await openPiece(page);
