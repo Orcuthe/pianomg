@@ -68,6 +68,31 @@ Planned in [PianOMG and KeyQuest: one app, pieces into quests](https://claude.ai
 - **Skipping in KeyQuest**: allowed, but a trial simply skipped pays nothing; one skipped by passing a benchmark or gate pays in full.
 - **Stories without AI**: templates steered by the title's words and the music's character (key, tempo, metre, range).
 
+### Quests, revisited (agreed 29 December 2026)
+
+Quests are back on (they were on hold). Sam's decisions:
+
+- **A piece is a quest**, as long or short as the piece. Longer pieces are quests in chapters; the design allows chapters from the start, even while version 1 uses short pieces.
+- **Quest progress is trail progress**: one record. A stage done in PianOMG shows as done in the quest, and the other way round.
+- **Learning in costume, not just the piece in costume.** The village is general, unfocused practice; a quest is exercises tailored to its piece, chosen from the app's assessment of the piece (which bits will be tricky, and how best to learn them). A quest is a fairly random mix of:
+  - *village places visited for the quest*: forging a quest-specific weapon at the Forge, learning the quest's spell at the mage's tower, brewing a potion at the Alchemy Lab, all on the piece's own notes;
+  - *the quest's own parts*: crossing a river, surviving a raid on the camp and so on (nothing living is hurt: notes are struck, not creatures).
+- **Re-assessing as the pupil goes**: if the app judged the tricky bits wrongly, or a pupil struggles on a bit, the quest adds a side quest aimed at that bit; a bit expected to be hard but passed first time is cleared early, with its rewards.
+- **Rewards for genuine practice as well as success**: unique weapons; spells learnt raise a magic level, which opens magic titles and robes; better clothes, armour, accessories and pet appearance. Practice that is genuine (real attempts, not key-mashing) earns something even before a pass.
+- **Spells are Copy Me in costume**, modelled on learning a spell in Hogwarts Legacy (Sam's report, 29 December): the mage casts and a glyph draws itself, the pupil echoes it, each note in time lights the next point of the glyph, an ember at the beat's pace follows behind, a wrong key stalls rather than fails, and a fizzle retries at once with no penalty. The glyph is the passage's own shape, so every spell looks different. Learnt spells are cast in the finale.
+- **Spells in detail** (agreed 29 December 2026):
+  - *On the stave*: the spell's notes sit where they are printed, in both clefs, joined one to the next by a curl of about three-quarters of a circle (above for the right hand, below for the left, kept small enough not to hide the music); each curl draws itself as its note is played.
+  - *Learnt in rounds*: the mage casts it at full speed, then the pupil learns it from 50%, getting the notes right with the music waiting, then faster in about five rounds to full speed, the ember following at each round's speed from the second round. The mage plays each round's speed first.
+  - *Charge*: each round passed (once at "Great!") charges the spell; full speed passed twice in a row charges it fully, as Copy Me's rule. A part-charged spell can be cast in the finale with less effect; the charge is kept between sessions. A failed round is tried again; two in a row drop back a speed.
+  - *Longer tricky passages*: a different exercise, still to choose. Building a bridge plank by plank (each plank a chunk learnt with Copy Me, then crossed in rounds) is to be a rare, quest-only costume of an exercise, not something a pupil does regularly in the village or on quests (Sam, 29 December 2026). *Proposed, to confirm*: Hands chosen by the music: a hand repeating a pattern learnt earlier in the piece is played by the app in the slow round while the new hand is learnt; hands sharing one line play together from the start; new material in both hands goes hand by hand, then together.
+- **Difficulty rating** (agreed 29 December 2026): the app suits pupils up to grade 3 or 4, so 10 is a grade 4 exam piece; a grade 1 piece is about 3, grade 2 about 5, grade 3 about 7 to 8. Length doesn't raise the rating (it sizes the quest). To calibrate against out-of-copyright pieces at known grades.
+- **Pictures** (agreed 29 December 2026): Sam makes them with a licence-free AI image tool from a prompt pack ([KeyQuest image prompts](https://claude.ai/artifact/TXfxZKWLhUZJASRYApuV7Z)). The village is assembled by the app from separate pieces (a ground backdrop and each building alone, drawn from one angle in one light), so pieces can be changed or added and the layout fits any screen. The style is an adventure book, not a nursery one: nothing too cute, and the pupil is the hero, an apprentice adventurer, never shown as a small child or a helper; places are drawn empty, with characters separate.
+- **The map**: wanted; Sam has done some work towards it; to revisit later.
+- **Scope**: any sensible order, as long as it gets there.
+- **Grade 1 pieces must work**, such as The Wind (Piano Safari; copyrighted, so never committed: test fixtures are made-up). Checked 29 December: it reads, but needed hands taken from "LH"/"RH" marks where the hands cross and fermatas held rather than kept in strict time (both #130), a difficulty rating calibrated to grades (it rates 8 of 10), and the sustain pedal in the app's own playing.
+
+The exercise names table (each exercise's village version and its quest costumes, ideas and environments) has moved from the plan into [docs/keyquest-exercises.md](docs/keyquest-exercises.md) (added in #132); the quest builder's catalogue is to be built from it.
+
 Build order: one app; starting a piece; (the Bluetooth review, above, comes next); the diagnostic engine; the trail; new exercises one at a time; Copy me in KeyQuest; quests version 1 (short pieces); quests grow.
 
 ## Next: from the Yousician assessment (December 2026)
