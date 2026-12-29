@@ -153,8 +153,13 @@ export interface Score {
   writtenMeasures?: Measure[];
   /** All notes, sorted by start time and then by pitch, low to high. */
   notes: NoteEvent[];
-  /** Tempo changes, sorted by start. Always has at least one entry. */
+  /**
+   * Tempo changes, sorted by start. Always has at least one entry. Pauses (fermatas) are in it: the music slows
+   * while a held note sounds (see `holds`), so playing, the place marker and the judging all keep with it.
+   */
   tempos: TempoMark[];
+  /** Notes held under a pause (fermata): the stretches of beats [start, end) played slower. */
+  holds?: Array<{ start: number; end: number }>;
   dynamics: DynamicMark[];
   /** Problems found while reading, such as bars whose beats don't add up. */
   issues: ValidationIssue[];

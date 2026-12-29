@@ -1,4 +1,4 @@
-import { normalizeTempos } from './tempo.js';
+import { holdPauses, normalizeTempos } from './tempo.js';
 import type {
   Articulation,
   DynamicMark,
@@ -144,6 +144,13 @@ export function buildScore(input: BuildInput): Score {
       ...(n.tap ? { tap: true } : {}),
     }));
 
+  // Pauses (fermatas) slow the music while the held notes sound.
+  const timed = holdPauses(
+    normalizeTempos(unroll(input.tempos).map((t) => ({ start: startOf(t.measureIndex, t.beatInMeasure), bpm: t.bpm }))),
+    notes,
+  );
+  const paced = { tempos: timed.tempos, ...(timed.holds.length ? { holds: timed.holds } : {}) };
+
   const issues = [...input.issues];
   // Bars are checked as written: the issues point at the printed bars.
   if (!input.skipBarCheck) issues.push(...checkBars(writtenMeasures, input.measuresByPart, input.parts));
@@ -159,7 +166,7 @@ export function buildScore(input: BuildInput): Score {
     measures,
     ...(unrolled ? { writtenMeasures } : {}),
     notes,
-    tempos: normalizeTempos(unroll(input.tempos).map((t) => ({ start: startOf(t.measureIndex, t.beatInMeasure), bpm: t.bpm }))),
+    ...paced,
     dynamics: unroll(input.dynamics)
       .map((d) => ({
         start: startOf(d.measureIndex, d.beatInMeasure),
