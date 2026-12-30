@@ -47,18 +47,27 @@ def run(path, name, cols, rows):
         M = best[1]
         fitted.append(cv2.warpAffine(c, M, (S[1], S[0]), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE))
     # The bare cell onto the body: eyes first, then the face's shape (smooth flow).
-    re = g['eyes'](ref, (int(.25*S[1]), int(.35*S[0]), int(.75*S[1]), int(.65*S[0])))[:, ::-1]
-    be = g['eyes'](B, (int(.42*W), int(.15*H), int(.58*W), int(.21*H)))[:, ::-1]
-    sc = np.linalg.norm(be[1]-be[0]) / np.linalg.norm(re[1]-re[0]); m = (re[0]+re[1])/2; t = (be[0]+be[1])/2
-    A = np.float32([[sc, 0, t[0]-sc*m[0]], [0, sc, t[1]-sc*m[1]]])
-    big = cv2.warpAffine(ref, A, (W, H), borderValue=tuple(BG))
-    y0, y1, x0, x1 = 150, 760, 560, 1120
-    f = cv2.calcOpticalFlowFarneback(gray(B[y0:y1, x0:x1]), gray(big[y0:y1, x0:x1]), None, 0.5, 5, 41, 5, 7, 1.5, 0)
-    for k in (0, 1): f[..., k] = cv2.GaussianBlur(f[..., k], (0, 0), 30)
-    hh, ww = f.shape[:2]; ty = np.minimum(np.arange(hh), np.arange(hh)[::-1]) / 50; tx = np.minimum(np.arange(ww), np.arange(ww)[::-1]) / 50
-    taper = np.clip(np.minimum(ty[:, None], tx[None, :]), 0, 1)
+    # The bare cell onto the body by the head itself (the scalp's top, width and middle), not the eyes:
+    # the AI draws eyes further apart or closer than the body's, and hair belongs to the scalp.
+    def headbox(img):
+        bg = np.median(img[:10].reshape(-1, 3), 0)
+        m = ndimage.binary_fill_holes(ndimage.binary_closing(np.sqrt(((img - bg)**2).sum(2)) > 30, iterations=3))
+        top = np.where(m.any(1))[0].min()
+        rows = [top + d for d in range(40, 200, 10)]
+        mids = []; wid = []
+        for r in rows:
+            xs = np.where(m[r])[0]
+            # the run of the head, nearest the middle
+            lab, n = ndimage.label(m[r]); c0 = lab[int(np.median(xs))] if n else 0
+            xs = np.where(lab == c0)[0] if c0 else xs
+            mids.append((xs.min() + xs.max()) / 2); wid.append(xs.max() - xs.min())
+        return top, np.array(mids), np.array(wid)
+    bt, bm, bw = headbox(B)
+    rt, rm, rw = headbox(ref)
+    # Match the scalp's outline over its top part: width row by row (scale), top line and middle.
+    sc = float(np.median(bw[:8] / np.maximum(rw[:8], 1)))
+    A = np.float32([[sc, 0, np.median(bm[:8]) - sc * np.median(rm[:8])], [0, sc, bt - sc * rt]])
     mx = np.tile(np.arange(W, dtype=np.float32), (H, 1)); my = np.tile(np.arange(H, dtype=np.float32)[:, None], (1, W))
-    mx[y0:y1, x0:x1] += f[..., 0] * taper; my[y0:y1, x0:x1] += f[..., 1] * taper
     # Write the bare cell, as placed, for checking; and each piece.
     Ai = cv2.invertAffineTransform(A)
     cx = Ai[0, 0]*mx + Ai[0, 1]*my + Ai[0, 2]; cy = Ai[1, 0]*mx + Ai[1, 1]*my + Ai[1, 2]
@@ -99,6 +108,6 @@ def run(path, name, cols, rows):
         out = put(np.dstack([col * a2[..., None], a2 * 255]).astype(np.float32))
         A_ = out[..., 3:]; out[..., :3] = np.where(A_ > 0, out[..., :3] * 255 / np.maximum(A_, 1e-3), 0)
         Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-{k}.png')
-    print(name, 'done', sc)
+    print(name, 'done, scale', round(sc, 3))
 if __name__ == '__main__':
     run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
