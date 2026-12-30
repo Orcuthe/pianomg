@@ -151,7 +151,9 @@ export function partsFor(lib: Library, look: Look, extras: Extras = {}): Map<str
     if (has(id)) out.set(lib.parts[id]!.slot, id);
   }
   // Under a hat or helmet, the hair is hidden.
-  if (!out.has('head') && has(look.hair)) out.set('hair', look.hair);
+  // A style no longer in the library (saved before it was redrawn) falls back to the default.
+  const hair = has(look.hair) ? look.hair : look.hair && has(DEFAULT_LOOK.hair) ? DEFAULT_LOOK.hair : null;
+  if (!out.has('head') && hair) out.set('hair', hair);
   return out;
 }
 

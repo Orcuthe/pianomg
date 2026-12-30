@@ -34,7 +34,7 @@ export const EYE_COLOURS: readonly string[] = ['#6b4226', '#8a6a2f', '#4f8a4a', 
 
 export const DEFAULT_LOOK: Readonly<Look> = {
   face: null,
-  hair: 'hair1-1',
+  hair: 'hair14-3',
   hairColour: '#7a4a2b',
   beard: null,
   mark: null,

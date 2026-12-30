@@ -695,14 +695,15 @@ test.describe("KeyQuest's Market and hero", () => {
     // The hero is drawn from layers; the mirror changes how they look, and it's kept.
     await expect(page.locator('#hero canvas.doll')).toHaveCount(1);
     await page.click('#toMirror');
-    await expect(page.locator('#mirrorControls .pick', { hasText: 'Hair' })).toContainText('1 of');
+    const before = await page.locator('#mirrorControls .pick', { hasText: 'Hair' }).locator('span').textContent();
     await page.click('[data-pick=hair-next]');
-    await expect(page.locator('#mirrorControls .pick', { hasText: 'Hair' })).toContainText('2 of');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Hair' }).locator('span')).not.toHaveText(before ?? '');
     await page.locator('#mirrorControls .swatches[aria-label=Skin] button').nth(6).click();
     await page.click('#mirrorDone');
     await expect(page.locator('#hero figcaption')).toHaveText("Traveller's cloak");
     const look = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
-    expect(JSON.stringify(look)).toContain('"hair":"hair1-2"');
+    expect(JSON.stringify(look)).toMatch(/"hair":"hair\d+-\d+"/);
+    expect(JSON.stringify(look)).not.toContain('"hair":"hair14-3"');
   });
 });
 

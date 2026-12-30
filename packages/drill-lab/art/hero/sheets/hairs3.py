@@ -20,6 +20,25 @@ def run(path, name, cols, rows):
     a = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert('RGB')).astype(np.float32)
     h, w = a.shape[:2]; cw, ch = w/cols, h/rows
     cells = [a[int(r*ch)+6:int((r+1)*ch)-6, int(c*cw)+6:int((c+1)*cw)-6] for r in range(rows) for c in range(cols)]
+    # Framed sheets: blank each cell's box lines and anything outside them.
+    def unframe(x):
+        x = x.copy(); line = np.abs(x - np.array([214, 200, 186.])).sum(2) < 24
+        for ax in (0, 1):
+            frac = line.mean(1 - ax); idx = np.where(frac > 0.6)[0]
+            for i in idx:
+                lo, hi = max(i - 3, 0), i + 4
+                if ax == 0: x[lo:hi] = BG
+                else: x[:, lo:hi] = BG
+            n = x.shape[ax]
+            first = [i for i in idx if i < n * 0.2]; last = [i for i in idx if i > n * 0.8]
+            if first:
+                if ax == 0: x[:max(first) + 4] = BG
+                else: x[:, :max(first) + 4] = BG
+            if last:
+                if ax == 0: x[min(last) - 3:] = BG
+                else: x[:, min(last) - 3:] = BG
+        return x
+    cells = [unframe(x) for x in cells]
     S = min(x.shape[0] for x in cells), min(x.shape[1] for x in cells)
     cells = [x[:S[0], :S[1]] for x in cells]
     ref = cells[0]
@@ -36,13 +55,21 @@ def run(path, name, cols, rows):
             if 0.7 < s_ < 1.4: inits.append(np.float32([[s_, 0, mc[0]-s_*mr[0]], [0, s_, mc[1]-s_*mr[1]]]))
         except Exception: pass
         best = None
+        def sane(M):
+            s1 = np.hypot(M[0,0], M[1,0]); s2 = np.hypot(M[0,1], M[1,1])
+            return 0.85 < s1 < 1.18 and 0.85 < s2 < 1.18 and abs(M[1,0]) / s1 < 0.06 and abs(M[0,1]) / s2 < 0.06
         for M in inits:
-            for mode in (cv2.MOTION_TRANSLATION, cv2.MOTION_AFFINE):
-                try: _, M = cv2.findTransformECC(gray(ref), gray(c), M, mode, (3, 300, 1e-6), mask, 5)
-                except cv2.error: pass
-            w_ = cv2.warpAffine(c, M, (S[1], S[0]), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
-            err = np.abs(w_ - ref)[fm].mean()
-            if best is None or err < best[0]: best = (err, M)
+            cand = []
+            try: _, Mt = cv2.findTransformECC(gray(ref), gray(c), M.copy(), cv2.MOTION_TRANSLATION, (3, 300, 1e-6), mask, 5); cand.append(Mt)
+            except cv2.error: cand.append(M)
+            try:
+                _, Ma = cv2.findTransformECC(gray(ref), gray(c), cand[0].copy(), cv2.MOTION_AFFINE, (3, 300, 1e-6), mask, 5)
+                if sane(Ma): cand.append(Ma)
+            except cv2.error: pass
+            for Mc in cand:
+                w_ = cv2.warpAffine(c, Mc, (S[1], S[0]), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+                err = np.abs(w_ - ref)[fm].mean()
+                if best is None or err < best[0]: best = (err, Mc)
         print('cell err', round(float(best[0]), 1))
         M = best[1]
         fitted.append(cv2.warpAffine(c, M, (S[1], S[0]), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE))
@@ -98,6 +125,13 @@ def run(path, name, cols, rows):
         lab, n = ndimage.label(hair)
         if n:
             sz = ndimage.sum(hair, lab, range(1, n+1)); hair = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 0.03 * sz.max()])
+        chin = int(0.67 * S[0])
+        below = (np.arange(S[0]) >= chin)[:, None]
+        hair &= ~(below & ((sat < 0.18) | (d < 40)))
+        lab, n = ndimage.label(hair)
+        if n:
+            up = ndimage.sum(hair & ~below, lab, range(1, n+1))
+            hair &= np.isin(lab, [i+1 for i in range(n) if up[i] > 50])
         al = cv2.GaussianBlur(hair.astype(np.float32), (0, 0), 0.7)
         # Soft edges: take out the bare head / background the edge was blended with.
         under = np.where(np.sqrt(((ref-BG)**2).sum(2))[..., None] < 20, BG, ref)

@@ -36,10 +36,19 @@ FIGURE_SKIN = np.array([243, 187, 148.0])
 
 # The sheets: name prefix -> (slot, how ordinary pixels are coloured, has skin split out here).
 SHEETS = {
-    'hair1': ('hair', 'hair'),
-    'hair2': ('hair', 'hair'),
     # Drawn on the hero's own head, bare first cell (sheets/hairs3.py): already clean.
     'hair3': ('hair', 'hair'),
+    'hair4': ('hair', 'hair'),
+    'hair5': ('hair', 'hair'),
+    'hair6': ('hair', 'hair'),
+    'hair7': ('hair', 'hair'),
+    'hair8': ('hair', 'hair'),
+    'hair9': ('hair', 'hair'),
+    'hair10': ('hair', 'hair'),
+    'hair11': ('hair', 'hair'),
+    'hair12': ('hair', 'hair'),
+    'hair13': ('hair', 'hair'),
+    'hair14': ('hair', 'hair'),
     'beard1': ('beard', 'hair'),
     'beard2': ('beard', 'paint'),
     'marks': ('mark', 'paint'),
@@ -55,7 +64,7 @@ SHEETS = {
     'items': ('far', 'paint'),
 }
 # Styles that keep their own colour however the hair is coloured (flame hair).
-KEEP_COLOUR = {'hair2-2'}
+KEEP_COLOUR = {'hair6-2'}
 
 CUT_SLOTS = {'base': 'body', 'face': 'face', 'top': 'top', 'bottoms': 'bottoms', 'feet': 'feet', 'back': 'back'}
 
@@ -118,7 +127,7 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
-CLEAN = {'hair3'}  # sheets cut against their own bare cell: nothing beneath to take out
+CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14'}  # sheets cut against their own bare cell: nothing beneath to take out
 CHIN = 0.262  # the chin, as a fraction of the picture's height
 SHEET_BG = np.array([248, 244, 233.0])
 SKIN_OF_BODY = [216, 157, 123]
