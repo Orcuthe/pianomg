@@ -522,10 +522,16 @@ test.describe("KeyQuest's painted art", () => {
     await page.goto(APP.replace('index.html?test', 'keyquest.html'));
     const map = page.locator('.villagemap');
     await expect(map).toBeVisible();
-    // The village picture loaded; places not built yet (the Tavern, the Mill, the Market) can't be tapped.
+    // The village picture loaded; places not built yet (the Mill, the Market) can't be tapped.
     await expect.poll(() => map.locator('img.ground').evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    await expect(map.locator('.spot')).toHaveCount(7);
-    await expect(map.locator('[data-opens=toTavern]')).toHaveCount(0);
+    await expect(map.locator('.spot')).toHaveCount(8);
+    await expect(map.locator('[data-opens=toMill]')).toHaveCount(0);
+    // The old name is gone: the Tavern plays with the village band.
+    await expect(page.locator('body')).not.toContainText('Travers');
+    await map.locator('[data-opens=toTavern]').click();
+    await expect(page.locator('#tavernScreen h2')).toHaveText('The Tavern');
+    await expect(page.locator('#tavernScreen')).not.toContainText('Travers');
+    await page.locator('#tavernScreen .back').click();
     await expect(map.locator('[data-opens=toForge]')).toHaveCount(1);
     await expect(map.locator('[data-opens=toTower]')).toHaveCount(1);
     await expect(map.locator('[data-opens=toYard]')).toHaveCount(1);

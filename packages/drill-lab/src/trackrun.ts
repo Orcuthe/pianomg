@@ -1,7 +1,7 @@
 import { BackingSynth } from '@pianomg/accompaniment';
 import { BEATS, STEP_WINDOWS, judgeStep, scoreJourney, type Heard, type JourneyScore, type RouteId, type StepResult, type Tune, type TuneNote } from '@pianomg/keyquest-core';
 import type { Inputs, PlayedKey } from './inputs.js';
-/** The picture above the music: a stone per note and the traveller (quest crossings, later), or the cart on its rails (the Mine Rails). */
+/** The picture above the music: the cart on its rails (the Mine Rails), or nothing (the Tavern, for now; quest crossings later). */
 export interface TrackScene {
   start(id: string, steps: number): void;
   step(i: number, result: StepResult): void;
@@ -181,7 +181,7 @@ export class TrackRun {
     this.mine = !!opts.mine;
     this.el.feedback.textContent = this.mine
       ? 'Read ahead and keep going: the cart never stops. Play every note in time, and if you slip, catch the next one.'
-      : "It's all about rhythm: count along with the clicks, then play each gold note right on its beat.";
+      : 'The band plays; you play the gold notes, right on their beats. Count along with the clicks, and keep going.';
     this.el.feedback.dataset.tone = 'plain';
     this.strip.start(tune, { reach: opts.mine?.lantern ?? null });
     this.scene.start(opts.routeId, childNotes.length);
@@ -330,16 +330,12 @@ export class TrackRun {
       this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';
       return;
     }
+    // The Tavern: playing your part with the village band.
     const words: Record<StepResult, string> = {
-      sure: 'Right on the beat! A sure step.',
+      sure: 'Right on the beat! The crowd claps along.',
       wobble: early ? 'A little early: wait for the beat.' : 'A little late: play right on the beat.',
-      stumble: 'A stumble: a wrong key first.',
-      splash:
-        offset !== null
-          ? `Too early! ${this.hook ? 'Your grappling hook caught you. ' : 'Splash! '}Wait for its beat, then play.`
-          : this.hook
-            ? 'Missed, but your grappling hook caught you.'
-            : 'Splash! That note was missed.',
+      stumble: 'A wrong note first. Keep playing!',
+      splash: offset !== null ? 'Too early! Wait for its beat, then play.' : 'Missed one: let it go, and come in on the next.',
     };
     this.el.feedback.textContent = words[result];
     this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';

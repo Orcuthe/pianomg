@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=tavern] #tavernScreen,body[data-screen=taverndone] #tavernDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -215,6 +215,10 @@ button:disabled{opacity:.45;cursor:default}
 .choice.take strong{display:block}
 @media (prefers-reduced-motion:reduce){#cauldron *{animation:none!important}}
 @media (max-height:520px){#cauldron{height:56px}#belt .chip{font-size:12px}}
+/* The Tavern */
+.place.tavern{background:#2c3e57;border-color:#2c3e57;color:#e4eefb}
+.place.tavern strong{color:#9fd0ff}
+.place.tavern span{color:#bccce0}
 .place.yard{background:#4a4237;border-color:#4a4237;color:#f1ead8}
 .place.yard strong{color:#ffd58a}
 .place.yard span{color:#ddd2bb}
@@ -328,7 +332,7 @@ button:disabled{opacity:.45;cursor:default}
 #beatDots .label{width:auto;height:auto;border:0;background:none;font-weight:600;font-size:14px;color:var(--muted)}
 #scoreStrip svg{display:block}
 #scoreStrip .cursor{position:absolute;top:4px;bottom:4px;left:0;width:3px;border-radius:2px;background:rgba(59,72,209,.55);pointer-events:none}
-@media (prefers-reduced-motion:reduce){@media (max-height:520px){/* The Forge: hall, rack and item */
+/* The Forge: hall, rack and item */
 .forger{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
 .forger .face{flex:none;width:84px;height:84px}
 .forgerpop{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,16,12,.45)}
@@ -407,6 +411,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="village">
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
+      <button class="place tavern" id="toTavern"><strong>The Tavern</strong><span id="tavernSummary">Play your part with the village band: the gold notes, in time.</span></button>
       <button class="place mine" id="toMine"><strong>The Mine Rails</strong><span id="mineSummary">Ride the cart down the mine: read the music as it comes, and never stop.</span></button>
       <button class="place yard" id="toYard"><strong>The Golem Yard</strong><span id="yardSummary">Play the rhythm on any key, and the stone golem builds the village wall.</span></button>
       <button class="place tower" id="toTower"><strong>The Mage's Tower</strong><span id="towerSummary">Learn spells: echo the mage, slowly at first, then up to speed.</span></button>
@@ -593,6 +598,19 @@ button:disabled{opacity:.45;cursor:default}
     </div>
   </section>
 
+  <section id="tavernScreen" aria-label="The Tavern">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Tavern</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">Play your part with the village band. The band plays; you play the gold notes, right on their beats.</p>
+    <h3>Which tune</h3>
+    <div id="routes" class="choices forgegrid"></div>
+    <h3>Which hand</h3>
+    <div id="hands" class="choices"></div>
+    <p id="journeyAbout" class="note"></p>
+    <p id="journeyGoal" class="goal"></p>
+    <p id="tavernTiming" class="note"></p>
+    <div class="row"><button id="startTavern" class="go">Strike up</button></div>
+  </section>
+
   <section id="yardScreen" aria-label="The Golem Yard">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Golem Yard</h2><button class="small back">Back to the village</button></div>
     <p class="about" style="margin-bottom:8px">The village's stone golem builds the wall, but only to a rhythm. The war drum keeps the beat; play each note on the rune scroll as it starts, on any key, and the golem lays a stone. On rests and long notes, wait.</p>
@@ -657,6 +675,17 @@ button:disabled{opacity:.45;cursor:default}
     <div class="row">
       <button id="mineAgain" class="go">Ride again</button>
       <button id="mineChange">Choose a seam</button>
+      <button class="back">Back to the village</button>
+    </div>
+  </section>
+
+  <section id="tavernDoneScreen" aria-label="How the tune went">
+    <h2 id="tavernTitle"></h2>
+    <div class="stars" id="tavernStars" role="img"></div>
+    <ul id="tavernLines"></ul>
+    <div class="row">
+      <button id="tavernAgain" class="go">Go again</button>
+      <button id="tavernChange">Choose a tune</button>
       <button class="back">Back to the village</button>
     </div>
   </section>

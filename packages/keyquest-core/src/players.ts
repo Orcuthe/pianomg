@@ -41,7 +41,7 @@ export interface Player {
   /** Potions on the shelf, and how many bottles the shelf holds. */
   potions: Potion[];
   shelf: number;
-  /** Journeys (no longer in the village; kept for quest crossings): each one's stage and tempo, by route and hand. */
+  /** The Tavern's tunes (journeys): each one's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
   /** The Golem Yard (saved as `caves`, from when it was the Crystal Caves): the rhythm stage and tempo reached. */
   caves?: RhythmProgress;

@@ -26,20 +26,20 @@ interface Area {
 
 /**
  * The village, painted as one picture (Sam's, 30 December 2026). Each place is a box over its
- * building; its sign hangs above the box. Places the game doesn't have yet (the Tavern, the Mill,
- * the Market) are part of the picture but can't be tapped.
+ * building; its sign hangs above the box. Key Dash starts at the bunting arch. Places the game
+ * doesn't have yet (the Mill, the Market) are part of the picture but can't be tapped.
  */
 const AREAS: readonly Area[] = [
   { opens: ['toTower'], box: [23, 5, 32, 37] },
   { opens: ['toMine'], box: [26, 38, 32, 52], sign: 90 },
   { opens: ['toLab'], box: [32, 38, 48, 56] },
   { opens: ['toYard', 'toCaves'], box: [60, 32, 74, 48] },
-  { opens: ['toTavern'], box: [53, 47, 72, 63], still: true },
+  { opens: ['toTavern'], box: [53, 47, 72, 63] },
   { opens: ['toDefend'], box: [76, 42, 96, 62] },
   { opens: ['toForge'], box: [26, 58, 43, 72] },
   { opens: ['toMill'], box: [0, 64, 17, 90], still: true },
   { opens: ['toMarket'], box: [45, 72, 73, 87], still: true },
-  { opens: ['toDash'], box: [22, 80, 42, 95] },
+  { opens: ['toDash'], box: [74, 80, 85, 99] },
 ];
 
 /** A picture, hidden for good if it can't be loaded. */
