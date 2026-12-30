@@ -6,7 +6,7 @@ import { parseSpellbook, type SpellRecord } from './spells.js';
 import { parseMines } from './mine.js';
 import { SHELF_PRICES, SHELF_START, parsePotions, type Potion } from './alchemy.js';
 import { ROADS, type RoadsId, type SiegeChoice, type SiegeRewards } from './siege.js';
-import { parseDashBests, type DashBest, type DashLevelId } from './dash.js';
+import { parseDashBests, type DashBest } from './dash.js';
 
 /**
  * Players and their saved progress: one record per child on a shared tablet. Plain JSON, so the
@@ -32,7 +32,8 @@ export interface Player {
   /** The highest wave held on each road. */
   waves: Partial<Record<RoadsId, number>>;
   /** Best Key Dash time and stars on each level. */
-  dash: Partial<Record<DashLevelId, DashBest>>;
+  /** Best dashes, by level, and by level in a key (see `dashBestId`). */
+  dash: Partial<Record<string, DashBest>>;
   /** Ingots in hand, by metal: raiders carry them, and hot forging uses them. */
   metals: Partial<Record<MetalId, number>>;
   /** Metals come across so far, in the order found: these can be practised. */
@@ -55,6 +56,8 @@ export interface Player {
   gems?: number;
   /** Orders done in a key at the Forge: enough of them brings the next keys. */
   keyOrders?: number;
+  /** Patrons met at the Forge (by key): their mark has been explained. */
+  patrons?: number[];
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -220,6 +223,7 @@ export function parseSave(data: unknown): Save {
       ...(typeof p.ore === 'number' && p.ore > 0 ? { ore: Math.floor(p.ore) } : {}),
       ...(typeof p.gems === 'number' && p.gems > 0 ? { gems: Math.floor(p.gems) } : {}),
       ...(typeof p.keyOrders === 'number' && p.keyOrders > 0 ? { keyOrders: Math.floor(p.keyOrders) } : {}),
+      ...(Array.isArray(p.patrons) ? { patrons: p.patrons.filter((k: unknown) => typeof k === 'number' && [1, -1, 2, -2, 3, -3].includes(k)) } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
       ...(typeof p.pupil === 'string' ? { pupil: p.pupil } : {}),

@@ -1,6 +1,41 @@
-import { keyAlter, majorKeyName, type DrillNote, type Random } from '@pianomg/drill-engine';
+import type { DrillNote, Random } from '@pianomg/drill-engine';
 import type { Quality } from './forge.js';
 import type { Player } from './players.js';
+
+/**
+ * The lands, one for each key. KeyQuest never names a key: the music is real, but what it's called
+ * comes from the world. Sharp keys come from the jagged north, flat keys from the flat, watery
+ * lowlands, and each land's name starts with its key's letter. A land's patron sends orders to the
+ * Forge, its ogres raid the village in later waves, and its road is a Key Dash route.
+ */
+export interface Land {
+  /** Sharps positive, flats negative. */
+  key: number;
+  land: string;
+  /** Who sends orders to the Forge. */
+  patron: string;
+  /** Whether the patron is one person ("wants") or many ("want"). */
+  one?: boolean;
+  /** The patron, possessive, for "Take the …'s order". */
+  patrons: string;
+  /** Raiders in Defend the Village. */
+  raiders: string;
+  /** The Key Dash route. */
+  route: string;
+  /** The land's mark: a small badge on orders, banners and routes. */
+  mark: string;
+}
+
+export const LANDS: readonly Land[] = [
+  { key: 1, land: 'Glacierholm', patron: 'The Glacier Guard', patrons: "the Glacier Guard's", raiders: 'Glacierholm ogres', route: 'The Glacier Road', mark: '❄️' },
+  { key: -1, land: 'the Fens', patron: 'The Fenwardens', patrons: "the Fenwardens'", raiders: 'Fen ogres', route: 'The Fen Causeway', mark: '🌾' },
+  { key: 2, land: 'Dragonspire', patron: 'The Dwarf-lords of Dragonspire', patrons: "the Dwarf-lords of Dragonspire's", raiders: 'Dragonspire ogres', route: 'The Dragonspire Pass', mark: '⛰️' },
+  { key: -2, land: 'Brinehaven', patron: 'The Harbour Masters of Brinehaven', patrons: "the Harbour Masters of Brinehaven's", raiders: 'Brine ogres from the shore', route: 'The Brinehaven Shore', mark: '⚓' },
+  { key: 3, land: 'the Aerie', patron: 'The Aerie Wardens', patrons: "the Aerie Wardens'", raiders: 'Avalanche ogres from the Aerie', route: 'The Aerie Climb', mark: '🪶' },
+  { key: -3, land: 'Evenmere', patron: 'The Lady of Evenmere', one: true, patrons: "the Lady of Evenmere's", raiders: 'Evenmere ogres', route: 'Round Evenmere', mark: '🪷' },
+];
+
+export const landOf = (key: number): Land => LANDS.find((l) => l.key === key)!;
 
 /**
  * Orders in a key, at the Forge. Once Silver (sharps) has been reached, the Master Forger sometimes
@@ -67,14 +102,41 @@ export function recordKeyOrder(player: Player, quality: Quality): { gold: number
   return { gold, newKeys: keysReached(player).filter((k) => !before.has(k)) };
 }
 
-/** What a key does, in a child's words: "every F is F♯", "every B and E is flat". */
-export function keyRule(fifths: number): string {
-  const letters = (['F', 'C', 'G', 'D', 'A', 'E', 'B'] as const).filter((s) => keyAlter(fifths, s) !== 0);
-  const order = fifths > 0 ? letters : [...letters].sort((a, b) => 'BEADGCF'.indexOf(a) - 'BEADGCF'.indexOf(b));
-  if (order.length === 1) return `every ${order[0]} is ${order[0]}${fifths > 0 ? '♯' : '♭'}`;
-  return `every ${order.slice(0, -1).join(', ')} and ${order[order.length - 1]} is ${fifths > 0 ? 'sharp' : 'flat'}`;
+
+/**
+ * The order, as the Forger offers it. The first order from a patron explains their mark, the key
+ * signature (once only); after that it's just who it's for.
+ */
+export function keyOrderWords(key: number, first: boolean): string {
+  const l = landOf(key);
+  const pay = `Up to ${keyOrderGold('flawless')} gold extra.`;
+  if (!first) return `${l.patron} ${l.one ? 'wants' : 'want'} this one. ${pay}`;
+  return `${l.patron} ${l.one ? 'wants' : 'want'} this one. ${l.one ? 'Her' : 'Their'} smiths strike ${keyLetters(key)} ${key > 0 ? 'sharp' : 'flat'}: that's their mark, just after the clef, and nothing by the note will remind you. ${pay}`;
 }
 
-/** The order, as the Forger offers it. */
-export const keyOrderWords = (fifths: number, quality = 'fine' as Quality): string =>
-  `An order has come in for this piece in ${majorKeyName(fifths)}: ${keyRule(fifths)}. The key signature at the start of the stave says so, and no sign by the note will remind you. Up to ${keyOrderGold('flawless')} gold extra (${keyOrderGold(quality)} for a Fine piece).`;
+/** The notes a key changes, in its order: "every F", "every F and C", "every B, E and A". */
+export function keyLetters(fifths: number): string {
+  const order = (fifths > 0 ? ['F', 'C', 'G', 'D', 'A', 'E', 'B'] : ['B', 'E', 'A', 'D', 'G', 'C', 'F']).slice(0, Math.abs(fifths));
+  return order.length === 1 ? `every ${order[0]}` : `every ${order.slice(0, -1).join(', ')} and ${order[order.length - 1]}`;
+}
+
+/** Patrons who have sent an order before (their mark explained). */
+export const patronMet = (player: Player, key: number): boolean => (player.patrons ?? []).includes(key);
+
+/** Mark a patron as met, once the pupil has seen their first order through. */
+export function meetPatron(player: Player, key: number): void {
+  if (!patronMet(player, key)) player.patrons = [...(player.patrons ?? []), key];
+}
+
+// ---- Defend the Village: raiders from the lands ----
+
+/**
+ * Whether a wave comes from one of the lands, and which: once a land's patron has sent orders,
+ * every third wave on the roads past the village green comes from a land the pupil knows, turn and
+ * turn about. Waves are numbered as ever; a land's wave pays a quarter more gold.
+ */
+export function waveLand(player: Player, roads: string, wave: number): number {
+  const keys = keysReached(player);
+  if (!keys.length || roads === 'green' || wave % 3 !== 0) return 0;
+  return keys[(wave / 3 - 1) % keys.length]!;
+}

@@ -44,10 +44,11 @@ export function dashStars(perNote: number): number {
   return stars;
 }
 
-/** The drill: the level's notes shuffled so each comes round evenly, no clock per note, retries until found. */
-export function dashDrill(notes: readonly DrillNote[], stats?: StatsBook): DrillSettings {
+/** The drill: the level's notes shuffled so each comes round evenly, no clock per note, retries until found. In a key, the notes are read in it. */
+export function dashDrill(notes: readonly DrillNote[], stats?: StatsBook, key = 0): DrillSettings {
   return {
     pool: notes,
+    ...(key ? { key } : {}),
     selection: 'shuffle',
     timing: { mode: 'untimed' },
     judge: { retries: Infinity },
@@ -90,12 +91,19 @@ export interface DashBest {
   stars: number;
 }
 
-/** Record a finished dash. Returns true when it beats the player's best time on that level. */
-export function recordDash(player: Player, level: DashLevelId, score: DashScore): boolean {
+/** Keys a dash can be in, beyond none: one to three sharps or flats. */
+export const DASH_KEYS: readonly number[] = [1, -1, 2, -2, 3, -3];
+
+/** Where a level's best is kept: the level alone, or the level in a key ("treble@1" for the treble stave in G major). */
+export const dashBestId = (level: DashLevelId, key = 0): string => (key ? `${level}@${key}` : level);
+
+/** Record a finished dash. Returns true when it beats the player's best time on that level (in that key). */
+export function recordDash(player: Player, level: DashLevelId, score: DashScore, key = 0): boolean {
   if (score.notes < DASH_LENGTH) return false;
-  const best = player.dash[level];
+  const id = dashBestId(level, key);
+  const best = player.dash[id];
   if (best && best.time <= score.time) return false;
-  player.dash[level] = { time: Math.round(score.time * 10) / 10, stars: score.stars };
+  player.dash[id] = { time: Math.round(score.time * 10) / 10, stars: score.stars };
   return true;
 }
 
@@ -126,8 +134,11 @@ export function parseDashBests(data: unknown): Player['dash'] {
   const out: Player['dash'] = {};
   if (!data || typeof data !== 'object') return out;
   for (const l of DASH_LEVELS) {
-    const v = (data as Record<string, Partial<DashBest>>)[l.id];
-    if (v && typeof v.time === 'number' && v.time > 0 && typeof v.stars === 'number') out[l.id] = { time: v.time, stars: Math.max(1, Math.min(5, Math.round(v.stars))) };
+    for (const key of [0, ...DASH_KEYS]) {
+      const id = dashBestId(l.id, key);
+      const v = (data as Record<string, Partial<DashBest>>)[id];
+      if (v && typeof v.time === 'number' && v.time > 0 && typeof v.stars === 'number') out[id] = { time: v.time, stars: Math.max(1, Math.min(5, Math.round(v.stars))) };
+    }
   }
   return out;
 }

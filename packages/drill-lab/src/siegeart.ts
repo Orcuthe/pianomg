@@ -1,4 +1,4 @@
-import { staffPosition, type DrillNote, type Target } from '@pianomg/drill-engine';
+import { parseNote, staffPosition, type DrillNote, type Target } from '@pianomg/drill-engine';
 import { BASS_CLEF_CURL, BASS_CLEF_DOTS, TREBLE_CLEF } from './clefs.js';
 import { Effects, OGRE_DEFS, OgreSprite, type Armour, type OgreLook } from './ogre.js';
 import { VultureFlock } from './vulture.js';
@@ -39,6 +39,14 @@ export function noteY(note: DrillNote): number {
   const pos = staffPosition(note.pitch);
   return note.clef === 'treble' ? TREBLE_BOTTOM - (pos - 30) * (SPACE / 2) : BASS_BOTTOM - (pos - 18) * (SPACE / 2);
 }
+
+/** Where a key signature's sharps and flats sit, in order, on each stave. */
+const KEY_PLACES = {
+  sharp: { treble: ['F5', 'C5', 'G5', 'D5', 'A4', 'E5', 'B4'], bass: ['F3', 'C3', 'G3', 'D3', 'A2', 'E3', 'B2'] },
+  flat: { treble: ['B4', 'E5', 'A4', 'D5', 'G4', 'C5', 'F4'], bass: ['B2', 'E3', 'A2', 'D3', 'G2', 'C3', 'F2'] },
+} as const;
+/** Room each sharp or flat of a key signature takes, beside the tower. */
+const KEY_STEP = 10;
 
 /** Ledger lines a note needs, as heights. */
 function ledgers(note: DrillNote): number[] {
@@ -143,11 +151,15 @@ export class Battlefield {
   /** Both lanes run from the right edge to the tower: vultures on the treble, ogres on the bass. */
   private road(side: 'left' | 'right'): [number, number] {
     void side;
-    return [this.W - 40, this.wallX + WALL_HALF + 30];
+    return [this.W - 40, this.wallX + WALL_HALF + 30 + Math.abs(this.key) * KEY_STEP];
   }
 
+  /** The key, if the raiders' notes are in one: sharps positive, flats negative. */
+  private key = 0;
+
   /** Draw the empty field: sky, meadow, staves, clefs and the tower. */
-  reset(landmarks: boolean): void {
+  reset(landmarks: boolean, key = 0): void {
+    this.key = key;
     this.host.innerHTML = '';
     this.clear();
     const aspect = (this.host.clientWidth || 1000) / (this.host.clientHeight || FIELD_H);
@@ -201,6 +213,16 @@ export class Battlefield {
       el('line', { x1: this.wallX + WALL_HALF, x2: W - 14, y1: BASS_BOTTOM - 3 * SPACE, y2: BASS_BOTTOM - 3 * SPACE }, glow); // F3
     }
     // No clefs at the stave's start: the ones carved in the tower are the stave's clefs.
+    // A key signature, if any, just past the tower on both staves, as at the start of sheet music.
+    if (key) {
+      const sig = el('g', { class: 'keysig', fill: '#2b2b33', 'font-family': 'Bravura', 'font-size': 4 * SPACE }, scene);
+      const places = KEY_PLACES[key > 0 ? 'sharp' : 'flat'];
+      for (const clef of ['treble', 'bass'] as const)
+        places[clef].slice(0, Math.abs(key)).forEach((name, i) => {
+          const t = el('text', { x: this.wallX + WALL_HALF + 6 + i * KEY_STEP, y: noteY({ ...parseNote(name), clef }) }, sig);
+          t.textContent = key > 0 ? '\uE262' : '\uE260';
+        });
+    }
 
     this.tower = this.drawTower(scene);
     this.cracks = el('g', { stroke: '#2a241c', 'stroke-width': 2, fill: 'none', 'stroke-linejoin': 'round' }, this.tower);

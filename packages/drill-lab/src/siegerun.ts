@@ -113,6 +113,8 @@ export class SiegeRun {
     walls: number;
     settings: TargetSettings;
     landmarks: boolean;
+    /** The raiders' key: its signature by the tower. */
+    key?: number;
     onFinished(outcome: SiegeOutcome): void;
     /** For potions used when needed: a wrong key; a breach (before the wall is counted down); a raider close to the tower. */
     onWrong?(): void;
@@ -124,7 +126,7 @@ export class SiegeRun {
     this.stopping = false;
     this.landmarks = opts.landmarks;
     clearTimeout(this.lightTimer);
-    this.field.reset(opts.landmarks);
+    this.field.reset(opts.landmarks, opts.key ?? 0);
     this.strip.fit(opts.settings.pool.map((n) => n.pitch.midi));
     this.strip.clear();
     const s = new TargetSession(opts.settings);

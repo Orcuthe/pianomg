@@ -34,6 +34,8 @@ interface Elements {
  */
 export class DashRun {
   private session: DrillSession | null = null;
+  /** The key the dash is in: its signature on the stave. */
+  private key = 0;
   private frame: { item: DrillItem | null; noteIndex: number; wrong: DrillNote | null; reveal: boolean; hint: DrillNote | null } = {
     item: null,
     noteIndex: 0,
@@ -81,7 +83,7 @@ export class DashRun {
   }
 
   draw(): void {
-    this.staveView.render({ ...this.frame, landmarks: false });
+    this.staveView.render({ ...this.frame, landmarks: false, key: this.key });
     this.strip.draw();
   }
 
@@ -142,10 +144,11 @@ export class DashRun {
     runner.classList.toggle('running', done > 0 && done < DASH_LENGTH);
   }
 
-  run(opts: { title: string; pool: readonly DrillNote[]; stats: StatsBook; hints: boolean; withRules(s: DrillSettings): DrillSettings; onFinished(outcome: DashOutcome): void }): void {
+  run(opts: { title: string; pool: readonly DrillNote[]; stats: StatsBook; hints: boolean; key?: number; withRules(s: DrillSettings): DrillSettings; onFinished(outcome: DashOutcome): void }): void {
     clearTimeout(this.pending);
     this.stopping = false;
     this.hints = opts.hints;
+    this.key = opts.key ?? 0;
     this.banked = 0;
     this.promptAt = null;
     this.strip.fit(opts.pool.map((n) => n.pitch.midi));
@@ -153,7 +156,7 @@ export class DashRun {
     this.el.clock.textContent = '0.0';
     this.resetTrack();
     this.say('Ready… play each note as soon as you see it.');
-    const s = new DrillSession(opts.withRules(dashDrill(opts.pool, opts.stats)));
+    const s = new DrillSession(opts.withRules(dashDrill(opts.pool, opts.stats, this.key)));
     this.session = s;
     let wrongHere = 0;
 

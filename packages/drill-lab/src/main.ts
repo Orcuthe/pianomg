@@ -1,5 +1,11 @@
-import { majorKeyName, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
+import { poolInKey, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
 import {
+  dashBestId,
+  keysReached,
+  landOf,
+  meetPatron,
+  patronMet,
+  waveLand,
   keyOrderWords,
   offerKeyOrder,
   recordKeyOrder,
@@ -904,7 +910,8 @@ function showKeyOrder() {
   }
   box.hidden = false;
   const key = keyOrder;
-  const btn = choiceButton(keyOrderTaken ? `Order taken: ${majorKeyName(key)}` : `Take the order in ${majorKeyName(key)}`, keyOrderWords(key), keyOrderTaken, true, () => {
+  const l = landOf(key);
+  const btn = choiceButton(`${l.mark} ${keyOrderTaken ? 'Order taken' : 'An order'}: ${l.patron}`, keyOrderWords(key, !patronMet(player, key)), keyOrderTaken, true, () => {
     keyOrderTaken = !keyOrderTaken;
     renderItem();
   });
@@ -1161,7 +1168,7 @@ function renderItem() {
   $('forgeGoal').textContent = forgeMode === 'hot' ? forgeGoal(b.id, forgeMetal) : '';
   $('forgeGoal').hidden = forgeMode !== 'hot';
   showKeyOrder();
-  if (forgeMode === 'hot' && keyOrderTaken && keyOrder) $('startForge').textContent += ` in ${majorKeyName(keyOrder)}`;
+  if (forgeMode === 'hot' && keyOrderTaken && keyOrder) $('startForge').textContent += ` for ${landOf(keyOrder).patron.replace(/^The /, 'the ')}`;
 }
 $('itemBack').addEventListener('click', () => show('rack'));
 
@@ -1271,7 +1278,7 @@ async function startForging() {
   };
   const mode = forgeMode;
   view.run({
-    title: `${mode === 'practice' ? 'Practice' : mode === 'master' ? 'Master forging' : 'Forging'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}${choice.key ? `, in ${majorKeyName(choice.key)}` : ''}`,
+    title: `${mode === 'practice' ? 'Practice' : mode === 'master' ? 'Master forging' : 'Forging'}: ${m.name.toLowerCase()} ${b.name.toLowerCase()}${choice.key ? `, for ${landOf(choice.key).patron.replace(/^The /, 'the ')}` : ''}`,
     settings: withMicRule(forgeDrill(choice, store.stats)),
     landmarks: forgeLandmarks(choice),
     theme: forgeTheme(
@@ -1344,8 +1351,10 @@ async function startForging() {
       let keyWords = '';
       if (choice.key) {
         const order = recordKeyOrder(player, item.quality);
-        lines.push(`The order in ${majorKeyName(choice.key)}: +${order.gold} gold. You have ${player.gold}.`);
-        if (order.newKeys.length) keyWords = ` You can read in ${order.newKeys.map(majorKeyName).join(' and ')} now: I'll take orders in those too.`;
+        const l = landOf(choice.key);
+        meetPatron(player, choice.key);
+        lines.push(`${l.mark} ${l.patron} paid ${order.gold} gold extra. You have ${player.gold}.`);
+        if (order.newKeys.length) keyWords = ` Word of your work has spread: ${order.newKeys.map((k) => landOf(k).patron.replace(/^The /, 'the ')).join(' and ')} will send orders too.`;
         store.persist();
       }
       keyOrderFor = '';
@@ -1385,7 +1394,7 @@ $('forgedItem').addEventListener('click', () => show('item'));
 $('forgedGear').addEventListener('click', () => show('gear'));
 
 // ---- Defend the Village ----
-let siegeChoice: { roads: RoadsId; wave: number } = { roads: 'green', wave: 1 };
+let siegeChoice: { roads: RoadsId; wave: number; key?: number } = { roads: 'green', wave: 1 };
 
 function renderSiege() {
   const player = store.player;
@@ -1414,7 +1423,10 @@ function drawSiegeChoices() {
   $<HTMLButtonElement>('waveDown').disabled = siegeChoice.wave <= 1;
   $<HTMLButtonElement>('waveUp').disabled = siegeChoice.wave >= top;
   const kinds = [...new Set(w.kinds)];
+  siegeChoice.key = waveLand(player, siegeChoice.roads, siegeChoice.wave);
+  const from = siegeChoice.key ? landOf(siegeChoice.key) : null;
   $('waveAbout').textContent =
+    (from ? `${from.mark} ${from.raiders}! ` : '') +
     `${w.count} ${siegeChoice.roads === 'green' ? 'vulture flocks' : 'raiders'}, ${w.concurrent === 1 ? 'one at a time' : `up to ${w.concurrent} at once`}` +
     (kinds.includes('chieftain') ? ', and a chieftain' : kinds.includes('brute') ? ', with brutes' : '') +
     '.';
@@ -1440,7 +1452,8 @@ async function startSiege() {
   const player = store.player;
   if (!player) return show('players');
   await inputs.connect();
-  const choice = { ...siegeChoice };
+  // Every third wave past the green may come from one of the lands the pupil knows.
+  const choice = { ...siegeChoice, key: waveLand(player, siegeChoice.roads, siegeChoice.wave) };
   const w = waveOf(choice.wave);
   const base = siegeTargets(choice, bestGear(player).weapon, store.stats);
   // Vultures keep a flock's width apart, which depends on how long the road is on this screen.
@@ -1457,11 +1470,12 @@ async function startSiege() {
     onWrong: () => useUp('clarity', (p) => siege.lightLandmarks(claritySeconds(p))),
     onBreach: () => useUp('mending', () => siege.mend()),
     onNear: () => useUp('slowing', (p) => siege.hold(potionAmount(p))),
-    title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${roadsOf(choice.roads).name}`,
+    title: innerWidth < 600 ? 'Defend!' : `Defend the Village: ${choice.key ? landOf(choice.key).raiders : roadsOf(choice.roads).name}`,
     waveNumber: choice.wave,
     walls: w.walls,
     settings,
     landmarks: true,
+    key: choice.key ?? 0,
     onFinished: ({ finished, defeatedKinds, session, completed }) => {
       store.persist();
       if (!completed) return show('siege');
@@ -1472,7 +1486,13 @@ async function startSiege() {
       recordDefence(player, choice, rewards);
       store.persist();
       lastSiege = { ...choice, held: finished.held };
-      $('siegeTitle').textContent = finished.held ? `The village held! Wave ${choice.wave} beaten.` : `The wall fell. Wave ${choice.wave} was too much this time.`;
+      $('siegeTitle').textContent = choice.key
+        ? finished.held
+          ? `The village held! The ${landOf(choice.key).raiders} are beaten.`
+          : `The wall fell. The ${landOf(choice.key).raiders} were too much this time.`
+        : finished.held
+          ? `The village held! Wave ${choice.wave} beaten.`
+          : `The wall fell. Wave ${choice.wave} was too much this time.`;
       const asked = session.results.length;
       const firstTry = session.results.filter((r) => r.outcome === 'clean').length;
       const lines = [
@@ -2234,7 +2254,11 @@ $('timingCheck').addEventListener('click', async () => {
 });
 
 // ---- Key Dash ----
-type DashChoice = DashLevelId | 'deck';
+/** A level, the pupil's own notes, or a route through one of the lands (`route:1` for the Glacier Road). */
+type DashChoice = DashLevelId | 'deck' | `route:${number}`;
+const routeKey = (c: DashChoice): number => (c.startsWith('route:') ? Number(c.slice(6)) : 0);
+/** A route's notes: both staves around middle C, written as they write them in its land. */
+const ROUTE_LEVEL: DashLevelId = 'middle';
 let dashChoice: DashChoice = 'landmarks';
 
 /** Stars as text: three always shown, filled as earned; a fourth and fifth only when earned. */
@@ -2251,7 +2275,8 @@ function dashPool(choice: DashChoice): DrillNote[] {
     const deck = store.player?.choices.deck;
     return parseDeck(typeof deck === 'string' ? deck : '').notes;
   }
-  return dashLevel(choice).notes();
+  const key = routeKey(choice);
+  return key ? poolInKey(dashLevel(ROUTE_LEVEL).notes(), key) : dashLevel(choice as DashLevelId).notes();
 }
 
 function renderDash() {
@@ -2259,7 +2284,7 @@ function renderDash() {
   const player = store.player;
   if (!player) return show('players');
   const c = player.choices;
-  if (typeof c.dashLevel === 'string' && (c.dashLevel === 'deck' || DASH_LEVELS.some((l) => l.id === c.dashLevel))) dashChoice = c.dashLevel as DashChoice;
+  if (typeof c.dashLevel === 'string' && (c.dashLevel === 'deck' || DASH_LEVELS.some((l) => l.id === c.dashLevel) || keysReached(player).some((k) => c.dashLevel === `route:${k}`))) dashChoice = c.dashLevel as DashChoice;
   $<HTMLInputElement>('dashClockOn').checked = c.dashClock !== false;
   $<HTMLInputElement>('dashHints').checked = c.dashHints !== false;
   $('dashStarsAbout').textContent =
@@ -2273,14 +2298,25 @@ function drawDashLevels() {
   const buttons = DASH_LEVELS.map((l, i) => {
     const best = player.dash[l.id];
     const b = choiceButton(`${i + 1}. ${l.name}`, l.about, l.id === dashChoice, true, () => pickDash(l.id));
-    const line = document.createElement('small');
-    line.textContent = best ? `${starsText(best.stars)}  best ${best.time.toFixed(1)} s` : 'Not dashed yet';
-    b.append(line);
+    b.append(bestLine(best));
     return b;
+  });
+  // The routes through the lands whose patrons have sent orders to the Forge, as further levels.
+  keysReached(player).forEach((k, i) => {
+    const l = landOf(k);
+    const id = `route:${k}` as const;
+    const b = choiceButton(`${DASH_LEVELS.length + i + 1}. ${l.mark} ${l.route}`, `Both staves, C3 to G4, as they write them in ${l.land}`, dashChoice === id, true, () => pickDash(id));
+    b.append(bestLine(player.dash[dashBestId(ROUTE_LEVEL, k)]));
+    buttons.push(b);
   });
   const deck = typeof player.choices.deck === 'string' ? player.choices.deck : '';
   buttons.push(choiceButton('My notes', deck ? `${deck.slice(0, 40)}${deck.length > 40 ? '…' : ''} (set in the Practice room)` : 'Type your own notes in the Practice room', dashChoice === 'deck', !!deck, () => pickDash('deck')));
   $('dashLevels').replaceChildren(...buttons);
+}
+function bestLine(best: { time: number; stars: number } | undefined): HTMLElement {
+  const line = document.createElement('small');
+  line.textContent = best ? `${starsText(best.stars)}  best ${best.time.toFixed(1)} s` : 'Not dashed yet';
+  return line;
 }
 function pickDash(choice: DashChoice) {
   dashChoice = choice;
@@ -2308,8 +2344,9 @@ async function startDash() {
     $('dashError').textContent = (error as Error).message;
     return show('dash');
   }
+  const key = routeKey(choice);
   await inputs.connect();
-  const name = choice === 'deck' ? 'My notes' : dashLevel(choice).name;
+  const name = choice === 'deck' ? 'My notes' : key ? landOf(key).route : dashLevel(choice as DashLevelId).name;
   $('dashHud').classList.toggle('noclock', player.choices.dashClock === false);
   drillScreen('dash');
   dash.run({
@@ -2317,12 +2354,14 @@ async function startDash() {
     pool,
     stats: store.stats,
     hints: player.choices.dashHints !== false,
+    key,
     withRules: withMicRule,
     onFinished: ({ score, summary, completed }) => {
       store.persist();
       if (!completed) return show('dash');
-      const previous = choice === 'deck' ? undefined : player.dash[choice];
-      const best = choice !== 'deck' && recordDash(player, choice, score);
+      const level = key ? ROUTE_LEVEL : (choice as DashLevelId);
+      const previous = choice === 'deck' ? undefined : player.dash[dashBestId(level, key)];
+      const best = choice !== 'deck' && recordDash(player, level, score, key);
       store.persist();
       $('dashTitle').textContent = `Key Dash: ${name}`;
       $('dashTime').textContent = `${score.time.toFixed(1)} s`;
@@ -2336,7 +2375,7 @@ async function startDash() {
           ? `${score.clean} of ${score.notes} right first time; ${score.wrong} wrong ${score.wrong === 1 ? 'key' : 'keys'} added ${score.penalty} s.`
           : `All ${score.notes} right first time!`,
         next !== undefined ? `For ${score.stars < 3 ? 'the next star' : 'a bonus star'}: ${next} s a note, or ${(next * DASH_LENGTH).toFixed(0)} s for the dash.` : 'Five stars: the fastest there is!',
-        previous && !best ? `Your best on this level is ${previous.time.toFixed(1)} s.` : best && previous ? `That beats your old best of ${previous.time.toFixed(1)} s.` : best ? 'Your first dash on this level: that is the time to beat.' : '',
+        previous && !best ? `Your best here is ${previous.time.toFixed(1)} s.` : best && previous ? `That beats your old best of ${previous.time.toFixed(1)} s.` : best ? 'Your first dash here: that is the time to beat.' : '',
         ...debrief(summary).filter((l) => l.startsWith('Needs work') || l.startsWith('Mix-ups') || l.startsWith('Most mistakes') || l.startsWith('Several')),
       ].filter(Boolean);
       $('dashLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
@@ -2487,6 +2526,20 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
     p.metals[metal] = 9;
     if (!p.found.includes('silver')) p.found.push('silver');
     Object.assign(p.choices, { forgeMetal: metal, forgeBlueprint: blueprint, forgeMode: 'hot' });
+    store.persist();
+  },
+  /** Give the pupil Silver and this many orders done in a key, so keys are reached (for automated tests). */
+  keysAt: (orders: number) => {
+    const p = store.player;
+    if (!p) return;
+    if (!p.found.includes('silver')) p.found.push('silver');
+    p.keyOrders = orders;
+    store.persist();
+  },
+  /** Put the pupil past this many waves on a road (for automated tests). */
+  wavesAt: (roads: RoadsId, held: number) => {
+    if (!store.player) return;
+    store.player.waves[roads] = held;
     store.persist();
   },
   /** Have the Forger offer an order in this key for the piece on the anvil (for automated tests). */
