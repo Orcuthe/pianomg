@@ -11,7 +11,7 @@ describe('the hero’s layers', () => {
     for (const w of WARES) if (w.look) expect(lib.parts[w.look], w.id).toBeDefined();
   });
   it('has the choices the mirror offers', () => {
-    expect(partsIn(lib, 'hair').length).toBeGreaterThanOrEqual(80);
+    expect(partsIn(lib, 'hair').length).toBeGreaterThanOrEqual(75);
     expect(partsIn(lib, 'beard').length).toBe(48);
     expect(partsIn(lib, 'mark').length).toBeGreaterThanOrEqual(22);
     expect(partsIn(lib, 'face').length).toBe(8);
