@@ -28,6 +28,7 @@ been made.
 | Group | Files |
 | --- | --- |
 | The village | village (the whole village in one picture), village-wall-1 to village-wall-4 (the Golem Yard's wall as it grows) |
+| The hero | hero-villager (the first outfit; more to come) |
 | Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost, place-tavern, place-mill, place-market |
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
 | Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright, char-bandleader, char-miller |
