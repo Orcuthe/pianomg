@@ -16,9 +16,9 @@ been made.
 
 ## How the files were prepared
 
-- Backgrounds (`place-*`, `setting-*`, `village-ground`, `frame-*`, `title`): resized to 1600 pixels wide
+- Backgrounds (`place-*`, `setting-*`, `village`, `frame-*`, `title`): resized to 1600 pixels wide
   and saved as WebP.
-- Village pieces (`village-*`): pale background removed, edges softened, resized to 1600 pixels.
+- The village (`village`): resized to 1800 pixels wide. The Golem Yard's wall (`village-wall-1` to `-4`): pale background removed, edges softened.
 - Characters, dragons and the raider (`char-*`, `dragon-*`, `raider-*`): background removed, resized to
   at most 1100 pixels (800 for the raider).
 - Items and the badge (`item-*`, `badge-title`): background removed, edges softened, cropped and resized to at most 512 pixels.
@@ -27,10 +27,7 @@ been made.
 
 | Group | Files |
 | --- | --- |
-| Village ground and pieces | village-ground, village-forge, village-tower, village-lab, village-golemyard, village-mine, village-observatory, village-roost, village-well, village-road, village-dash, village-wall, village-wall-1 to village-wall-4 (the wall as it grows) |
-| New places (stand in the village until their games are built) | village-tavern, village-mill, village-market |
-| Village life (scenery) | deco-cottage-1 to deco-cottage-4, deco-orchard, deco-haycart, deco-barrels, deco-lamp |
-| Villagers and animals | folk-baker, folk-water, folk-bench, folk-children, folk-goat, folk-chickens, folk-cat, folk-horsecart |
+| The village | village (the whole village in one picture), village-wall-1 to village-wall-4 (the Golem Yard's wall as it grows) |
 | Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost, place-tavern, place-mill, place-market |
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
 | Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright, char-bandleader, char-miller |
@@ -53,4 +50,4 @@ pictures load as needed rather than making the page bigger. `src/art.ts` puts th
 
 If a picture can't be loaded, the game carries on as before.
 
-`layout.py` lays the village out: each piece is sized from its real height and how far back it stands, matched to the perspective of the ground picture, so the whole village is to one scale. Every piece's ground patch is feathered into the grass.
+`village.webp` is the whole village in one picture (December 2026), made with the same tool; the places on the map are boxes over it, set in `src/art.ts`.
