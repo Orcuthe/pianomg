@@ -203,7 +203,7 @@ def main(raw: Path, out: Path):
             d = np.sqrt(((a - base) ** 2).sum(axis=2))
             _, s, _ = hsv(a)
             bs = bare(base, BODY)
-            mask &= ~((d < 45) & (bs | (s < 0.1)))
+            mask &= ~(((d < 22) & bs) | ((d < 45) & (s < 0.1)))
             mask = ndimage.binary_opening(mask, iterations=2)
         layers[name] = split(name, a, mask, kind, out)
     # The base's own colours, which the app's colours are measured against.
