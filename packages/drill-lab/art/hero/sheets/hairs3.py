@@ -129,7 +129,7 @@ def run(path, name, cols, rows):
             sz = ndimage.sum(hair, lab, range(1, n+1)); hair = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 0.03 * sz.max()])
         # Over the face itself: no skin-coloured bits and no thin lines (the face drawn a touch
         # differently in that cell); a fringe is solid, so it stays.
-        face = np.zeros(S, bool); face[int(.40*S[0]):int(.72*S[0]), int(.28*S[1]):int(.72*S[1])] = True
+        face = np.zeros(S, bool); face[int(.40*S[0]):int(.80*S[0]), int(.26*S[1]):int(.74*S[1])] = True
         thick = ndimage.binary_dilation(ndimage.binary_opening(hair, iterations=3), iterations=3)
         onbody = np.sqrt(((ref - BG) ** 2).sum(2)) > 25
         lowerhead = (np.arange(S[0]) >= int(.40*S[0]))[:, None]
@@ -153,6 +153,20 @@ def run(path, name, cols, rows):
             lab, n = ndimage.label(holes)
             if n:
                 sz = ndimage.sum(holes, lab, range(1, n+1)); hair |= np.isin(lab, [i+1 for i, z in enumerate(sz) if z < 120]) & ~skinpale
+        # The sheet's own face below the brows (its outline found in the bare cell): only real hair
+        # (the brown body of a fringe or a strand) may lie over it.
+        sil = np.sqrt(((ref - BG) ** 2).sum(2)) > 25
+        sil = ndimage.binary_fill_holes(ndimage.binary_closing(sil, iterations=3))
+        facezone = sil & (np.arange(S[0]) > 0.40 * S[0])[:, None] & (np.abs(np.arange(S[1]) - S[1] / 2) < 0.24 * S[1])[None, :]
+        if not keep_colour(name, k):
+            hair &= ~(facezone & ~ndimage.binary_opening(core, iterations=2))
+            # ... and only hair that hangs from above (a fringe, a strand), joined by more than a line.
+            thickh = ndimage.binary_opening(hair, iterations=3)
+            lab, n = ndimage.label(thickh)
+            if n:
+                top = ndimage.sum(thickh & (np.arange(S[0]) < 0.40 * S[0])[:, None], lab, range(1, n+1))
+                hung = ndimage.binary_dilation(np.isin(lab, [i+1 for i in range(n) if top[i] > 0]), iterations=3)
+                hair &= ~(facezone & ~hung)
         chin = int(0.67 * S[0])
         below = (np.arange(S[0]) >= chin)[:, None]
         hair &= ~(below & ((sat < 0.18) | (d < 40)))
@@ -175,7 +189,7 @@ def run(path, name, cols, rows):
             hair &= ~(low & (sat < 0.25) & ~ndimage.binary_dilation(core, iterations=1))   # near-white: the sheet's backdrop or vest at the edges
         # Close thin gaps across the hair (where it crossed the sheet's shoulders and neckline),
         # painting them from the hair around.
-        gaps = ndimage.binary_closing(hair, iterations=5) & ~hair
+        gaps = ndimage.binary_closing(hair, iterations=5) & ~hair & ~ndimage.binary_dilation(face, iterations=6)
         lab, n = ndimage.label(gaps)
         if n:
             sz = ndimage.sum(gaps, lab, range(1, n+1)); gaps = np.isin(lab, [i+1 for i, z in enumerate(sz) if z < 400])
@@ -196,6 +210,24 @@ def run(path, name, cols, rows):
         out = put(np.dstack([col * a2[..., None], a2 * 255]).astype(np.float32))
         A_ = out[..., 3:]; out[..., :3] = np.where(A_ > 0, out[..., :3] * 255 / np.maximum(A_, 1e-3), 0)
         Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-{k}.png')
+        # Behind the body: the hair's whole outline, filled, in the hair's own colours spread
+        # inwards. It closes any gap between the hair and a face or neck shaped a little
+        # differently from the sheet's, and between strands.
+        full = ndimage.binary_fill_holes(ndimage.binary_closing(hair, iterations=12)) | hair
+        full &= ~(below & ~ndimage.binary_dilation(hair, iterations=10))
+        full &= ~ndimage.binary_dilation(facezone, iterations=2)   # never under the face itself
+        wsum = cv2.GaussianBlur(hair.astype(np.float32), (0, 0), 6)
+        csum = cv2.GaussianBlur(c * hair[..., None], (0, 0), 6)
+        spread = np.where(hair[..., None], c, csum / np.maximum(wsum[..., None], 1e-3))
+        for _ in range(3):
+            w2 = cv2.GaussianBlur((wsum > 1e-3).astype(np.float32), (0, 0), 12)
+            spread = np.where((wsum[..., None] > 1e-3), spread, cv2.GaussianBlur(spread * (wsum > 1e-3)[..., None], (0, 0), 12) / np.maximum(w2[..., None], 1e-3))
+            wsum = np.maximum(wsum, w2)
+        darker = spread * 0.8   # in shadow, behind the head
+        ab = cv2.GaussianBlur(full.astype(np.float32), (0, 0), 1.0)
+        back = put(np.dstack([darker * ab[..., None], ab * 255]).astype(np.float32))
+        Ab = back[..., 3:]; back[..., :3] = np.where(Ab > 0, back[..., :3] * 255 / np.maximum(Ab, 1e-3), 0)
+        Image.fromarray(back.clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-{k}-behind.png')
     print(name, 'done, scale', round(sc, 3))
 if __name__ == '__main__':
     run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
