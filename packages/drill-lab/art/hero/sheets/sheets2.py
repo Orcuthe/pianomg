@@ -51,6 +51,16 @@ def run2(name, closing=3, behind=False, smallest=120):
             dsk=np.sqrt(((c-skin)**2).sum(2))
             m&=(dsk>30)&~((h_<12)&(cv_<0.6))&~fm&(np.sqrt(((c-BG)**2).sum(2))>28)
             m=ndimage.binary_opening(m,iterations=1); m=ndimage.binary_closing(m,iterations=2)
+        if name.startswith(('hats','helmets')):
+            # Keep the sheet's own face out of hoods and visors: drop skin, and inside the
+            # face keep only what is clearly not face (metal, gold).
+            h_,_,_=hsv(c); fm=cv2.warpAffine(FM2,M,(cw,ch))>0
+            ey=cv2.transform(BE[:,::-1].reshape(-1,1,2).astype(np.float32),M).reshape(-1,2)
+            y=int(ey[:,1].mean()); skin=np.median(c[y+25:y+45,int(ey[0,0]):int(ey[1,0])].reshape(-1,3),0)
+            dsk=np.sqrt(((c-skin)**2).sum(2))
+            feat=((cv_>0.85)&(cs<0.12))|((cv_<0.42)&(cs<0.35))|((h_<14)&(cv_<0.7))
+            m&=(dsk>34)&~(fm&((dsk<70)|feat))
+            m=ndimage.binary_opening(m,iterations=2); m=ndimage.binary_closing(m,iterations=2)
         m=keep_big(m,smallest)
         # cell -> bare -> base
         Mi=cv2.invertAffineTransform(M); S=sim(BE,be)
@@ -66,4 +76,4 @@ def run2(name, closing=3, behind=False, smallest=120):
     return len(cr)
 if __name__=='__main__':
     for n in sys.argv[1:]:
-        print(n, run2(n, closing={'beard1':10,'beard2':6,'hair1':4,'hair2':4}.get(n,3), behind=(n=='hair1'), smallest=1200 if n.startswith('hair') else 120))
+        print(n, run2(n, closing={'beard1':10,'beard2':6,'hair1':4,'hair2':4,'hats1':6,'hats2':6,'hats3':6,'helmets':6}.get(n,3), behind=(n=='hair1'), smallest=1200 if n.startswith('hair') else 120))

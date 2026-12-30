@@ -3,7 +3,8 @@ import os
 B=load('/tmp/hero/raw/base.png'); H,W=B.shape[:2]
 be=eyes(B,(int(.42*W),int(.15*H),int(.58*W),int(.21*H)))
 SHEETS={'hair1':('3442c204','hair',True),'hair2':('8a7a23da','hair',False),'beard1':('b41e57cd','diff',False),
-        'beard2':('9db9f674','diff',False),'marks':('a6a82f1b','diff',False)}
+        'beard2':('9db9f674','diff',False),'marks':('a6a82f1b','diff',False),
+        'hats1':('8814f1a1','diff',False),'hats2':('95d75b92','diff',False),'helmets':('1705a2ac','diff',False),'hats3':('81f98e2e','diff',False)}
 def fixed_eyes(cr):
     ds=np.array([np.linalg.norm(e[1]-e[0]) if e is not None else np.nan for c,e in cr])
     med=np.nanmedian(ds); good=[e for (c,e),d in zip(cr,ds) if e is not None and abs(d-med)<0.12*med]
