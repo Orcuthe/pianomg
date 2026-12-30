@@ -1,0 +1,104 @@
+"""A head sheet whose first cell is the bare head: every cell is fitted onto the first, the piece is
+what differs from it, and the first cell is fitted onto the body's head (eyes, then the head's shape)."""
+import numpy as np, cv2, sys
+from PIL import Image, ImageOps
+from scipy import ndimage
+g = {'__name__': 'lib'}; exec(open('/tmp/sheet/grid.py').read(), g)
+B = np.asarray(Image.open('/tmp/hero/raw/base.png').convert('RGB')).astype(np.float32); H, W = B.shape[:2]
+BG = np.array([248, 244, 233.])
+def gray(a): return cv2.GaussianBlur(cv2.cvtColor(a.clip(0,255).astype(np.uint8), cv2.COLOR_RGB2GRAY).astype(np.float32), (0,0), 1.5)
+def ecc(t, i, M, mode, it=300):
+    try: _, M = cv2.findTransformECC(gray(t), gray(i), M, mode, (3, it, 1e-6), None, 5)
+    except cv2.error: print('ecc failed')
+    return M
+def near(a, b, r=3):
+    d = np.full(a.shape[:2], 1e9, np.float32)
+    for dy in range(-r, r+1):
+        for dx in range(-r, r+1): d = np.minimum(d, np.sqrt(((a - np.roll(b, (dy, dx), (0, 1)))**2).sum(2)))
+    return d
+def run(path, name, cols, rows):
+    a = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert('RGB')).astype(np.float32)
+    h, w = a.shape[:2]; cw, ch = w/cols, h/rows
+    cells = [a[int(r*ch)+6:int((r+1)*ch)-6, int(c*cw)+6:int((c+1)*cw)-6] for r in range(rows) for c in range(cols)]
+    S = min(x.shape[0] for x in cells), min(x.shape[1] for x in cells)
+    cells = [x[:S[0], :S[1]] for x in cells]
+    ref = cells[0]
+    # Fit every cell onto the bare first cell: the face (below the hairline) guides it.
+    mask = np.zeros(S, np.uint8); mask[int(.42*S[0]):int(.75*S[0]), int(.3*S[1]):int(.7*S[1])] = 255
+    fitted = [ref]
+    reE = g['eyes'](ref, (int(.25*S[1]), int(.35*S[0]), int(.75*S[1]), int(.65*S[0])))[:, ::-1]
+    fm = mask > 0
+    for c in cells[1:]:
+        inits = [np.eye(2, 3, dtype=np.float32)]
+        try:
+            ce = g['eyes'](c, (int(.25*S[1]), int(.35*S[0]), int(.75*S[1]), int(.65*S[0])))[:, ::-1]
+            s_ = np.linalg.norm(ce[1]-ce[0]) / np.linalg.norm(reE[1]-reE[0]); mr = (reE[0]+reE[1])/2; mc = (ce[0]+ce[1])/2
+            if 0.7 < s_ < 1.4: inits.append(np.float32([[s_, 0, mc[0]-s_*mr[0]], [0, s_, mc[1]-s_*mr[1]]]))
+        except Exception: pass
+        best = None
+        for M in inits:
+            for mode in (cv2.MOTION_TRANSLATION, cv2.MOTION_AFFINE):
+                try: _, M = cv2.findTransformECC(gray(ref), gray(c), M, mode, (3, 300, 1e-6), mask, 5)
+                except cv2.error: pass
+            w_ = cv2.warpAffine(c, M, (S[1], S[0]), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+            err = np.abs(w_ - ref)[fm].mean()
+            if best is None or err < best[0]: best = (err, M)
+        print('cell err', round(float(best[0]), 1))
+        M = best[1]
+        fitted.append(cv2.warpAffine(c, M, (S[1], S[0]), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE))
+    # The bare cell onto the body: eyes first, then the face's shape (smooth flow).
+    re = g['eyes'](ref, (int(.25*S[1]), int(.35*S[0]), int(.75*S[1]), int(.65*S[0])))[:, ::-1]
+    be = g['eyes'](B, (int(.42*W), int(.15*H), int(.58*W), int(.21*H)))[:, ::-1]
+    sc = np.linalg.norm(be[1]-be[0]) / np.linalg.norm(re[1]-re[0]); m = (re[0]+re[1])/2; t = (be[0]+be[1])/2
+    A = np.float32([[sc, 0, t[0]-sc*m[0]], [0, sc, t[1]-sc*m[1]]])
+    big = cv2.warpAffine(ref, A, (W, H), borderValue=tuple(BG))
+    y0, y1, x0, x1 = 150, 760, 560, 1120
+    f = cv2.calcOpticalFlowFarneback(gray(B[y0:y1, x0:x1]), gray(big[y0:y1, x0:x1]), None, 0.5, 5, 41, 5, 7, 1.5, 0)
+    for k in (0, 1): f[..., k] = cv2.GaussianBlur(f[..., k], (0, 0), 30)
+    hh, ww = f.shape[:2]; ty = np.minimum(np.arange(hh), np.arange(hh)[::-1]) / 50; tx = np.minimum(np.arange(ww), np.arange(ww)[::-1]) / 50
+    taper = np.clip(np.minimum(ty[:, None], tx[None, :]), 0, 1)
+    mx = np.tile(np.arange(W, dtype=np.float32), (H, 1)); my = np.tile(np.arange(H, dtype=np.float32)[:, None], (1, W))
+    mx[y0:y1, x0:x1] += f[..., 0] * taper; my[y0:y1, x0:x1] += f[..., 1] * taper
+    # Write the bare cell, as placed, for checking; and each piece.
+    Ai = cv2.invertAffineTransform(A)
+    cx = Ai[0, 0]*mx + Ai[0, 1]*my + Ai[0, 2]; cy = Ai[1, 0]*mx + Ai[1, 1]*my + Ai[1, 2]
+    cx = cx.astype(np.float32); cy = cy.astype(np.float32)
+    put = lambda rgba: cv2.remap(rgba, cx, cy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    np.save(f'/tmp/sheet/{name}-maps.npy', np.stack([cx, cy]))
+    Image.fromarray(put(np.dstack([ref, np.full(S, 255, np.float32)])).clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-bare.png')
+    skin = np.median(ref[int(.6*S[0]):int(.65*S[0]), int(.4*S[1]):int(.6*S[1])].reshape(-1, 3), 0)
+    for k, c in enumerate(fitted[1:], 1):
+        top = (np.arange(S[0]) < 0.36 * S[0])[:, None]
+        ref_light = np.where(((ref.max(2) < 170) & top)[..., None], -1000, ref).astype(np.float32)
+        d = near(c, ref_light); d_bg = np.sqrt(((c-BG)**2).sum(2)); d_sk = np.sqrt(((c-skin)**2).sum(2))
+        mxc, mnc = c.max(2), c.min(2); sat = (mxc - mnc) / (mxc + 1e-6)
+        hue = 60 * (c[..., 1] - c[..., 2]) / (mxc - mnc + 1e-6)
+        skinlike = (c[..., 0] >= mxc) & (mxc > 175) & (sat > 0.15) & (sat < 0.5) & (hue > 8) & (hue < 34)
+        pale = (sat < 0.12) & (mxc > 200) & (np.sqrt(((c - BG) ** 2).sum(2)) < 30)
+        brow = (np.arange(S[0]) < 0.40 * S[0])[:, None]
+        skinlike &= ~brow
+        hair = (d > 28) & (d_bg > 16) & ~(skinlike & (d < 40)) & ~pale
+        hair = ndimage.binary_opening(hair, iterations=1); hair = ndimage.binary_closing(hair, iterations=3) & (d_bg > 10) & ~pale & ~(skinlike & (d < 40))
+        # Gaps inside the hair over the scalp (a shine the colour of skin): close them.
+        onhead = np.sqrt(((ref - BG) ** 2).sum(2)) > 25
+        hair |= ndimage.binary_closing(hair, iterations=8) & onhead & ~(skinlike & (d < 25))
+        holes = ndimage.binary_fill_holes(hair) & ~hair
+        lab, n = ndimage.label(holes)
+        if n:
+            sz = ndimage.sum(holes, lab, range(1, n+1)); hair |= np.isin(lab, [i+1 for i, z in enumerate(sz) if z < 150]) & ~pale & (d_bg > 12)
+        lab, n = ndimage.label(hair)
+        if n:
+            sz = ndimage.sum(hair, lab, range(1, n+1)); hair = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 0.03 * sz.max()])
+        al = cv2.GaussianBlur(hair.astype(np.float32), (0, 0), 0.7)
+        # Soft edges: take out the bare head / background the edge was blended with.
+        under = np.where(np.sqrt(((ref-BG)**2).sum(2))[..., None] < 20, BG, ref)
+        k_ = np.clip((d - 8) / 50, 0, 1)
+        k_ = np.where(hair & ~ndimage.binary_erosion(hair, iterations=2), np.maximum(k_, 0.15), 1)
+        col = np.clip((c - (1 - k_[..., None]) * under) / k_[..., None], 0, 255)
+        a2 = al * k_
+        out = put(np.dstack([col * a2[..., None], a2 * 255]).astype(np.float32))
+        A_ = out[..., 3:]; out[..., :3] = np.where(A_ > 0, out[..., :3] * 255 / np.maximum(A_, 1e-3), 0)
+        Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-{k}.png')
+    print(name, 'done', sc)
+if __name__ == '__main__':
+    run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))

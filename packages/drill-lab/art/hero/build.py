@@ -38,6 +38,8 @@ FIGURE_SKIN = np.array([243, 187, 148.0])
 SHEETS = {
     'hair1': ('hair', 'hair'),
     'hair2': ('hair', 'hair'),
+    # Drawn on the hero's own head, bare first cell (sheets/hairs3.py): already clean.
+    'hair3': ('hair', 'hair'),
     'beard1': ('beard', 'hair'),
     'beard2': ('beard', 'paint'),
     'marks': ('mark', 'paint'),
@@ -116,6 +118,7 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
+CLEAN = {'hair3'}  # sheets cut against their own bare cell: nothing beneath to take out
 CHIN = 0.262  # the chin, as a fraction of the picture's height
 SHEET_BG = np.array([248, 244, 233.0])
 SKIN_OF_BODY = [216, 157, 123]
@@ -237,6 +240,8 @@ def clear_under(parts_dir: Path, parts: dict, bare_on_base: Path | None):
             continue
         head = slot in ('hair', 'beard', 'mark', 'head')
         if head and bare is None:
+            continue
+        if name.split('-')[0] in CLEAN:
             continue
         under = bare[..., :3] if head else base_paint[..., :3]
         where = ndimage.binary_erosion(bare[..., 3] > 250, iterations=2) if head else ndimage.binary_dilation(body_skin, iterations=2)

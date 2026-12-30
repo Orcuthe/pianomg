@@ -115,10 +115,14 @@ export function tint(px: Uint8ClampedArray, kind: Kind, to: readonly [number, nu
       px[i + 1] = l * tg;
       px[i + 2] = l * tb;
     } else if (kind === 'hair') {
-      // Only the brown of the hair: beads, ribbons and leaves in it keep their colours.
+      // The brown of the hair, and its pale shine; beads, ribbons and leaves keep their colours.
       const mx = Math.max(r, g, b);
-      const sat = (mx - Math.min(r, g, b)) / (mx + 1e-6);
-      if (!(r >= g && g >= b * 0.9 && sat > 0.15)) continue;
+      const mn = Math.min(r, g, b);
+      const sat = (mx - mn) / (mx + 1e-6);
+      const hue = mx === mn ? 30 : mx === r ? (60 * (g - b)) / (mx - mn) : mx === g ? 60 * ((b - r) / (mx - mn) + 2) : 60 * ((r - g) / (mx - mn) + 4);
+      const brown = r >= g && g >= b * 0.85 && sat > 0.12 && hue < 48;
+      const shine = sat <= 0.12 && mx > 120;
+      if (!brown && !shine) continue;
       const v = Math.min(1, Math.max(0, ((r + g + b) / 765 - 0.1) / 0.6));
       for (let j = 0; j < 3; j++) {
         const t = to[j]!;
