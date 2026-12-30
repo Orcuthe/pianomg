@@ -522,9 +522,9 @@ test.describe("KeyQuest's painted art", () => {
     await page.goto(APP.replace('index.html?test', 'keyquest.html'));
     const map = page.locator('.villagemap');
     await expect(map).toBeVisible();
-    // The village picture loaded; places not built yet (the Mill, the Market) can't be tapped.
+    // The village picture loaded; the Mill, not built yet, can't be tapped.
     await expect.poll(() => map.locator('img.ground').evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    await expect(map.locator('.spot')).toHaveCount(8);
+    await expect(map.locator('.spot')).toHaveCount(9);
     await expect(map.locator('[data-opens=toMill]')).toHaveCount(0);
     // The old name is gone: the Tavern plays with the village band.
     await expect(page.locator('body')).not.toContainText('Travers');
@@ -665,6 +665,33 @@ test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
     await expect(page.locator('#waveAbout')).toContainText('Glacierholm ogres!');
     await page.click('#startSiege');
     await expect(page.locator('.keysig text')).toHaveCount(2);
+  });
+});
+
+test.describe("KeyQuest's Market and hero", () => {
+  test('gold buys clothes and trinkets, which the hero wears; earned things are not for sale', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await expect(page.locator('#gearSummary')).toContainText("In a villager's tunic.");
+    await page.evaluate(() => (globalThis as unknown as { keyquestTest: { goldAt(n: number): void } }).keyquestTest.goldAt(150));
+    await page.locator('.villagemap [data-opens=toMarket]').click();
+    await expect(page.locator('#marketPurse')).toContainText('You have 150 gold');
+    await expect(page.locator('[data-ware=ranger]')).toHaveText('50 more gold');
+    await expect(page.locator('[data-ware=ranger]')).toBeDisabled();
+    await expect(page.locator('[data-ware=mage]')).toHaveCount(0);
+    await expect(page.locator('#tailor')).toContainText('Earned by becoming an Initiate');
+    await page.locator('[data-ware=traveller]').click();
+    await expect(page.locator('#marketPurse')).toContainText('You have 70 gold');
+    await expect(page.locator('[data-ware=traveller]')).toHaveText('Wearing');
+    await page.locator('[data-ware=satchel]').click();
+    await expect(page.locator('[data-ware=satchel]')).toHaveText('Take off');
+    await page.locator('#marketScreen .back').click();
+    await expect(page.locator('#gearSummary')).toContainText("In a traveller's cloak.");
+    await page.click('#toGear');
+    await expect(page.locator('#hero figcaption')).toHaveText("Traveller's cloak");
+    await expect(page.locator('#hero .slot', { hasText: 'Bag' })).toContainText('Satchel');
   });
 });
 

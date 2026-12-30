@@ -1,5 +1,13 @@
 import { poolInKey, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
 import {
+  WARES,
+  buy,
+  collectEarned,
+  owns,
+  wear,
+  worn,
+  type Slot,
+  type Ware,
   dashBestId,
   keysReached,
   landOf,
@@ -179,7 +187,7 @@ import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
 import { INTRO, checklist, forgerPop, forgerSays } from './forger.js';
-import { addBanners, buildVillageMap } from './art.js';
+import { addBanners, artUrl, buildVillageMap } from './art.js';
 import { Inputs } from './inputs.js';
 import { KeyStrip } from './keys.js';
 import { GrandStave } from './stave.js';
@@ -199,7 +207,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'tavern' | 'taverndone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'market' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'tavern' | 'taverndone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -264,6 +272,7 @@ function show(screen: Screen) {
   if (screen === 'practice') refreshPractice(true);
   if (screen === 'forge') renderForge();
   if (screen === 'gear') renderGear();
+  if (screen === 'market') renderMarket();
   if (screen === 'siege') renderSiege();
   if (screen === 'dash') renderDash();
   if (screen === 'lab') renderLab();
@@ -376,9 +385,16 @@ function renderHome() {
   const { weapon, armour } = bestGear(player);
   const count = player.inventory.length;
   $('gearSummary').textContent =
-    count === 0
-      ? 'Nothing forged yet.'
-      : `${count} ${count === 1 ? 'item' : 'items'}.` + (weapon ? ` Best weapon: ${weapon.name}.` : '') + (armour ? ` Best armour: ${armour.name}.` : '');
+    `In ${aOrThe(worn(player, 'outfit')!.name)}.` +
+    (count === 0 ? '' : ` ${count} ${count === 1 ? 'thing' : 'things'} forged.`) +
+    (weapon ? ` Best weapon: ${weapon.name}.` : '') +
+    (armour ? ` Best armour: ${armour.name}.` : '');
+  // Anything newly earned waits at the Market.
+  const earned = collectEarned(player);
+  if (earned.length) store.persist();
+  $('marketSummary').textContent = earned.length
+    ? `Earned, waiting for you: ${earned.map((w) => w.name).join(' and ')}!`
+    : 'Clothes and trinkets for your hero.';
   showIndicator();
 }
 $('inputChip').addEventListener('click', () => show('settings'));
@@ -649,6 +665,7 @@ $('toForge').addEventListener('click', () => show('forge'));
 buildVillageMap(document.querySelector('#homeScreen .village')!);
 addBanners();
 $('toGear').addEventListener('click', () => show('gear'));
+$('toMarket').addEventListener('click', () => show('market'));
 $('toDefend').addEventListener('click', () => show('siege'));
 $('toPractice').addEventListener('click', () => show('practice'));
 
@@ -2478,6 +2495,7 @@ function renderGear() {
   if (!player) return show('players');
   const items = inventoryNewestFirst(player);
   const { weapon, armour } = bestGear(player);
+  drawHero(player, weapon, armour);
   $('gearEmpty').hidden = items.length > 0;
   $('gearPurse').textContent =
     `Gold: ${player.gold}.` +
@@ -2498,6 +2516,129 @@ function renderGear() {
       return card;
     }),
   );
+}
+
+/** An outfit's name inside a sentence: "a villager's tunic", "noble finery". */
+function aOrThe(name: string): string {
+  const lower = name.charAt(0).toLowerCase() + name.slice(1);
+  return /'s /.test(name) ? `a ${lower}` : lower;
+}
+
+/** A picture from the art folder, or the fallback while it's still to be made. */
+function warePicture(name: string, fallback: string | Node): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'pic';
+  const img = document.createElement('img');
+  img.src = artUrl(name);
+  img.alt = '';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    // Until its picture is made: a small stand-in, not a large empty frame.
+    box.classList.remove('tall');
+    box.classList.add('missing');
+    box.replaceChildren(fallback);
+  });
+  box.append(img);
+  return box;
+}
+
+/** A plain figure, standing in for the hero until the painted outfits exist. */
+const HERO_OUTLINE =
+  '<svg viewBox="0 0 60 120" aria-hidden="true"><circle cx="30" cy="16" r="11" fill="#6b5a44"/><path d="M14 36 q16-8 32 0 l4 44 h-10 l-2 36 h-8 l-0 -30 h-0 l-0 30 h-8 l-2-36 h-10z" fill="#6b5a44"/></svg>';
+
+const SLOT_NAMES: Record<Exclude<Slot, 'outfit'>, string> = { bag: 'Bag', trinket: 'Trinket', light: 'Light' };
+const SLOT_ICONS: Record<Exclude<Slot, 'outfit'>, string> = { bag: '🎒', trinket: '🔮', light: '🏮' };
+
+/** The hero: the outfit worn, and beside it the best forged weapon and armour and the accessories. */
+function drawHero(player: NonNullable<typeof store.player>, weapon: ReturnType<typeof bestGear>['weapon'], armour: ReturnType<typeof bestGear>['armour']) {
+  const outfit = worn(player, 'outfit')!;
+  const figure = document.createElement('figure');
+  figure.className = 'figure';
+  const img = document.createElement('img');
+  img.src = artUrl(outfit.art);
+  img.alt = `${player.name}'s hero in ${aOrThe(outfit.name)}`;
+  img.addEventListener('error', () => {
+    img.remove();
+    figure.insertAdjacentHTML('afterbegin', HERO_OUTLINE);
+  });
+  const caption = Object.assign(document.createElement('figcaption'), { textContent: outfit.name });
+  figure.append(img, caption);
+  const slot = (label: string, name: string | null, pic: Node | string) => {
+    const el = document.createElement('div');
+    el.className = 'slot';
+    let box: Node;
+    if (pic instanceof HTMLElement && pic.classList.contains('pic')) box = pic;
+    else {
+      const b = document.createElement('div');
+      b.className = 'pic';
+      if (typeof pic === 'string') b.innerHTML = pic;
+      else b.append(pic);
+      box = b;
+    }
+    el.append(box, Object.assign(document.createElement('strong'), { textContent: name ?? 'Empty' }), Object.assign(document.createElement('span'), { textContent: label }));
+    return el;
+  };
+  const slots = document.createElement('div');
+  slots.className = 'slots';
+  slots.append(
+    slot('Weapon', weapon?.name ?? null, weapon ? itemPicture(weapon) : '⚔️'),
+    slot('Armour', armour?.name ?? null, armour ? itemPicture(armour) : '🛡️'),
+    ...(['bag', 'trinket', 'light'] as const).map((s) => {
+      const w = worn(player, s);
+      return slot(SLOT_NAMES[s], w?.name ?? null, w ? warePicture(w.art, SLOT_ICONS[s]) : SLOT_ICONS[s]);
+    }),
+  );
+  $('hero').replaceChildren(figure, slots);
+}
+
+// ---- The Market: clothes and trinkets for the hero ----
+function renderMarket() {
+  const player = store.player;
+  if (!player) return show('players');
+  const earned = collectEarned(player);
+  if (earned.length) store.persist();
+  $('marketNews').hidden = !earned.length;
+  $('marketNews').textContent = earned.length ? `You've earned ${earned.map((w) => aOrThe(w.name)).join(' and ')}! It's yours to wear.` : '';
+  $('marketPurse').textContent = `You have ${player.gold} gold. Everything here is for looks.`;
+  const card = (w: Ware) => {
+    const el = document.createElement('article');
+    const wearing = worn(player, w.slot)?.id === w.id;
+    if (wearing) el.className = 'wearing';
+    const pic = warePicture(w.art, w.slot === 'outfit' ? '🧥' : SLOT_ICONS[w.slot as Exclude<Slot, 'outfit'>]);
+    if (w.slot === 'outfit') pic.classList.add('tall');
+    const line = document.createElement('span');
+    const btn = document.createElement('button');
+    btn.dataset.ware = w.id;
+    if (owns(player, w.id)) {
+      line.textContent = wearing ? 'Wearing' : 'Yours';
+      btn.textContent = wearing ? (w.slot === 'outfit' ? 'Wearing' : 'Take off') : 'Wear';
+      btn.disabled = wearing && w.slot === 'outfit';
+      btn.addEventListener('click', () => {
+        wear(player, w.id);
+        store.persist();
+        renderMarket();
+      });
+    } else if (w.price !== undefined) {
+      const short = w.price - player.gold;
+      line.textContent = `${w.price} gold`;
+      btn.textContent = short > 0 ? `${short} more gold` : `Buy for ${w.price} gold`;
+      btn.disabled = short > 0;
+      btn.addEventListener('click', () => {
+        if (buy(player, w.id) === 'bought') {
+          store.persist();
+          renderMarket();
+          $('purse').textContent = `${player.gold} gold`;
+        }
+      });
+    } else {
+      line.textContent = w.earned?.how ?? '';
+    }
+    el.append(pic, Object.assign(document.createElement('strong'), { textContent: w.name }), line);
+    if (btn.textContent) el.append(btn);
+    return el;
+  };
+  $('tailor').replaceChildren(...WARES.filter((w) => w.slot === 'outfit').map(card));
+  $('trinkets').replaceChildren(...WARES.filter((w) => w.slot !== 'outfit').map(card));
 }
 
 // ---- Drill screen ----
@@ -2538,6 +2679,12 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
     if (!p) return;
     if (!p.found.includes('silver')) p.found.push('silver');
     p.keyOrders = orders;
+    store.persist();
+  },
+  /** Give the pupil this much gold (for automated tests). */
+  goldAt: (gold: number) => {
+    if (!store.player) return;
+    store.player.gold = gold;
     store.persist();
   },
   /** Put the pupil past this many waves on a road (for automated tests). */

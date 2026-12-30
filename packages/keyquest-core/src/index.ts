@@ -10,6 +10,7 @@ export * from './alchemy.js';
 export * from './journey.js';
 export * from './mine.js';
 export * from './keys.js';
+export * from './market.js';
 export * from './rhythm.js';
 export * from './spells.js';
 export * from './chase.js';

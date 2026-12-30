@@ -346,6 +346,7 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
   - B♭, Brinehaven: the Harbour Masters of Brinehaven / Brine ogres from the shore / the Brinehaven Shore / ⚓
   - E♭, Evenmere: the Lady of Evenmere / Evenmere ogres / Round Evenmere / 🪷
   Built: raiders from a known land every third wave past the village green; one Key Dash route per land (both staves around middle C).
+- **The Market is the shop** (30 December): clothes and trinkets for the hero, bought with gold or earned, purely for looks; no game of its own. Whole-figure outfits made with the AI tool, in the village's style, with slots for accessories and the best forged gear (Sam chose this over ready-made layered packs, which don't match the painted style or suit the public repo). One hero look first; more later.
 - **Scales are a village game only**, not a quest exercise: they don't improve a particular piece. The catalogue's Dragon Roost is its proposed home; the Tower Stair idea is dropped, and the costume and reward are still to settle.
 
 ## To agree
@@ -353,6 +354,5 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - [ ] The status of each skill and each way of learning a piece
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
 - [ ] The village game for each exercise, apart from the two shelved
-- [ ] The Market's game
 - [ ] The scales game's costume and reward
 - [ ] Whether the Tavern's game needs reworking, beyond its new costume

@@ -26,8 +26,8 @@ interface Area {
 
 /**
  * The village, painted as one picture (Sam's, 30 December 2026). Each place is a box over its
- * building; its sign hangs above the box. Key Dash starts at the START arch; the Mine Rails at the mine's mouth. Places the game
- * doesn't have yet (the Mill, the Market) are part of the picture but can't be tapped.
+ * building; its sign hangs above the box. Key Dash starts at the START arch; the Mine Rails at the mine's mouth. The Mill is
+ * part of the picture but can't be tapped until its game exists.
  */
 const AREAS: readonly Area[] = [
   { opens: ['toTower'], box: [26, 3, 40, 35] },
@@ -39,7 +39,7 @@ const AREAS: readonly Area[] = [
   { opens: ['toMill'], box: [19, 64, 30, 84], still: true },
   { opens: ['toForge'], box: [31, 69, 46, 86] },
   { opens: ['toDash'], box: [5, 71, 15, 86] },
-  { opens: ['toMarket'], box: [72, 63, 99, 97], still: true },
+  { opens: ['toMarket'], box: [72, 63, 99, 97] },
 ];
 
 /** A picture, hidden for good if it can't be loaded. */
@@ -121,8 +121,8 @@ const BANNERS: Readonly<Record<string, string>> = {
   observatoryScreen: 'place-observatory',
   roostScreen: 'place-roost',
   tavernScreen: 'place-tavern',
-  millScreen: 'place-mill',
   marketScreen: 'place-market',
+  millScreen: 'place-mill',
 };
 
 /** Puts each place's picture under its heading row. */
