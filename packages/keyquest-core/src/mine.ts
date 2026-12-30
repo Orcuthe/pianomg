@@ -1,5 +1,5 @@
 import type { Random } from '@pianomg/drill-engine';
-import { journeyNotes, makeTune, scoreJourney, type Hand, type JourneyProgress, type JourneyScore, type RouteId, type StepResult, type Tune } from './traversal.js';
+import { journeyNotes, makeTune, scoreJourney, type Hand, type JourneyProgress, type JourneyScore, type RouteId, type StepResult, type Tune } from './journey.js';
 import type { Player } from './players.js';
 
 /**
@@ -8,7 +8,7 @@ import type { Player } from './players.js';
  * point is to keep going. A slip jolts the cart, but it rolls on, and the next note counts as much
  * as any. Further down, the lantern shows less of the track ahead, so the pupil learns to read on.
  *
- * Three seams, each one of Traversal's sets of notes, worked with either hand; each seam and hand
+ * Three seams, each one of the journeys' sets of notes, worked with either hand; each seam and hand
  * has its own stage and tempo. Pays gold, and ore and gems: what the Forge needs for unique weapons.
  */
 
@@ -31,7 +31,7 @@ export interface Seam {
   about: string;
 }
 
-/** The seams use Traversal's three sets of notes, from fewest to most. */
+/** The seams use the journeys' three sets of notes, from fewest to most. */
 export const SEAMS: readonly Seam[] = [
   { id: 'fields', name: 'The copper seam', about: 'The landmark notes and their neighbours' },
   { id: 'valley', name: 'The silver seam', about: 'The notes around middle C' },
@@ -120,7 +120,7 @@ export function addFinds(player: Player, finds: { ore: number; gems: number }): 
   if (finds.gems) player.gems = (player.gems ?? 0) + finds.gems;
 }
 
-/** The score, for a run: Traversal's (a sure step 1, a wobble 0.7, a stumble 0.5, a miss 0). */
+/** The score, for a run: the journeys' (a sure step 1, a wobble 0.7, a stumble 0.5, a miss 0). */
 export const scoreRun = (results: ReadonlyArray<{ result: StepResult; offset: number | null }>): JourneyScore => scoreJourney(results);
 
 /** Read saved progress back, keeping what is valid. */

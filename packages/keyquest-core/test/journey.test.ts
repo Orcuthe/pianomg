@@ -18,7 +18,7 @@ import {
   type Stage,
 } from '../src/index.js';
 
-describe('Traversal', () => {
+describe('Journeys', () => {
   it('makes tunes on one stave for each hand, from the route\'s notes', () => {
     for (const r of ROUTES)
       for (const hand of ['right', 'left'] as const) {

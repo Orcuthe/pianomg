@@ -7,7 +7,7 @@ export * from './players.js';
 export * from './siege.js';
 export * from './dash.js';
 export * from './alchemy.js';
-export * from './traversal.js';
+export * from './journey.js';
 export * from './mine.js';
 export * from './keys.js';
 export * from './rhythm.js';

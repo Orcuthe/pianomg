@@ -40,7 +40,6 @@ const AREAS: readonly Area[] = [
   { opens: ['toMill'], box: [0, 64, 17, 90], still: true },
   { opens: ['toMarket'], box: [45, 72, 73, 87], still: true },
   { opens: ['toDash'], box: [22, 80, 42, 95] },
-  { opens: ['toTravel'], box: [74, 80, 85, 99] },
 ];
 
 /** A picture, hidden for good if it can't be loaded. */
@@ -121,7 +120,6 @@ const BANNERS: Readonly<Record<string, string>> = {
   mineScreen: 'place-minerails',
   observatoryScreen: 'place-observatory',
   roostScreen: 'place-roost',
-  travelScreen: 'setting-forest',
   tavernScreen: 'place-tavern',
   millScreen: 'place-mill',
   marketScreen: 'place-market',

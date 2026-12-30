@@ -5,7 +5,7 @@ import type { MetalId } from './forge.js';
 import type { Player } from './players.js';
 
 /**
- * Traversal: a journey across the map, made to music. The app plays a made-up tune with a backing
+ * Journeys: made-up tunes to play along to, the notes and scoring behind the Mine Rails (and, later, quest crossings). The app plays a made-up tune with a backing
  * track; in each bar the child's note is marked in gold on the stave, and they play it in time.
  * An on-time note is a sure step, early or late a wobble, a wrong key first a stumble, and none at
  * all a splash. Nothing is lost by a slip: the journey just scores lower.

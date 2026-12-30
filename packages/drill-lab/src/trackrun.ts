@@ -1,7 +1,7 @@
 import { BackingSynth } from '@pianomg/accompaniment';
 import { BEATS, STEP_WINDOWS, judgeStep, scoreJourney, type Heard, type JourneyScore, type RouteId, type StepResult, type Tune, type TuneNote } from '@pianomg/keyquest-core';
 import type { Inputs, PlayedKey } from './inputs.js';
-/** The picture above the music: a stone per note and the traveller (Traversal), or the cart on its rails (the Mine Rails). */
+/** The picture above the music: a stone per note and the traveller (quest crossings, later), or the cart on its rails (the Mine Rails). */
 export interface TrackScene {
   start(id: string, steps: number): void;
   step(i: number, result: StepResult): void;
@@ -33,7 +33,7 @@ interface Elements {
  * the backing is drums only and the app's own notes are muffled for the listener, so the speaker
  * isn't heard as the child.
  */
-export class TraversalRun {
+export class TrackRun {
   private ctx: AudioContext | null = null;
   private synth: BackingSynth | null = null;
   /** This journey's sound: everything it schedules goes through here, so cutting it silences the lot. */
@@ -324,7 +324,7 @@ export class TraversalRun {
         sure: 'On the rails! Ore in the cart.',
         wobble: early ? 'A little early: keep with the beat.' : 'A little late: read ahead to be ready.',
         stumble: 'A jolt: a wrong key first. Keep rolling!',
-        splash: offset !== null ? 'Too early! Keep with the beat.' : 'Missed one: let it go, and catch the next.',
+        splash: this.hook ? 'Missed one, but your grappling hook held the cart.' : offset !== null ? 'Too early! Keep with the beat.' : 'Missed one: let it go, and catch the next.',
       };
       this.el.feedback.textContent = cart[result];
       this.el.feedback.dataset.tone = result === 'sure' ? 'good' : result === 'wobble' ? 'plain' : 'bad';

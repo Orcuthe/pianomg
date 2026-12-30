@@ -1,7 +1,7 @@
 import { notes as drillNotes } from '@pianomg/drill-engine';
 import type { Random } from '@pianomg/drill-engine';
 import type { Player } from './players.js';
-import type { Tune, TuneNote } from './traversal.js';
+import type { Tune, TuneNote } from './journey.js';
 
 /**
  * The Golem Yard (formerly the Crystal Caves): a rhythm to stomp. The rhythm scrolls by on a
@@ -10,7 +10,7 @@ import type { Tune, TuneNote } from './traversal.js';
  * wall; a note missed leaves a gap, and a stomp where no note starts makes the golem stumble.
  * Nothing is lost by a slip.
  *
- * Six stages. The first four read rhythm, as in Traversal: crotchets and minims; rests; quavers;
+ * Six stages. The first four read rhythm, as in the journeys' tunes: crotchets and minims; rests; quavers;
  * dotted rhythms, each mixing in what came before. The last two train a steady pulse: the drum
  * falls silent for a bar, then for two, and the golem must keep marching on the child's own beat.
  * The tempo creeps up as the child gets steadier.
@@ -248,7 +248,7 @@ export function rhythmProgress(player: Player): RhythmProgress {
   return player.caves ?? { stage: 1, tempo: RHYTHM_START_TEMPO, best: 0 };
 }
 
-/** As Traversal: three stars moves on a stage (or, at the last, speeds up); two or more nudges the tempo up. */
+/** As the journeys: three stars moves on a stage (or, at the last, speeds up); two or more nudges the tempo up. */
 export function recordRhythm(player: Player, score: RhythmScore): { stageUp: boolean; tempoUp: boolean } {
   const p = { ...rhythmProgress(player) };
   let stageUp = false;

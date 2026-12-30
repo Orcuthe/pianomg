@@ -1,7 +1,7 @@
 import { drillNote, naturalsBetween, parseNote, type Random } from '@pianomg/drill-engine';
 import type { Player } from './players.js';
 import { magicLevel, nameSpell, seedOf, type HandPlan, type Spell, type SpellNote } from './spells.js';
-import type { Hand } from './traversal.js';
+import type { Hand } from './journey.js';
 
 /**
  * The Mage's Tower, in the village: spells for general practice, on no particular piece. Most are short

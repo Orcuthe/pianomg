@@ -55,8 +55,6 @@ import {
   type OgreKind,
   type RoadsId,
   DASH_LEVELS,
-  ROUTES,
-  STAGES,
   LANTERN_BEATS,
   MINE_LAST_STAGE,
   MINE_STAGES,
@@ -70,12 +68,7 @@ import {
   recordMine,
   recoveries,
   type MineStage,
-  addMetal,
-  journeyFinds,
-  journeyGold,
   journeyNotes,
-  journeyProgress,
-  makeTune,
   makeRhythm,
   recordRhythm,
   rhythmGold,
@@ -87,7 +80,6 @@ import {
   silentBars,
   wallProgress,
   wallStones,
-  recordJourney,
   type Hand,
   type RouteId,
   BREW_LENGTH,
@@ -151,17 +143,15 @@ import {
   forgeCrackLine,
   practiceSlipLine,
   siegeGoal,
-  journeyGoal,
   dashGoal,
   brewGoal,
 } from '@pianomg/keyquest-core';
 import { DashRun } from './dashrun.js';
 import { Cauldron, bottle } from './labart.js';
 import { BackingSynth } from '@pianomg/accompaniment';
-import { JourneyScene } from './journeyart.js';
 import { MineScene } from './mineart.js';
 import { ScoreStrip } from './scorestrip.js';
-import { TraversalRun } from './traversalrun.js';
+import { TrackRun } from './trackrun.js';
 import { RhythmRun } from './rhythmrun.js';
 import { GolemScene } from './golemart.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
@@ -200,7 +190,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -244,8 +234,7 @@ const checkup = new Checkup(inputs, new GrandStave($('diagStave')), new KeyStrip
 inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
-  if (travel.active) travel.heardKey(note);
-  else if (mineRun.active) mineRun.heardKey(note);
+  if (mineRun.active) mineRun.heardKey(note);
   else if (yard.active) yard.heardKey(note);
   else if (spellRun.active) spellRun.heardKey(note);
   else if (siege.active) siege.heard(note);
@@ -254,10 +243,10 @@ inputs.onNote = (note) => {
 };
 inputs.onStatus = (text) => ($('inputStatus').textContent = text);
 
-/** Set once the journey runner exists: stops a journey left part-way. */
+/** Set once the runners exist: stops a ride, a march or a spell left part-way. */
 let leaveJourney = () => {};
 function show(screen: Screen) {
-  // Leaving a journey part-way (home, back, anywhere): stop it and its music.
+  // Leaving a ride, march or spell part-way (home, back, anywhere): stop it and its music.
   if (screen !== 'drill') leaveJourney();
   document.body.dataset.screen = screen;
   if (screen === 'players') renderPlayers();
@@ -271,7 +260,6 @@ function show(screen: Screen) {
   if (screen === 'rack') renderRack();
   if (screen === 'item') renderItem();
   if (screen === 'siege') drawTake('siege', 'siegeTake');
-  if (screen === 'travel') renderTravel();
   if (screen === 'mine') renderMine();
   if (screen === 'yard') renderYard();
   if (screen === 'tower') renderTower();
@@ -349,10 +337,6 @@ function renderHome() {
   $('dashSummary').textContent = bests.length
     ? `${stars} of ${DASH_LEVELS.length * 3} stars across the levels. Can you beat your best times?`
     : `Race through ${DASH_LENGTH} notes. How fast can you read them?`;
-  const best = (['fields', 'valley', 'hills'] as const).map((r) => Math.max(journeyProgress(player, r, 'right').stage, journeyProgress(player, r, 'left').stage));
-  $('travelSummary').textContent = best.some((st) => st > 1)
-    ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
-    : 'Journey across the land to music: play the gold notes in time.';
   const deepest = SEAMS.map((m) => Math.max(mineProgress(player, m.id, 'right').stage, mineProgress(player, m.id, 'left').stage));
   $('mineSummary').textContent =
     deepest.some((st) => st > 1) || player.ore || player.gems
@@ -699,12 +683,11 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'mine' | 'yard' | 'spell') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'mine' | 'yard' | 'spell') {
   const forge = mode === true;
   const battle = mode === 'siege';
-  const journey = mode === 'travel' || mode === 'mine' || mode === 'yard';
+  const journey = mode === 'mine' || mode === 'yard';
   $('cauldron').hidden = mode !== 'lab';
-  $('journey').hidden = mode !== 'travel';
   $('mine').hidden = mode !== 'mine';
   $('yard').hidden = mode !== 'yard';
   $('spell').hidden = mode !== 'spell';
@@ -1709,12 +1692,9 @@ $('toLab').addEventListener('click', () => show('lab'));
 $('startBrew').addEventListener('click', () => void startBrew());
 $('brewAgain').addEventListener('click', () => show('lab'));
 
-// ---- Traversal ----
+// ---- Music that plays on: the Mine Rails, the Golem Yard and spells ----
 const scoreStrip = new ScoreStrip($('scoreStrip'));
-const journeyScene = new JourneyScene($('journey'));
-const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 leaveJourney = () => {
-  travel.leave();
   mineRun.leave();
   yard.leave();
   spellRun.leave();
@@ -1722,13 +1702,10 @@ leaveJourney = () => {
 };
 // The app put in the background (home button, another app, screen off): no music playing on.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && travel.active) travel.stop();
   if (document.hidden && mineRun.active) mineRun.stop();
   if (document.hidden && yard.active) yard.stop();
   if (document.hidden && spellRun.active) spellRun.stop();
 });
-let travelRoute: RouteId = 'fields';
-let travelHand: Hand = 'right';
 
 /** The piano or microphone listened to now, for its timing: a name to keep the check under. */
 function deviceName(): string | null {
@@ -1749,106 +1726,8 @@ function deviceLatency(): { seconds: number; checked: boolean } {
   return { seconds: input === 'mic' ? 0.12 : input === 'midi' ? 0.03 : 0, checked: input === 'screen' };
 }
 
-function renderTravel() {
-  const player = store.player;
-  if (!player) return show('players');
-  const c = player.choices;
-  if (typeof c.travelRoute === 'string' && ROUTES.some((r) => r.id === c.travelRoute)) travelRoute = c.travelRoute as RouteId;
-  if (c.travelHand === 'left' || c.travelHand === 'right') travelHand = c.travelHand;
-  const pickRoute = (id: RouteId) => {
-    travelRoute = id;
-    player.choices.travelRoute = id;
-    store.persist();
-    renderTravel();
-  };
-  $('routes').replaceChildren(
-    ...ROUTES.map((r) => {
-      const right = journeyProgress(player, r.id, 'right');
-      const left = journeyProgress(player, r.id, 'left');
-      return choiceButton(r.name, `Right hand: stage ${right.stage}, ${right.tempo} beats a minute. Left hand: stage ${left.stage}, ${left.tempo}.`, r.id === travelRoute, true, () => pickRoute(r.id));
-    }),
-  );
-  $('hands').replaceChildren(
-    ...(['right', 'left'] as const).map((h) =>
-      choiceButton(h === 'right' ? 'Right hand' : 'Left hand', h === 'right' ? 'The tune on the treble stave' : 'The tune on the bass stave', h === travelHand, true, () => {
-        travelHand = h;
-        player.choices.travelHand = h;
-        store.persist();
-        renderTravel();
-      }),
-    ),
-  );
-  const p = journeyProgress(player, travelRoute, travelHand);
-  const notes = journeyNotes(travelRoute, travelHand);
-  $('journeyAbout').textContent =
-    `Stage ${p.stage} of 4: ${STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute. Notes ${notes[0]!.pitch.name} to ${notes[notes.length - 1]!.pitch.name}. ` +
-    '';
-  $('journeyGoal').textContent = journeyGoal(p.stage);
-  const t = deviceLatency();
-  $('travelTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
-  $('travelTiming').hidden = t.checked;
-}
-
-async function startTravel() {
-  const player = store.player;
-  if (!player) return show('players');
-  await inputs.connect();
-  const routeId = travelRoute;
-  const hand = travelHand;
-  const progress = journeyProgress(player, routeId, hand);
-  const tune = makeTune(journeyNotes(routeId, hand), progress.stage, Math.random);
-  drillScreen('travel');
-  const r = ROUTES.find((x) => x.id === routeId)!;
-  travel.run({
-    title: innerWidth < 600 ? 'Traversal' : `${r.name} (${hand} hand)`,
-    routeId,
-    tune,
-    tempo: progress.tempo,
-    latency: deviceLatency().seconds,
-    mic: store.device.input === 'mic',
-    octaves: store.device.input === 'mic' && !store.device.micStrict,
-    hook: charms(player).hook,
-    onFinished: ({ score, completed }) => {
-      if (!completed) return show('travel');
-      const charmed = charms(player);
-      const gold = withFortune(journeyGold(score), charmed);
-      player.gold += gold;
-      const finds = journeyFinds(score, routeId, progress.stage, Math.random, charmed);
-      const before = metalsFound(player);
-      for (const [id, n] of Object.entries(finds.metals) as [MetalId, number][]) addMetal(player, id, n);
-      player.scraps += finds.scraps;
-      const change = recordJourney(player, routeId, hand, score);
-      store.persist();
-      $('travelTitle').textContent = score.stars === 3 ? `You made it across, sure-footed!` : score.stars === 2 ? 'You made it across.' : 'You made it, with wet feet.';
-      $('travelStars').innerHTML = starsHtml(score.stars);
-      $('travelStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
-      const c = score.counts;
-      const timing =
-        score.typicalOffset === null
-          ? ''
-          : Math.abs(score.typicalOffset) <= 0.06
-            ? 'Your rhythm was right on the beat.'
-            : score.typicalOffset < 0
-              ? `Your notes tended to come early${score.typicalOffset < -0.16 ? '' : ', just a little'}: count the beats and wait for yours.`
-              : `Your notes tended to come late${score.typicalOffset > 0.16 ? '' : ', just a little'}: get ready a beat ahead.`;
-      const next = journeyProgress(player, routeId, hand);
-      const lines = [
-        `${c.sure} sure ${c.sure === 1 ? 'step' : 'steps'}${c.wobble ? `, ${c.wobble} ${c.wobble === 1 ? 'wobble' : 'wobbles'}` : ''}${c.stumble ? `, ${c.stumble} ${c.stumble === 1 ? 'stumble' : 'stumbles'}` : ''}${c.splash ? `, ${c.splash} ${c.splash === 1 ? 'splash' : 'splashes'}` : ''}, out of ${score.steps}.`,
-        timing,
-        `+${gold} gold. You have ${player.gold}.`,
-        metalLine(finds.metals, before).replace('Metal for the Forge', 'Found on the way').replace('No metal this time.', ''),
-        finds.scraps ? `Found a blueprint scrap. You have ${player.scraps}.` : '',
-        change.stageUp ? `On to stage ${next.stage}: ${STAGES[next.stage].toLowerCase()}!` : change.tempoUp ? `Next time the music goes a little faster: ${next.tempo} beats a minute.` : '',
-      ].filter(Boolean);
-      $('travelLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-      show('traveldone');
-    },
-  });
-}
-$('toTravel').addEventListener('click', () => show('travel'));
-
 // ---- The Mine Rails ----
-const mineRun = new TraversalRun(scoreStrip, new MineScene($('mine')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+const mineRun = new TrackRun(scoreStrip, new MineScene($('mine')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 let mineSeam: RouteId = 'fields';
 let mineHand: Hand = 'right';
 
@@ -1912,6 +1791,7 @@ async function startMine() {
     tune: track,
     tempo: progress.tempo,
     latency: deviceLatency().seconds,
+    hook: charms(player).hook,
     mic: store.device.input === 'mic',
     octaves: store.device.input === 'mic' && !store.device.micStrict,
     mine: { lantern: LANTERN_BEATS[stage] },
@@ -2193,9 +2073,6 @@ async function startYard() {
 $('toYard').addEventListener('click', () => show('yard'));
 $('startYard').addEventListener('click', () => void startYard());
 $('yardAgain').addEventListener('click', () => void startYard());
-$('startTravel').addEventListener('click', () => void startTravel());
-$('travelAgain').addEventListener('click', () => void startTravel());
-$('travelChange').addEventListener('click', () => show('travel'));
 
 /**
  * The timing check: eight clicks; play any key with each. How late the notes arrive, typically,
@@ -2248,7 +2125,7 @@ $('timingCheck').addEventListener('click', async () => {
     const seconds = Math.max(0, offsets[Math.floor(offsets.length / 2)]!);
     store.device.timings[name] = seconds;
     store.persist();
-    status.textContent = `Done: notes arrive about ${Math.round(seconds * 1000)} ms late on this ${name.startsWith('mic') ? 'microphone' : 'piano'}. Traversal allows for it.`;
+    status.textContent = `Done: notes arrive about ${Math.round(seconds * 1000)} ms late on this ${name.startsWith('mic') ? 'microphone' : 'piano'}. The games that keep to the beat allow for it.`;
   }
   button.disabled = false;
 });
@@ -2498,7 +2375,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (travel.active ? travel.stop() : mineRun.active ? mineRun.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (mineRun.active ? mineRun.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -2514,7 +2391,6 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 (globalThis as { keyquestTest?: object }).keyquestTest = {
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
-  journey: () => travel.upcoming,
   /** The Mine Rails' notes still to come, and when each is due on the page clock. */
   mine: () => mineRun.upcoming,
   /** Ready the pupil to forge an item for real, with silver found (for automated tests). */

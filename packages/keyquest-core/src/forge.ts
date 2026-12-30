@@ -202,7 +202,7 @@ export const listOfKind = (kind: ItemKind): readonly Blueprint[] => (kind === 'w
 
 /** What each special item does, in plain words. */
 export const SPECIAL_EFFECTS: Record<string, string> = {
-  grapplinghook: 'Traversal: a missed note is a stumble, not a splash, so it costs less.',
+  grapplinghook: 'On the Mine Rails: a missed note is only a jolt, as the hook holds the cart, so it costs less.',
   ringoffortune: 'More gold from everything.',
   magpieamulet: 'Raiders and journeys give up more blueprint scraps.',
   prospectorscharm: 'Raiders and journeys turn up finer metal more often.',

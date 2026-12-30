@@ -524,7 +524,7 @@ test.describe("KeyQuest's painted art", () => {
     await expect(map).toBeVisible();
     // The village picture loaded; places not built yet (the Tavern, the Mill, the Market) can't be tapped.
     await expect.poll(() => map.locator('img.ground').evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    await expect(map.locator('.spot')).toHaveCount(8);
+    await expect(map.locator('.spot')).toHaveCount(7);
     await expect(map.locator('[data-opens=toTavern]')).toHaveCount(0);
     await expect(map.locator('[data-opens=toForge]')).toHaveCount(1);
     await expect(map.locator('[data-opens=toTower]')).toHaveCount(1);

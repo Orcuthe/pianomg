@@ -2,7 +2,7 @@ import { drillNote } from '@pianomg/drill-engine';
 import { mapPiece, type PieceMap } from '@pianomg/piece-diagnosis';
 import { bpmAt, secondsAt, type NoteEvent, type Score } from '@pianomg/score-model';
 import { nameSpell, seedOf, type HandPlan, type Spell, type SpellNote } from './spells.js';
-import type { Hand } from './traversal.js';
+import type { Hand } from './journey.js';
 
 /**
  * Spells from a pupil's own piece, for quests: the tower teaches the piece's tricky moment as a spell. The

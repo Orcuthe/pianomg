@@ -1,6 +1,6 @@
 import { parseNote, type DrillNote } from '@pianomg/drill-engine';
 import type { Player } from './players.js';
-import type { Hand } from './traversal.js';
+import type { Hand } from './journey.js';
 
 /**
  * Spells: Copy Me in costume, learnt at the Mage's Tower. The mage casts a short passage; its notes sit on
