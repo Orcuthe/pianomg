@@ -566,7 +566,7 @@ test.describe("KeyQuest's Golem Yard", () => {
 });
 
 test.describe("KeyQuest's orders in a key", () => {
-  test('the Forger takes an order in G major: the key signature is drawn, every F is F♯, and the order pays', async ({ page }) => {
+  test("the Glacier Guard's order: their mark (the key signature) is drawn and explained once, every F is F♯, and the order pays", async ({ page }) => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
@@ -576,10 +576,12 @@ test.describe("KeyQuest's orders in a key", () => {
     await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.forgeAt('beltknife', 'copper'), hooks);
     await page.reload();
     await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.keyOrder(1), hooks);
-    await expect(page.locator('#takeKeyOrder')).toContainText('Take the order in G major');
-    await expect(page.locator('#takeKeyOrder')).toContainText('every F is F♯');
+    // The first order from a patron explains their mark; nothing names a key.
+    await expect(page.locator('#takeKeyOrder')).toContainText('An order: The Glacier Guard');
+    await expect(page.locator('#takeKeyOrder')).toContainText('Their smiths strike every F sharp');
+    await expect(page.locator('#itemScreen')).not.toContainText('major');
     await page.click('#takeKeyOrder');
-    await expect(page.locator('#startForge')).toHaveText('Forge it in G major');
+    await expect(page.locator('#startForge')).toHaveText('Forge it for the Glacier Guard');
     await page.click('#startForge');
     await expect(page.locator('#drillScreen')).toBeVisible();
     // The key signature: one sharp on each stave, and no sign by the notes it covers.
@@ -598,29 +600,35 @@ test.describe("KeyQuest's orders in a key", () => {
       await page.waitForTimeout(150);
     }
     await expect(page.locator('#forgedScreen')).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator('#forgedLines')).toContainText('The order in G major: +');
+    await expect(page.locator('#forgedLines')).toContainText('The Glacier Guard paid');
+    // Met now: the next order from them is just who it's for.
+    await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.keyOrder(1), hooks);
+    await expect(page.locator('#takeKeyOrder')).not.toContainText('strike');
   });
 });
 
 test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
-  test('keys reached at the Forge can be chosen; a dash in F major never asks B natural and keeps its own best; the raiders carry the key signature', async ({ page }) => {
+  test('lands known from the Forge add Key Dash routes and raiders in later waves, never a choice of key', async ({ page }) => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
     await page.goto(APP.replace('index.html?test', 'keyquest.html'));
-    type Hooks = { asking(): { midis: number[]; noteIndex: number } | null; play(m: number, t?: number): void; keysAt(n: number): void };
+    type Hooks = { asking(): { midis: number[]; noteIndex: number } | null; play(m: number, t?: number): void; keysAt(n: number): void; wavesAt(r: string, n: number): void };
     const kq = 'keyquestTest';
-    // No keys until an order in a key is reached at the Forge.
     await page.click('#toDash');
-    await expect(page.locator('#dashKeys')).toBeHidden();
-    await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.keysAt(3), kq);
+    await expect(page.locator('#dashLevels button')).toHaveCount(7);
+    await page.evaluate((h) => {
+      const t = (globalThis as unknown as Record<string, Hooks>)[h]!;
+      t.keysAt(0);
+      t.wavesAt('landmarks', 2);
+    }, kq);
     await page.goto(APP.replace('index.html?test', 'keyquest.html'));
     await page.click('#toDash');
-    await expect(page.locator('#dashKeys button')).toHaveCount(5);
-    await page.locator('#dashKeys [data-key="-1"]').click();
-    await page.locator('#dashLevels button', { hasText: 'Treble stave' }).click();
+    await expect(page.locator('#dashLevels button')).toHaveCount(9);
+    await expect(page.locator('#dashScreen')).not.toContainText('major');
+    await page.locator('#dashLevels button', { hasText: 'The Fen Causeway' }).click();
     await page.click('#startDash');
-    await expect.poll(() => page.locator('#dashScreen svg .vf-keysignature, #drillScreen svg .vf-keysignature').count(), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(() => page.locator('#drillScreen svg .vf-keysignature').count(), { timeout: 10_000 }).toBeGreaterThan(0);
     for (let n = 0; n < 300; n++) {
       if (await page.locator('#dashDoneScreen').isVisible()) break;
       const a = await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.asking(), kq);
@@ -629,23 +637,26 @@ test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
         continue;
       }
       const midi = a.midis[a.noteIndex]!;
+      // The Fens write every B flat.
       expect(midi % 12).not.toBe(11);
       await page.evaluate(([h, m]) => (globalThis as unknown as Record<string, Hooks>)[h as string]!.play(m as number), [kq, midi]);
       await page.waitForTimeout(120);
     }
     await expect(page.locator('#dashDoneScreen')).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator('#dashTitle')).toHaveText('Key Dash: Treble stave, in F major');
+    await expect(page.locator('#dashTitle')).toHaveText('Key Dash: The Fen Causeway');
     await page.goto(APP.replace('index.html?test', 'keyquest.html'));
     await page.click('#toDash');
-    await expect(page.locator('#dashLevels button', { hasText: 'Treble stave' })).toContainText('best');
-    await page.locator('#dashKeys [data-key="0"]').click();
-    await expect(page.locator('#dashLevels button', { hasText: 'Treble stave' })).toContainText('Not dashed yet');
-    // Defend the Village in B flat major: two flats by the tower on each stave.
+    await expect(page.locator('#dashLevels button', { hasText: 'The Fen Causeway' })).toContainText('best');
+    await expect(page.locator('#dashLevels button', { hasText: 'Middle of the keyboard' })).toContainText('Not dashed yet');
+    // Defend the Village: wave 3 past the green comes from Glacierholm, with its mark by the tower.
     await page.goto(APP.replace('index.html?test', 'keyquest.html'));
     await page.click('#toDefend');
-    await page.locator('#siegeKeys [data-key="-2"]').click();
+    await page.locator('#roads button', { hasText: 'near fields' }).click();
+    await expect(page.locator('#siegeScreen')).not.toContainText('major');
+    await expect(page.locator('#waveNumber')).toHaveText('3');
+    await expect(page.locator('#waveAbout')).toContainText('Glacierholm ogres!');
     await page.click('#startSiege');
-    await expect(page.locator('.keysig text')).toHaveCount(4);
+    await expect(page.locator('.keysig text')).toHaveCount(2);
   });
 });
 

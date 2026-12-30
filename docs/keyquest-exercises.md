@@ -322,7 +322,7 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Loud and soft is dropped: the app needn't teach and test everything, and it is easy to learn without it.
 - Key signatures are added to the existing note games as later stages, with no new building: the Forge (orders "in G major", say), then Key Dash and Defend the Village; the Alchemy Lab diagnoses a forgotten key signature as a mix-up. On quests the piece's own key signature applies. Grade 1 needs one sharp or flat; grade 3 reaches two or three.
   - Built at the Forge (29 December 2026): orders in a key, offered 40% of the time once Silver is found; G and F major first, D and B♭ after 3 orders in a key, A and E♭ after 8. Pays 5 (cracked) to 40 (Flawless) gold extra. Sharp metals take only sharp keys; flat metals only flat keys. Hot forging only: not practice, not the master forge.
-  - Key Dash and Defend the Village (29 December 2026): a Key choice on each screen, showing the keys reached at the Forge. Key Dash: a best for each level in each key. Defend the Village: signature by the tower, a quarter more gold, the same waves.
+  - Reworked (30 December 2026) as the lands below: no key menus.
 - Memory is left out for now: graded exams at these grades don't require it, and early memorising can mask weak reading. Cold starts, spaced refreshers and the backward chase already build the habits it needs. A later idea, on the roadmap: the music fades bar by bar on replays ("Play from the fog").
 - Gold for practice tapers rather than stopping: full rate for the first 20 minutes of play, then half, then a quarter, back to full once 3 hours have passed since the taper began (so a morning and an evening session both earn fully). An attempt counts when a round is finished with a reasonable share of right notes. Special rewards are paid for success and are not tapered.
 - Quest games pay their exercise's special reward at the full village rate (ore for a sight-reading play-through, star shards for reading by shape, and so on), because practising pieces matters more than village play. The quest's own rewards remain trail progress and its unique item; village levels (metals, blueprints, stages) still move only through village play.
@@ -337,6 +337,14 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 ## Agreed on 30 December 2026
 
 - **Keys through the world, not menus.** Keys come from the people who use them: at the Forge, patrons whose orders are worked in their key (the Frost Guard's smiths strike every F sharp, say), shown by their mark after the clef; in Defend the Village, later waves bring raiders from clans whose boulders carry their key; Key Dash's levels become routes through those lands. The pupil never picks "a key", and the game never names one. The Master Forger explains the mark the first time only. The key choice in PR #137 and the "order in G major" wording from #136 are to be reworked this way.
+- **The lands** (agreed the same day): each key's land starts with its letter; sharps in the north, flats in the lowlands. Patron at the Forge / raiders in Defend / Key Dash route / mark:
+  - G, Glacierholm: the Glacier Guard / Glacierholm ogres / the Glacier Road / ❄️
+  - D, Dragonspire: the Dwarf-lords of Dragonspire / Dragonspire ogres / the Dragonspire Pass / ⛰️
+  - A, the Aerie: the Aerie Wardens / Avalanche ogres from the Aerie / the Aerie Climb / 🪶
+  - F, the Fens: the Fenwardens / Fen ogres / the Fen Causeway / 🌾
+  - B♭, Brinehaven: the Harbour Masters of Brinehaven / Brine ogres from the shore / the Brinehaven Shore / ⚓
+  - E♭, Evenmere: the Lady of Evenmere / Evenmere ogres / Round Evenmere / 🪷
+  Built: raiders from a known land every third wave past the village green; one Key Dash route per land (both staves around middle C).
 - **Scales are a village game only**, not a quest exercise: they don't improve a particular piece. The catalogue's Dragon Roost is its proposed home; the Tower Stair idea is dropped, and the costume and reward are still to settle.
 
 ## To agree
@@ -346,5 +354,4 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - [ ] The village game for each exercise, apart from the two shelved
 - [ ] The Market's game
 - [ ] The scales game's costume and reward
-- [ ] The patrons and clans, one for each key
 - [ ] Whether the Tavern's game needs reworking, beyond its new costume

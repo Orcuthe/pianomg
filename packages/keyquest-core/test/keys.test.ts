@@ -10,7 +10,10 @@ import {
   siegeRewards,
   siegeTargets,
   keyOrderWords,
-  keyRule,
+  keyLetters,
+  meetPatron,
+  patronMet,
+  waveLand,
   keysReached,
   offerKeyOrder,
   parseSave,
@@ -65,12 +68,14 @@ describe('orders in a key', () => {
     expect(new Set(made)).toEqual(new Set([1]));
   });
 
-  it('say what the key does', () => {
-    expect(keyRule(1)).toBe('every F is F♯');
-    expect(keyRule(-1)).toBe('every B is B♭');
-    expect(keyRule(2)).toBe('every F and C is sharp');
-    expect(keyRule(-3)).toBe('every B, E and A is flat');
-    expect(keyOrderWords(1)).toContain('G major');
+  it('say who wants the order, without naming a key', () => {
+    expect(keyLetters(1)).toBe('every F');
+    expect(keyLetters(2)).toBe('every F and C');
+    expect(keyLetters(-3)).toBe('every B, E and A');
+    // The first order from a patron explains their mark; after that, just who it's for. Never a key's name.
+    expect(keyOrderWords(1, true)).toBe("The Glacier Guard want this one. Their smiths strike every F sharp: that's their mark, just after the clef, and nothing by the note will remind you. Up to 40 gold extra.");
+    expect(keyOrderWords(-3, false)).toBe('The Lady of Evenmere wants this one. Up to 40 gold extra.');
+    for (const k of [1, -1, 2, -2, 3, -3]) for (const first of [true, false]) expect(keyOrderWords(k, first)).not.toMatch(/major|key/i);
   });
 
   it('put the key into a hot forging only', () => {
@@ -87,6 +92,22 @@ describe('orders in a key', () => {
     const p = addPlayer(save, 'Woody');
     p.keyOrders = 4;
     expect(parseSave(JSON.parse(JSON.stringify(save))).players[0]!.keyOrders).toBe(4);
+  });
+
+  it('remember the patrons met', () => {
+    const p = fresh();
+    expect(patronMet(p, 1)).toBe(false);
+    meetPatron(p, 1);
+    meetPatron(p, 1);
+    expect(p.patrons).toEqual([1]);
+  });
+
+  it('send raiders from the lands every third wave, once a land is known, past the village green', () => {
+    const p = fresh();
+    expect(waveLand(p, 'middle', 3)).toBe(0);
+    p.found.push('silver');
+    expect(waveLand(p, 'green', 3)).toBe(0);
+    expect([1, 2, 3, 4, 5, 6, 9].map((w) => waveLand(p, 'middle', w))).toEqual([0, 0, 1, 0, 0, -1, 1]);
   });
 
   it('give Key Dash its own bests in each key', () => {
