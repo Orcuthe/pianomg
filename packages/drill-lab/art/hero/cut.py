@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 from scipy import ndimage
 
-SCALE = 0.4  # The pictures are 1664 by 2496; the layers are kept at 40%.
+SCALE = float(__import__("os").environ.get("HERO_SCALE", "0.3"))  # The pictures are 1664 by 2496; the layers are kept at 30%.
 QUALITY = 86
 
 # Where the hands are, as fractions of the picture (in the ready pose): skin in an item's picture

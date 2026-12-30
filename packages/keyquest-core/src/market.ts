@@ -6,8 +6,8 @@ import { magicLevel } from './spells.js';
 /**
  * The Market: clothes and accessories for the pupil's hero, bought with gold or earned. Purely for
  * looks: nothing here makes a game easier, so the Forge's weapons, armour and special items keep
- * their worth. The hero is shown in one whole-figure outfit, with slots beside it for a bag, a
- * trinket and a light, and the best forged weapon and armour.
+ * their worth. An outfit is worn over the hero's own clothes (the villager's), and a bag, a trinket
+ * and a light beside it; the best forged weapon and armour are shown too.
  */
 
 export type Slot = 'outfit' | 'bag' | 'trinket' | 'light';
@@ -25,6 +25,8 @@ export interface Ware {
   name: string;
   /** The picture's name in the art folder. */
   art: string;
+  /** The part of the hero's picture library worn (art/hero/hero.json); none for the villager's own clothes. */
+  look?: string;
   /** Gold, for things bought. */
   price?: number;
   /** For things earned. */
@@ -37,16 +39,17 @@ const anyStage = (progress: (route: 'fields' | 'valley' | 'hills', hand: 'right'
 export const WARES: readonly Ware[] = [
   // Outfits, at the tailor's, cheapest first; the villager's tunic is everyone's to start.
   { id: 'villager', slot: 'outfit', name: "Villager's tunic", art: 'hero-villager', price: 0 },
-  { id: 'traveller', slot: 'outfit', name: "Traveller's cloak", art: 'hero-traveller', price: 80 },
-  { id: 'ranger', slot: 'outfit', name: "Ranger's greens", art: 'hero-ranger', price: 200 },
-  { id: 'apprentice', slot: 'outfit', name: "Apprentice's doublet", art: 'hero-apprentice', price: 350 },
-  { id: 'squire', slot: 'outfit', name: "Squire's tabard", art: 'hero-squire', price: 600 },
-  { id: 'noble', slot: 'outfit', name: 'Noble finery', art: 'hero-noble', price: 1200 },
+  { id: 'traveller', slot: 'outfit', name: "Traveller's cloak", art: 'hero-traveller', look: 'outfits4-4', price: 80 },
+  { id: 'ranger', slot: 'outfit', name: "Ranger's greens", art: 'hero-ranger', look: 'outfits1-2', price: 200 },
+  { id: 'apprentice', slot: 'outfit', name: "Apprentice's doublet", art: 'hero-apprentice', look: 'outfits3-4', price: 350 },
+  { id: 'squire', slot: 'outfit', name: "Squire's tabard", art: 'hero-squire', look: 'outfits1-5', price: 600 },
+  { id: 'noble', slot: 'outfit', name: 'Noble finery', art: 'hero-noble', look: 'outfits1-3', price: 1200 },
   {
     id: 'mage',
     slot: 'outfit',
     name: "Mage's robes",
     art: 'hero-mage',
+    look: 'outfits1-4',
     earned: { how: 'Earned by becoming an Initiate at the Mage’s Tower', test: (p) => magicLevel(p).points >= 3 },
   },
   {
@@ -54,6 +57,7 @@ export const WARES: readonly Ware[] = [
     slot: 'outfit',
     name: "Miner's gear",
     art: 'hero-miner',
+    look: 'outfits8-5',
     earned: { how: 'Earned by reaching stage 3 on the Mine Rails', test: (p) => anyStage((r, h) => mineProgress(p, r, h), 3) },
   },
   {
@@ -61,20 +65,22 @@ export const WARES: readonly Ware[] = [
     slot: 'outfit',
     name: "Bard's motley",
     art: 'hero-bard',
+    look: 'outfits7-4',
     earned: { how: 'Earned by reaching stage 3 with the band at the Tavern', test: (p) => anyStage((r, h) => journeyProgress(p, r, h), 3) },
   },
   // Accessories, at the trinket stall.
   { id: 'satchel', slot: 'bag', name: 'Satchel', art: 'acc-satchel', price: 50 },
-  { id: 'pack', slot: 'bag', name: "Explorer's pack", art: 'acc-pack', price: 150 },
+  { id: 'pack', slot: 'bag', name: "Explorer's pack", art: 'acc-pack', look: 'back-pack', price: 150 },
   { id: 'coin', slot: 'trinket', name: 'Lucky coin', art: 'acc-coin', price: 40 },
   { id: 'pendant', slot: 'trinket', name: 'Silver pendant', art: 'acc-pendant', price: 120 },
   { id: 'dragonscale', slot: 'trinket', name: 'Dragon-scale charm', art: 'acc-dragonscale', price: 300 },
-  { id: 'lantern', slot: 'light', name: 'Lantern', art: 'acc-lantern', price: 90 },
+  { id: 'lantern', slot: 'light', name: 'Lantern', art: 'acc-lantern', look: 'items1-1', price: 90 },
   {
     id: 'minerslamp',
     slot: 'light',
     name: "Miner's lamp",
     art: 'acc-minerslamp',
+    look: 'hats1-3',
     earned: { how: 'Earned by reaching stage 4 on the Mine Rails', test: (p) => anyStage((r, h) => mineProgress(p, r, h), 4) },
   },
 ];

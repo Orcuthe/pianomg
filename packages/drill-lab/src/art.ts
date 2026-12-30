@@ -8,8 +8,8 @@
 const ART = 'art/';
 
 /** The address of a picture in the art folder. */
-export function artUrl(name: string): string {
-  return `${ART}${name}.webp`;
+export function artUrl(name: string, ext = '.webp'): string {
+  return `${ART}${name}${ext}`;
 }
 
 /** One place in the village picture: the part of it to tap, and which place it opens. */

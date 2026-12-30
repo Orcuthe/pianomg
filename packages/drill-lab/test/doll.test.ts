@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LOOK, WARES } from '@pianomg/keyquest-core';
+import HERO from '../art/hero/hero.json';
+import { partsFor, partsIn, tint, type Library } from '../src/doll.js';
+
+const lib = HERO as unknown as Library;
+
+describe('the hero’s layers', () => {
+  it('has every part the look and the Market name', () => {
+    for (const id of [DEFAULT_LOOK.hair, DEFAULT_LOOK.top, DEFAULT_LOOK.bottoms, DEFAULT_LOOK.feet]) expect(lib.parts[id!]).toBeDefined();
+    for (const w of WARES) if (w.look) expect(lib.parts[w.look], w.id).toBeDefined();
+  });
+  it('has the choices the mirror offers', () => {
+    expect(partsIn(lib, 'hair').length).toBe(48);
+    expect(partsIn(lib, 'beard').length).toBe(48);
+    expect(partsIn(lib, 'mark').length).toBeGreaterThanOrEqual(22);
+    expect(partsIn(lib, 'face').length).toBe(8);
+  });
+  it('wears an outfit over the everyday clothes, and hides the hair under a hat', () => {
+    const p = partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard1-3' }, { outfit: 'outfits1-2', head: 'helmets-3' });
+    expect([...p.keys()].sort()).toEqual(['beard', 'body', 'head', 'outfit']);
+  });
+  it('puts a miner’s lamp on the head, though it is a light', () => {
+    const p = partsFor(lib, DEFAULT_LOOK, { far: 'hats1-3' });
+    expect(p.get('head')).toBe('hats1-3');
+    expect(p.has('hair')).toBe(false);
+  });
+  it('colours skin and hair, leaving other colours in the hair alone', () => {
+    const px = new Uint8ClampedArray([216, 157, 123, 255, 120, 80, 40, 255, 40, 120, 200, 255]);
+    tint(px.subarray(0, 4), 'skin', [108, 78, 61], lib.skin);
+    expect([...px.subarray(0, 3)]).toEqual([108, 78, 61]);
+    tint(px.subarray(4, 12), 'hair', [200, 200, 220], lib.skin);
+    expect(px[4]).not.toBe(120);
+    expect([...px.subarray(8, 11)]).toEqual([40, 120, 200]);
+  });
+});

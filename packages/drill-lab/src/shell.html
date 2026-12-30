@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=market] #marketScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=tavern] #tavernScreen,body[data-screen=taverndone] #tavernDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=market] #marketScreen,body[data-screen=mirror] #mirrorScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=tavern] #tavernScreen,body[data-screen=taverndone] #tavernDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -130,7 +130,20 @@ button:disabled{opacity:.45;cursor:default}
 /* The hero and the Market */
 .hero{display:flex;gap:12px;align-items:flex-start;margin:8px 0 4px}
 .hero .figure{flex:0 0 min(46%,240px);margin:0;aspect-ratio:2/3;border-radius:16px;background:linear-gradient(#f6ecd8,#e9dcc0);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden;position:relative}
-.hero .figure img{width:100%;flex:1;min-height:0;object-fit:contain;display:block;padding-top:6px}
+.hero .side{flex:0 0 min(46%,240px);display:flex;flex-direction:column;gap:6px}
+.hero .side .figure{flex:none;width:100%}
+.hero .figure img,.hero .figure canvas{width:100%;flex:1;min-height:0;object-fit:contain;display:block;padding-top:6px}
+.wares .pic canvas{width:100%;height:100%;object-fit:contain}
+.mirror{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-top:8px}
+.mirror .figure{flex:0 0 min(44%,260px);aspect-ratio:2/3;border-radius:16px;background:linear-gradient(#f6ecd8,#e9dcc0);display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.mirror .figure canvas{width:100%;height:100%;object-fit:contain;display:block}
+.mirror .controls{flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px}
+.mirror .pick{display:grid;grid-template-columns:6.5em 44px 1fr 44px;align-items:center;gap:6px}
+.mirror .pick span{text-align:center;color:var(--muted);font-size:14px}
+.mirror .swatches{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.mirror .swatches strong{flex:0 0 100%}
+.mirror .swatches button{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:2px solid rgba(0,0,0,.15)}
+.mirror .swatches button[aria-checked=true]{outline:3px solid var(--gold);outline-offset:2px}
 .hero .figure svg{width:70%;height:auto;margin-bottom:8%;opacity:.35}
 .hero .figure figcaption{align-self:stretch;padding:6px 8px;font-size:14px;text-align:center;background:rgba(255,250,240,.85)}
 .hero .slots{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:start}
@@ -802,6 +815,14 @@ button:disabled{opacity:.45;cursor:default}
     <h3>Forged at the Forge</h3>
     <p id="gearEmpty" class="note">Nothing yet. Every forging at the Forge adds an item here.</p>
     <div id="gearList" class="gear"></div>
+  </section>
+
+  <section id="mirrorScreen" aria-label="How your hero looks">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The mirror</h2><button id="mirrorDone" class="small go">Done</button></div>
+    <div class="mirror">
+      <div id="mirrorFigure" class="figure"></div>
+      <div class="controls"><div id="mirrorControls"></div><button id="mirrorSurprise" class="small">Surprise me</button></div>
+    </div>
   </section>
 
   <section id="marketScreen" aria-label="The Market">

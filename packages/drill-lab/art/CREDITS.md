@@ -52,3 +52,7 @@ pictures load as needed rather than making the page bigger. `src/art.ts` puts th
 If a picture can't be loaded, the game carries on as before.
 
 `village.webp` is the whole village in one picture (December 2026), made with the same tool; the places on the map are boxes over it, set in `src/art.ts`.
+
+`hero/` is the hero's picture library (December 2026), made by Sam with the same tool as sheets of
+interchangeable pieces on one bald figure; `hero/build.py` and the scripts beside it cut them into the
+layers in `hero/parts`, listed in `hero/hero.json`, which `src/doll.ts` puts together and colours.

@@ -692,6 +692,17 @@ test.describe("KeyQuest's Market and hero", () => {
     await page.click('#toGear');
     await expect(page.locator('#hero figcaption')).toHaveText("Traveller's cloak");
     await expect(page.locator('#hero .slot', { hasText: 'Bag' })).toContainText('Satchel');
+    // The hero is drawn from layers; the mirror changes how they look, and it's kept.
+    await expect(page.locator('#hero canvas.doll')).toHaveCount(1);
+    await page.click('#toMirror');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Hair' })).toContainText('1 of');
+    await page.click('[data-pick=hair-next]');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Hair' })).toContainText('2 of');
+    await page.locator('#mirrorControls .swatches[aria-label=Skin] button').nth(6).click();
+    await page.click('#mirrorDone');
+    await expect(page.locator('#hero figcaption')).toHaveText("Traveller's cloak");
+    const look = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
+    expect(JSON.stringify(look)).toContain('"hair":"hair1-2"');
   });
 });
 
