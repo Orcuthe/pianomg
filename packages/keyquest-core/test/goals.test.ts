@@ -56,7 +56,7 @@ describe('what success is, in words', () => {
     expect(dashStars(0.9)).toBe(5);
   });
 
-  it('Traversal and Alchemy', () => {
+  it('Journeys and Alchemy', () => {
     expect(journeyGoal(1)).toMatch(/next stage/);
     expect(journeyGoal(4)).not.toMatch(/next stage/);
     expect(brewGoal()).toBe('8 notes, no clock. All 8 right first time brews it Strong; 6 or more, Good; fewer, Weak. A rare ingredient makes it a strength stronger.');

@@ -158,10 +158,9 @@ import {
 import { DashRun } from './dashrun.js';
 import { Cauldron, bottle } from './labart.js';
 import { BackingSynth } from '@pianomg/accompaniment';
-import { JourneyScene } from './journeyart.js';
 import { MineScene } from './mineart.js';
 import { ScoreStrip } from './scorestrip.js';
-import { TraversalRun } from './traversalrun.js';
+import { TrackRun, type TrackScene } from './trackrun.js';
 import { RhythmRun } from './rhythmrun.js';
 import { GolemScene } from './golemart.js';
 import { Battlefield, FIELD_H, FIELD_MIN_W } from './siegeart.js';
@@ -200,7 +199,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'travel' | 'traveldone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'tavern' | 'taverndone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -244,7 +243,7 @@ const checkup = new Checkup(inputs, new GrandStave($('diagStave')), new KeyStrip
 inputs.onNote = (note) => {
   if (note.type === 'on') $('heard').textContent = `Heard: ${keyName(note.midi)}`;
   if (checkup.active) return checkup.picked(note);
-  if (travel.active) travel.heardKey(note);
+  if (tavern.active) tavern.heardKey(note);
   else if (mineRun.active) mineRun.heardKey(note);
   else if (yard.active) yard.heardKey(note);
   else if (spellRun.active) spellRun.heardKey(note);
@@ -254,10 +253,10 @@ inputs.onNote = (note) => {
 };
 inputs.onStatus = (text) => ($('inputStatus').textContent = text);
 
-/** Set once the journey runner exists: stops a journey left part-way. */
+/** Set once the runners exist: stops a tune, a ride, a march or a spell left part-way. */
 let leaveJourney = () => {};
 function show(screen: Screen) {
-  // Leaving a journey part-way (home, back, anywhere): stop it and its music.
+  // Leaving music part-way (home, back, anywhere): stop it and its music.
   if (screen !== 'drill') leaveJourney();
   document.body.dataset.screen = screen;
   if (screen === 'players') renderPlayers();
@@ -271,7 +270,7 @@ function show(screen: Screen) {
   if (screen === 'rack') renderRack();
   if (screen === 'item') renderItem();
   if (screen === 'siege') drawTake('siege', 'siegeTake');
-  if (screen === 'travel') renderTravel();
+  if (screen === 'tavern') renderTavern();
   if (screen === 'mine') renderMine();
   if (screen === 'yard') renderYard();
   if (screen === 'tower') renderTower();
@@ -350,9 +349,9 @@ function renderHome() {
     ? `${stars} of ${DASH_LEVELS.length * 3} stars across the levels. Can you beat your best times?`
     : `Race through ${DASH_LENGTH} notes. How fast can you read them?`;
   const best = (['fields', 'valley', 'hills'] as const).map((r) => Math.max(journeyProgress(player, r, 'right').stage, journeyProgress(player, r, 'left').stage));
-  $('travelSummary').textContent = best.some((st) => st > 1)
-    ? `Journeys under way: ${ROUTES.map((r, i) => `${r.name.toLowerCase()}, stage ${best[i]}`).join('; ')}.`
-    : 'Journey across the land to music: play the gold notes in time.';
+  $('tavernSummary').textContent = best.some((st) => st > 1)
+    ? `With the band: ${ROUTES.map((r, i) => `${tavernTune(r.id).toLowerCase()}, stage ${best[i]}`).join('; ')}.`
+    : 'Play your part with the village band: the gold notes, in time.';
   const deepest = SEAMS.map((m) => Math.max(mineProgress(player, m.id, 'right').stage, mineProgress(player, m.id, 'left').stage));
   $('mineSummary').textContent =
     deepest.some((st) => st > 1) || player.ore || player.gems
@@ -699,12 +698,11 @@ function fitBattlefield() {
   $('battlefield').style.height = `${Math.max(110, Math.min(room, (($('battlefield').clientWidth || 600) * FIELD_H) / FIELD_MIN_W))}px`;
 }
 
-function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'travel' | 'mine' | 'yard' | 'spell') {
+function drillScreen(mode: boolean | 'siege' | 'dash' | 'lab' | 'tavern' | 'mine' | 'yard' | 'spell') {
   const forge = mode === true;
   const battle = mode === 'siege';
-  const journey = mode === 'travel' || mode === 'mine' || mode === 'yard';
+  const journey = mode === 'tavern' || mode === 'mine' || mode === 'yard';
   $('cauldron').hidden = mode !== 'lab';
-  $('journey').hidden = mode !== 'travel';
   $('mine').hidden = mode !== 'mine';
   $('yard').hidden = mode !== 'yard';
   $('spell').hidden = mode !== 'spell';
@@ -1709,12 +1707,13 @@ $('toLab').addEventListener('click', () => show('lab'));
 $('startBrew').addEventListener('click', () => void startBrew());
 $('brewAgain').addEventListener('click', () => show('lab'));
 
-// ---- Traversal ----
+// ---- The Tavern: play your part with the village band ----
 const scoreStrip = new ScoreStrip($('scoreStrip'));
-const journeyScene = new JourneyScene($('journey'));
-const travel = new TraversalRun(scoreStrip, journeyScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+/** The Tavern has no picture above the music yet: the band is heard, not drawn. */
+const quietScene: TrackScene = { start: () => {}, step: () => {}, arrive: () => {} };
+const tavern = new TrackRun(scoreStrip, quietScene, strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 leaveJourney = () => {
-  travel.leave();
+  tavern.leave();
   mineRun.leave();
   yard.leave();
   spellRun.leave();
@@ -1722,13 +1721,13 @@ leaveJourney = () => {
 };
 // The app put in the background (home button, another app, screen off): no music playing on.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && travel.active) travel.stop();
+  if (document.hidden && tavern.active) tavern.stop();
   if (document.hidden && mineRun.active) mineRun.stop();
   if (document.hidden && yard.active) yard.stop();
   if (document.hidden && spellRun.active) spellRun.stop();
 });
-let travelRoute: RouteId = 'fields';
-let travelHand: Hand = 'right';
+let tavernRoute: RouteId = 'fields';
+let tavernHand: Hand = 'right';
 
 /** The piano or microphone listened to now, for its timing: a name to keep the check under. */
 function deviceName(): string | null {
@@ -1749,67 +1748,70 @@ function deviceLatency(): { seconds: number; checked: boolean } {
   return { seconds: input === 'mic' ? 0.12 : input === 'midi' ? 0.03 : 0, checked: input === 'screen' };
 }
 
-function renderTravel() {
+/** The band's tunes, from fewest notes to most (the journeys' three sets of notes). */
+const TAVERN_TUNES: Record<RouteId, string> = { fields: 'A jig', valley: 'A reel', hills: 'The grand ballad' };
+const tavernTune = (id: RouteId): string => TAVERN_TUNES[id];
+
+function renderTavern() {
   const player = store.player;
   if (!player) return show('players');
   const c = player.choices;
-  if (typeof c.travelRoute === 'string' && ROUTES.some((r) => r.id === c.travelRoute)) travelRoute = c.travelRoute as RouteId;
-  if (c.travelHand === 'left' || c.travelHand === 'right') travelHand = c.travelHand;
+  if (typeof c.tavernRoute === 'string' && ROUTES.some((r) => r.id === c.tavernRoute)) tavernRoute = c.tavernRoute as RouteId;
+  if (c.tavernHand === 'left' || c.tavernHand === 'right') tavernHand = c.tavernHand;
   const pickRoute = (id: RouteId) => {
-    travelRoute = id;
-    player.choices.travelRoute = id;
+    tavernRoute = id;
+    player.choices.tavernRoute = id;
     store.persist();
-    renderTravel();
+    renderTavern();
   };
   $('routes').replaceChildren(
     ...ROUTES.map((r) => {
       const right = journeyProgress(player, r.id, 'right');
       const left = journeyProgress(player, r.id, 'left');
-      return choiceButton(r.name, `Right hand: stage ${right.stage}, ${right.tempo} beats a minute. Left hand: stage ${left.stage}, ${left.tempo}.`, r.id === travelRoute, true, () => pickRoute(r.id));
+      return choiceButton(tavernTune(r.id), `Right hand: stage ${right.stage}, ${right.tempo} beats a minute. Left hand: stage ${left.stage}, ${left.tempo}.`, r.id === tavernRoute, true, () => pickRoute(r.id));
     }),
   );
   $('hands').replaceChildren(
     ...(['right', 'left'] as const).map((h) =>
-      choiceButton(h === 'right' ? 'Right hand' : 'Left hand', h === 'right' ? 'The tune on the treble stave' : 'The tune on the bass stave', h === travelHand, true, () => {
-        travelHand = h;
-        player.choices.travelHand = h;
+      choiceButton(h === 'right' ? 'Right hand' : 'Left hand', h === 'right' ? 'The tune on the treble stave' : 'The tune on the bass stave', h === tavernHand, true, () => {
+        tavernHand = h;
+        player.choices.tavernHand = h;
         store.persist();
-        renderTravel();
+        renderTavern();
       }),
     ),
   );
-  const p = journeyProgress(player, travelRoute, travelHand);
-  const notes = journeyNotes(travelRoute, travelHand);
+  const p = journeyProgress(player, tavernRoute, tavernHand);
+  const notes = journeyNotes(tavernRoute, tavernHand);
   $('journeyAbout').textContent =
     `Stage ${p.stage} of 4: ${STAGES[p.stage].toLowerCase()}, at ${p.tempo} beats a minute. Notes ${notes[0]!.pitch.name} to ${notes[notes.length - 1]!.pitch.name}. ` +
     '';
   $('journeyGoal').textContent = journeyGoal(p.stage);
   const t = deviceLatency();
-  $('travelTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
-  $('travelTiming').hidden = t.checked;
+  $('tavernTiming').textContent = t.checked ? '' : 'For fair timing, do the timing check in Settings first (about 20 seconds).';
+  $('tavernTiming').hidden = t.checked;
 }
 
-async function startTravel() {
+async function startTavern() {
   const player = store.player;
   if (!player) return show('players');
   await inputs.connect();
-  const routeId = travelRoute;
-  const hand = travelHand;
+  const routeId = tavernRoute;
+  const hand = tavernHand;
   const progress = journeyProgress(player, routeId, hand);
   const tune = makeTune(journeyNotes(routeId, hand), progress.stage, Math.random);
-  drillScreen('travel');
+  drillScreen('tavern');
   const r = ROUTES.find((x) => x.id === routeId)!;
-  travel.run({
-    title: innerWidth < 600 ? 'Traversal' : `${r.name} (${hand} hand)`,
+  tavern.run({
+    title: innerWidth < 600 ? 'The Tavern' : `${tavernTune(routeId)} (${hand} hand)`,
     routeId,
     tune,
     tempo: progress.tempo,
     latency: deviceLatency().seconds,
     mic: store.device.input === 'mic',
     octaves: store.device.input === 'mic' && !store.device.micStrict,
-    hook: charms(player).hook,
     onFinished: ({ score, completed }) => {
-      if (!completed) return show('travel');
+      if (!completed) return show('tavern');
       const charmed = charms(player);
       const gold = withFortune(journeyGold(score), charmed);
       player.gold += gold;
@@ -1819,9 +1821,9 @@ async function startTravel() {
       player.scraps += finds.scraps;
       const change = recordJourney(player, routeId, hand, score);
       store.persist();
-      $('travelTitle').textContent = score.stars === 3 ? `You made it across, sure-footed!` : score.stars === 2 ? 'You made it across.' : 'You made it, with wet feet.';
-      $('travelStars').innerHTML = starsHtml(score.stars);
-      $('travelStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
+      $('tavernTitle').textContent = score.stars === 3 ? 'The whole tavern is dancing!' : score.stars === 2 ? 'The crowd clapped along.' : 'A few slips, but the band played on.';
+      $('tavernStars').innerHTML = starsHtml(score.stars);
+      $('tavernStars').setAttribute('aria-label', `${score.stars} of 3 stars`);
       const c = score.counts;
       const timing =
         score.typicalOffset === null
@@ -1833,22 +1835,22 @@ async function startTravel() {
               : `Your notes tended to come late${score.typicalOffset > 0.16 ? '' : ', just a little'}: get ready a beat ahead.`;
       const next = journeyProgress(player, routeId, hand);
       const lines = [
-        `${c.sure} sure ${c.sure === 1 ? 'step' : 'steps'}${c.wobble ? `, ${c.wobble} ${c.wobble === 1 ? 'wobble' : 'wobbles'}` : ''}${c.stumble ? `, ${c.stumble} ${c.stumble === 1 ? 'stumble' : 'stumbles'}` : ''}${c.splash ? `, ${c.splash} ${c.splash === 1 ? 'splash' : 'splashes'}` : ''}, out of ${score.steps}.`,
+        `${c.sure} right on the beat${c.wobble ? `, ${c.wobble} a little off it` : ''}${c.stumble ? `, ${c.stumble} with a wrong note first` : ''}${c.splash ? `, ${c.splash} missed` : ''}, out of ${score.steps}.`,
         timing,
         `+${gold} gold. You have ${player.gold}.`,
-        metalLine(finds.metals, before).replace('Metal for the Forge', 'Found on the way').replace('No metal this time.', ''),
-        finds.scraps ? `Found a blueprint scrap. You have ${player.scraps}.` : '',
+        metalLine(finds.metals, before).replace('Metal for the Forge', 'Tips from the crowd').replace('No metal this time.', ''),
+        finds.scraps ? `A traveller left you a blueprint scrap. You have ${player.scraps}.` : '',
         change.stageUp ? `On to stage ${next.stage}: ${STAGES[next.stage].toLowerCase()}!` : change.tempoUp ? `Next time the music goes a little faster: ${next.tempo} beats a minute.` : '',
       ].filter(Boolean);
-      $('travelLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-      show('traveldone');
+      $('tavernLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+      show('taverndone');
     },
   });
 }
-$('toTravel').addEventListener('click', () => show('travel'));
+$('toTavern').addEventListener('click', () => show('tavern'));
 
 // ---- The Mine Rails ----
-const mineRun = new TraversalRun(scoreStrip, new MineScene($('mine')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
+const mineRun = new TrackRun(scoreStrip, new MineScene($('mine')), strip, inputs, { title: $('drillTitle'), progress: $('progress'), feedback: $('feedback'), beats: $('beatDots') });
 let mineSeam: RouteId = 'fields';
 let mineHand: Hand = 'right';
 
@@ -1912,6 +1914,7 @@ async function startMine() {
     tune: track,
     tempo: progress.tempo,
     latency: deviceLatency().seconds,
+    hook: charms(player).hook,
     mic: store.device.input === 'mic',
     octaves: store.device.input === 'mic' && !store.device.micStrict,
     mine: { lantern: LANTERN_BEATS[stage] },
@@ -2193,9 +2196,9 @@ async function startYard() {
 $('toYard').addEventListener('click', () => show('yard'));
 $('startYard').addEventListener('click', () => void startYard());
 $('yardAgain').addEventListener('click', () => void startYard());
-$('startTravel').addEventListener('click', () => void startTravel());
-$('travelAgain').addEventListener('click', () => void startTravel());
-$('travelChange').addEventListener('click', () => show('travel'));
+$('startTavern').addEventListener('click', () => void startTavern());
+$('tavernAgain').addEventListener('click', () => void startTavern());
+$('tavernChange').addEventListener('click', () => show('tavern'));
 
 /**
  * The timing check: eight clicks; play any key with each. How late the notes arrive, typically,
@@ -2248,7 +2251,7 @@ $('timingCheck').addEventListener('click', async () => {
     const seconds = Math.max(0, offsets[Math.floor(offsets.length / 2)]!);
     store.device.timings[name] = seconds;
     store.persist();
-    status.textContent = `Done: notes arrive about ${Math.round(seconds * 1000)} ms late on this ${name.startsWith('mic') ? 'microphone' : 'piano'}. Traversal allows for it.`;
+    status.textContent = `Done: notes arrive about ${Math.round(seconds * 1000)} ms late on this ${name.startsWith('mic') ? 'microphone' : 'piano'}. The games that keep to the beat allow for it.`;
   }
   button.disabled = false;
 });
@@ -2498,7 +2501,7 @@ function renderGear() {
 }
 
 // ---- Drill screen ----
-$('stop').addEventListener('click', () => (travel.active ? travel.stop() : mineRun.active ? mineRun.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
+$('stop').addEventListener('click', () => (tavern.active ? tavern.stop() : mineRun.active ? mineRun.stop() : yard.active ? yard.stop() : spellRun.active ? spellRun.stop() : cancelSpellRetry() ? show('tower') : siege.active ? siege.stop() : dash.active ? dash.stop() : view.stop()));
 addEventListener('resize', () => {
   if (document.body.dataset.screen !== 'drill') return;
   if (!$('battlefield').hidden) return fitBattlefield();
@@ -2514,7 +2517,8 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 (globalThis as { keyquestTest?: object }).keyquestTest = {
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
-  journey: () => travel.upcoming,
+  /** The Tavern's notes still to come, and when each is due on the page clock. */
+  tavern: () => tavern.upcoming,
   /** The Mine Rails' notes still to come, and when each is due on the page clock. */
   mine: () => mineRun.upcoming,
   /** Ready the pupil to forge an item for real, with silver found (for automated tests). */

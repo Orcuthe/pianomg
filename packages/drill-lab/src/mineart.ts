@@ -1,5 +1,5 @@
 import type { StepResult } from '@pianomg/keyquest-core';
-import type { TrackScene } from './traversalrun.js';
+import type { TrackScene } from './trackrun.js';
 
 const CART = `<svg viewBox="0 0 60 44" aria-hidden="true">
 <rect class="load" x="9" y="6" width="42" height="12" rx="6"/>

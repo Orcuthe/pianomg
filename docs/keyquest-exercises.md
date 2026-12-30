@@ -69,7 +69,7 @@ From the plan's "Mini-games in quests", with the quest-only stages it names.
 | Copy Me | Learning a tricky passage by echo, one hand at a time | Exists in PianOMG; in KeyQuest as the chase (below) |
 | The Forge | The piece's notes and intervals, accuracy first | Exists; seeded with the piece's notes on quests |
 | The Alchemy Lab | The bars' wrong notes and mix-ups, untimed | Exists; seeded |
-| Traversal | One hand over the piece's own music | Exists; plays the real piece. In the village it becomes the Tavern; on quests it has many costumes (agreed 29 December) |
+| The Tavern / crossings (was Traversal) | One hand with the music, in time | The Tavern in the village (made-up tunes); crossings on quests, over the piece's own bars, in many costumes (river stones, a cliff, rolling rocks, a maze) |
 | Defend the Village | Reading the piece's notes several at a time | Exists; seeded |
 | Key Dash | Speed reading of the piece's notes | Exists; seeded |
 | Rhythm tap | The rhythm before the notes | Built in the village as the Crystal Caves; becomes exercise 1 |
@@ -195,7 +195,7 @@ Each exercise's costumes, with the environments they fit. Village games are mark
 |  | Cure the Withering | Bring a fading glade back to life | Forest |
 |  | Calm the Bewitched Tide | Settle an enchanted sea | Sea |
 |  | Thaw the Frozen Spirit | Warm a spirit trapped in ice | Mountains |
-| Traversal (one hand) | The Tavern | Play your part with the village band; the crowd claps, stamps and dances, and the room livens up as you keep going (agreed 29 December; replaces Traversal in the village) | Village |
+| One hand with the music | The Tavern | Play your part with the village band, in the village (built: renamed from Traversal on 30 December; the crowd and band still to draw); crossings on quests | Village and quests |
 |  | The River Crossing | Hop from stone to stone across the river, on the beat | Forest, mountains, ruins |
 |  | The Cliff Climb | Climb hold by hold up a cliff face (agreed in principle 29 December) | Mountains |
 |  | Rolling Rocks | Dodge the rocks rolling down at you, in time (agreed in principle 29 December) | Mountains, ruins |
@@ -267,7 +267,7 @@ The trickiest one or two parts of a piece, found by the difficulty map, are its 
 
 Games and costumes are kept as data in one catalogue that the quest builder reads; the builder never names a game or costume itself, so anything added is used by every quest built from then on.
 
-- A game says what it teaches and which passages it suits (Traversal: plain passages, one hand moving; Copy Me: leaps, off-beat or dotted rhythm, both hands moving). Stages are matched to games by what they teach.
+- A game says what it teaches and which passages it suits (crossings: plain passages, one hand moving; Copy Me: leaps, off-beat or dotted rhythm, both hands moving). Stages are matched to games by what they teach.
 - Choosing the game for each passage is automatic, from the difficulty map.
 - A costume points to one game and carries its words (start, success, a slip), its pictures, the environments it fits, and, for Copy Me, any finale payoff.
 - Checks fail the build when an entry is incomplete, when a quest stage has no game, or when a game has too few costumes for an environment. A catalogue page in Settings lists everything and where it can turn up.
@@ -328,15 +328,16 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - Quest games pay their exercise's special reward at the full village rate (ore for a sight-reading play-through, star shards for reading by shape, and so on), because practising pieces matters more than village play. The quest's own rewards remain trail progress and its unique item; village levels (metals, blueprints, stages) still move only through village play.
 - Build order: the Golem Yard first (replacing the Crystal Caves and reusing its rhythm engine, with steady pulse as its later stages), then the Mine Rails; after them, roughly, key signatures in the note games, the Observatory, then the Dragon Roost.
 
-- **Traversal becomes the Tavern in the village** (29 December, later the same day): playing your part with the music, without stopping, is sound; walking a path was the weak part. In the village, the pupil plays with the village band and the Tavern livens up. On quests the same exercise has many traversal costumes: hopping across stones over a river, climbing a cliff, dodging rocks rolling towards you, running a maze, and more. The game itself may need work too, to be looked at with the Tavern.
+- Traversal became the Tavern in the village (29 December, later the same day): playing your part with the music, without stopping, is sound; walking a path was the weak part. In the village, the pupil plays with the village band and the Tavern livens up. On quests the same exercise has many traversal costumes: hopping across stones over a river, climbing a cliff, dodging rocks rolling towards you, running a maze, and more. The game itself may need work too, to be looked at with the Tavern.
 - **The Water Mill** is the village game for hands doing different jobs (exercise 7), in place of the Forge's bellows.
 - **The Market** joins the village. Its game is still to choose: dashing round the stalls felt contrived, so Key Dash stays as it is for now.
-- **The village map** should look lived-in: buildings closer together round the square, with scenery between them (cottages, stalls, villagers, carts, animals), and wooden signs, lettered in a storybook font, for the names. Assembled from separate pictures it never looked like one place, so it is to be one painted picture of the whole village, with tappable areas and signs on top.
+- **The village map** should look lived-in: buildings closer together round the square, with scenery between them (cottages, stalls, villagers, carts, animals), and wooden signs, lettered in a storybook font, for the names. Assembled from separate pictures it never looked like one place, so it is now one painted picture of the whole village (30 December 2026), with tappable areas and signs on top.
 - **The village stays the same** (29 December): it doesn't grow or change as the pupil plays. Progress shows on the pupil's character instead (clothes, armour, gear, titles, companions) and in gold to buy new things. Places not yet built stand in the picture from the start and open when the game has them.
 
 ## Agreed on 30 December 2026
 
 - **Keys through the world, not menus.** Keys come from the people who use them: at the Forge, patrons whose orders are worked in their key (the Frost Guard's smiths strike every F sharp, say), shown by their mark after the clef; in Defend the Village, later waves bring raiders from clans whose boulders carry their key; Key Dash's levels become routes through those lands. The pupil never picks "a key", and the game never names one. The Master Forger explains the mark the first time only. The key choice in PR #137 and the "order in G major" wording from #136 are to be reworked this way.
+- **The word "Traversal" goes** (30 December): in the village the exercise is the Tavern, playing your part with the village band (as agreed on 29 December); on quests it is crossings in many costumes. The Tavern is tappable on the village picture; Key Dash starts at the START arch. The grappling hook helps on the Mine Rails (and later on crossings).
 - **The lands** (agreed the same day): each key's land starts with its letter; sharps in the north, flats in the lowlands. Patron at the Forge / raiders in Defend / Key Dash route / mark:
   - G, Glacierholm: the Glacier Guard / Glacierholm ogres / the Glacier Road / ❄️
   - D, Dragonspire: the Dwarf-lords of Dragonspire / Dragonspire ogres / the Dragonspire Pass / ⛰️

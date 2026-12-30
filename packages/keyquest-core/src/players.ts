@@ -1,6 +1,6 @@
 import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type ForgingRecord, type Item, type MetalId } from './forge.js';
 import { better } from './smithing.js';
-import { parseJourneys, type JourneyProgress } from './traversal.js';
+import { parseJourneys, type JourneyProgress } from './journey.js';
 import { parseRhythmProgress, type RhythmProgress } from './rhythm.js';
 import { parseSpellbook, type SpellRecord } from './spells.js';
 import { parseMines } from './mine.js';
@@ -41,7 +41,7 @@ export interface Player {
   /** Potions on the shelf, and how many bottles the shelf holds. */
   potions: Potion[];
   shelf: number;
-  /** Traversal: each journey's stage and tempo, by route and hand. */
+  /** The Tavern's tunes (journeys): each one's stage and tempo, by route and hand. */
   journeys: Record<string, JourneyProgress>;
   /** The Golem Yard (saved as `caves`, from when it was the Crystal Caves): the rhythm stage and tempo reached. */
   caves?: RhythmProgress;

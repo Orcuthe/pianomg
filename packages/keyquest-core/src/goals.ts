@@ -84,7 +84,7 @@ export function dashPace(banked: number, done: number): string {
   return `${per.toFixed(1)} s a note: ${stars(Math.min(3, n))}${n > 3 ? ` +${n - 3} bonus` : ''}`;
 }
 
-/** Traversal, before a journey: what each star takes, and what three stars or two do. */
+/** A journey (a quest crossing, later), before it starts: what each star takes, and what three stars or two do. */
 export function journeyGoal(stage: number, lastStage = 4): string {
   const then = stage < lastStage ? 'Three stars takes you to the next stage; two speeds the music up a little.' : 'Two stars or more speeds the music up.';
   return `${stars(3)} for nearly every gold note right on the beat (a sure step); ${stars(2)} for most of them. A note a bit early or late still counts for most of a step. ${then}`;

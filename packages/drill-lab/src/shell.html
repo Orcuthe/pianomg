@@ -23,7 +23,7 @@ h2{font-size:24px;margin:8px 0 12px}
 h3{font-size:19px;margin:18px 0 8px}
 .muted{color:var(--muted)}
 section{display:none}
-body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=travel] #travelScreen,body[data-screen=traveldone] #travelDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
+body[data-screen=players] #playersScreen,body[data-screen=home] #homeScreen,body[data-screen=practice] #practiceScreen,body[data-screen=forge] #forgeScreen,body[data-screen=drill] #drillScreen,body[data-screen=done] #doneScreen,body[data-screen=forged] #forgedScreen,body[data-screen=gear] #gearScreen,body[data-screen=siege] #siegeScreen,body[data-screen=siegedone] #siegeDoneScreen,body[data-screen=diag] #diagScreen,body[data-screen=settings] #settingsScreen,body[data-screen=lab] #labScreen,body[data-screen=rack] #rackScreen,body[data-screen=item] #itemScreen,body[data-screen=tavern] #tavernScreen,body[data-screen=taverndone] #tavernDoneScreen,body[data-screen=yard] #yardScreen,body[data-screen=yarddone] #yardDoneScreen,body[data-screen=labdone] #labDoneScreen,body[data-screen=dash] #dashScreen,body[data-screen=dashdone] #dashDoneScreen,body[data-screen=mine] #mineScreen,body[data-screen=minedone] #mineDoneScreen,body[data-screen=tower] #towerScreen,body[data-screen=spelldone] #spellDoneScreen{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 label.check{flex-direction:row;align-items:center;gap:10px;font-weight:500}
@@ -215,10 +215,10 @@ button:disabled{opacity:.45;cursor:default}
 .choice.take strong{display:block}
 @media (prefers-reduced-motion:reduce){#cauldron *{animation:none!important}}
 @media (max-height:520px){#cauldron{height:56px}#belt .chip{font-size:12px}}
-/* Traversal */
-.place.travel{background:#2c3e57;border-color:#2c3e57;color:#e4eefb}
-.place.travel strong{color:#9fd0ff}
-.place.travel span{color:#bccce0}
+/* The Tavern */
+.place.tavern{background:#2c3e57;border-color:#2c3e57;color:#e4eefb}
+.place.tavern strong{color:#9fd0ff}
+.place.tavern span{color:#bccce0}
 .place.yard{background:#4a4237;border-color:#4a4237;color:#f1ead8}
 .place.yard strong{color:#ffd58a}
 .place.yard span{color:#ddd2bb}
@@ -316,16 +316,6 @@ button:disabled{opacity:.45;cursor:default}
 @keyframes jolt{25%{transform:translateY(-4px) rotate(-4deg)}60%{transform:translateY(1px) rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){#mine *{animation:none!important;transition:none!important}}
 #scoreStrip .fog{position:absolute;top:0;bottom:0;left:0;width:200%;pointer-events:none;background:linear-gradient(90deg,rgba(28,22,16,0),rgba(28,22,16,.97) 46px,rgba(28,22,16,.99));will-change:transform}
-#journey{position:relative;height:clamp(56px,10vh,96px);margin:6px 0 0;border-radius:12px;overflow:hidden;background:linear-gradient(#cfe7f3,#e8f3f8)}
-#journey .ground{position:absolute;left:0;right:0;bottom:0;height:46%;background:#5b9bd5}
-#journey[data-route=valley] .ground{background:#b89968}
-#journey[data-route=hills] .ground{background:#7aa95a}
-#journey .stone{position:absolute;bottom:22%;width:22px;height:10px;margin-left:-11px;border-radius:50%;transition:background .3s}
-#journey .traveller{position:absolute;bottom:30%;width:34px;height:40px;transition:left .35s ease-out}
-#journey .traveller svg{display:block;width:100%;height:100%}
-#journey .traveller.hop{animation:hop .35s ease-out}
-#journey .traveller.wobble{animation:wobble .5s ease-in-out}
-#journey .traveller.splash{animation:splash .6s ease-out}
 @keyframes hop{50%{transform:translateY(-12px)}}
 @keyframes wobble{25%{transform:rotate(-14deg)}75%{transform:rotate(12deg)}}
 @keyframes splash{40%{transform:translateY(8px)}}
@@ -342,8 +332,6 @@ button:disabled{opacity:.45;cursor:default}
 #beatDots .label{width:auto;height:auto;border:0;background:none;font-weight:600;font-size:14px;color:var(--muted)}
 #scoreStrip svg{display:block}
 #scoreStrip .cursor{position:absolute;top:4px;bottom:4px;left:0;width:3px;border-radius:2px;background:rgba(59,72,209,.55);pointer-events:none}
-@media (prefers-reduced-motion:reduce){#journey .traveller{animation:none!important}}
-@media (max-height:520px){#journey{height:44px}#journey .traveller{width:24px;height:28px}}
 /* The Forge: hall, rack and item */
 .forger{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
 .forger .face{flex:none;width:84px;height:84px}
@@ -354,20 +342,14 @@ button:disabled{opacity:.45;cursor:default}
 .forger .face img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:#3a2a20;box-sizing:border-box}
 /* The painted village map, and the picture at the top of each place (art/). */
 @font-face{font-family:Almendra;font-weight:700;font-display:swap;src:url(art/fonts/almendra-700.woff2) format("woff2")}
-.villagemap{position:relative;aspect-ratio:calc(16*var(--crop-w,100))/calc(9*var(--crop-h,100));margin:8px 0 14px;border-radius:16px;overflow:hidden;background:#4b5a34;box-shadow:0 4px 18px rgba(0,0,0,.25)}
-.villagemap .stage{position:absolute;aspect-ratio:16/9}
+.villagemap{position:relative;aspect-ratio:4/3;margin:8px 0 14px;border-radius:16px;overflow:hidden;background:#6f8a4a;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .villagemap .ground{position:absolute;inset:0;width:100%;height:100%;display:block}
-.villagemap .spot{position:absolute;transform:translate(-50%,-100%);min-height:0;padding:0;margin:0;border:0;border-radius:0;background:none;display:block;line-height:0;-webkit-tap-highlight-color:transparent}
-.villagemap .spot.still{pointer-events:none}
-.villagemap .spot::before{content:'';position:absolute;left:8%;right:8%;bottom:-2%;height:14%;background:radial-gradient(ellipse at center,rgba(20,14,6,.38),transparent 70%);z-index:-1;pointer-events:none}
-.villagemap .piece{width:100%;height:auto;display:block;transition:transform .15s ease,filter .15s ease;transform-origin:50% 100%}
-.villagemap button.spot:hover .piece,.villagemap button.spot:focus-visible .piece,.villagemap .spot.chosen .piece{transform:scale(1.07);filter:drop-shadow(0 0 8px rgba(255,214,120,.9))}
-.villagemap button.spot:hover,.villagemap button.spot:focus-visible,.villagemap .spot.chosen{z-index:5}
-.villagemap button.spot:focus-visible{outline:none}
-/* A wooden sign, hung below each building: the painted board, or plain wood if it can't load. */
-.villagemap .sign{position:absolute;z-index:6;transform:translate(-50%,-35%);transition:filter .15s;white-space:nowrap;pointer-events:none;font:700 clamp(10px,1.4vw,15px)/1.15 Almendra,"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;letter-spacing:.02em;color:#fbe9c0;text-shadow:0 1px 0 #2b170a,0 0 3px rgba(0,0,0,.6);padding:4px 12px 5px;border:2px solid #3b2210;border-radius:5px;background:url(art/sign-board.webp) center/100% 100% no-repeat,linear-gradient(#946139,#6e4426);padding:5px 12px 6px;border:0;border-radius:3px;box-shadow:0 2px 4px rgba(0,0,0,.45)}
-.villagemap .sign.lit,.villagemap .sign.chosen{filter:brightness(1.2) drop-shadow(0 0 6px rgba(255,214,120,.8))}
-@media (max-width:560px){.villagemap .sign{display:none}.villagemap .sign.chosen{display:block}.villagemap{margin-bottom:10px}}
+.villagemap .spot{position:absolute;min-height:0;padding:0;margin:0;border:0;border-radius:40%;background:none;-webkit-tap-highlight-color:transparent;transition:background .15s,box-shadow .15s}
+.villagemap .spot:hover,.villagemap .spot:focus-visible,.villagemap .spot.chosen{background:radial-gradient(ellipse at center,rgba(255,224,150,.28),rgba(255,224,150,0) 70%);z-index:5}
+.villagemap .spot:focus-visible{outline:2px solid rgba(255,224,150,.9);outline-offset:-2px}
+.villagemap .sign{position:absolute;top:0;z-index:6;transform:translate(-50%,-50%);transition:filter .15s;white-space:nowrap;pointer-events:none;font:700 clamp(10px,1.4vw,15px)/1.15 Almendra,"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;letter-spacing:.02em;color:#fbe9c0;text-shadow:0 1px 0 #2b170a,0 0 3px rgba(0,0,0,.6);background:url(art/sign-board.webp) center/100% 100% no-repeat,linear-gradient(#946139,#6e4426);padding:5px 12px 6px;border-radius:3px;box-shadow:0 2px 4px rgba(0,0,0,.45)}
+.villagemap .spot:hover .sign,.villagemap .spot:focus-visible .sign,.villagemap .spot.chosen .sign{filter:brightness(1.2) drop-shadow(0 0 6px rgba(255,214,120,.8))}
+@media (max-width:560px){.villagemap .sign{display:none}.villagemap .spot.chosen .sign{display:block}.villagemap{margin-bottom:10px}}
 .placebanner{margin:10px 0 6px;border-radius:14px;overflow:hidden;line-height:0}
 .placebanner .backdrop{width:100%;aspect-ratio:16/5;max-height:200px;object-fit:cover;object-position:50% 60%;display:block}
 .forger .bubble{position:relative;flex:1;background:light-dark(#fff8e8,#2e2a22);border:2px solid light-dark(#e2cfa0,#5c5240);border-radius:14px;padding:8px 14px;font-size:18px;line-height:1.4}
@@ -429,7 +411,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="village">
       <button class="place forge" id="toForge"><strong>The Forge</strong><span>Read notes to hammer out weapons and armour.</span></button>
       <button class="place defend" id="toDefend"><strong>Defend the Village</strong><span id="defendSummary">Ogres are coming. Read their boulders to stop them.</span></button>
-      <button class="place travel" id="toTravel"><strong>Traversal</strong><span id="travelSummary">Journey across the land to music: play the gold notes in time.</span></button>
+      <button class="place tavern" id="toTavern"><strong>The Tavern</strong><span id="tavernSummary">Play your part with the village band: the gold notes, in time.</span></button>
       <button class="place mine" id="toMine"><strong>The Mine Rails</strong><span id="mineSummary">Ride the cart down the mine: read the music as it comes, and never stop.</span></button>
       <button class="place yard" id="toYard"><strong>The Golem Yard</strong><span id="yardSummary">Play the rhythm on any key, and the stone golem builds the village wall.</span></button>
       <button class="place tower" id="toTower"><strong>The Mage's Tower</strong><span id="towerSummary">Learn spells: echo the mage, slowly at first, then up to speed.</span></button>
@@ -500,7 +482,6 @@ button:disabled{opacity:.45;cursor:default}
       <div>Wall <strong id="hudWall" class="walls"></strong></div>
     </div>
     <div id="battlefield" hidden></div>
-    <div id="journey" hidden aria-hidden="true"></div>
     <div id="mine" hidden aria-hidden="true"></div>
     <div id="yard" hidden aria-hidden="true"></div>
     <div id="spell" hidden></div>
@@ -617,17 +598,17 @@ button:disabled{opacity:.45;cursor:default}
     </div>
   </section>
 
-  <section id="travelScreen" aria-label="Traversal">
-    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Traversal</h2><button class="small back">Back to the village</button></div>
-    <p class="about" style="margin-bottom:8px">Journey across the land to music. The music plays; you play the gold notes, in time. A sure step for each one on the beat.</p>
-    <h3>Where to</h3>
+  <section id="tavernScreen" aria-label="The Tavern">
+    <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The Tavern</h2><button class="small back">Back to the village</button></div>
+    <p class="about" style="margin-bottom:8px">Play your part with the village band. The band plays; you play the gold notes, right on their beats.</p>
+    <h3>Which tune</h3>
     <div id="routes" class="choices forgegrid"></div>
     <h3>Which hand</h3>
     <div id="hands" class="choices"></div>
     <p id="journeyAbout" class="note"></p>
     <p id="journeyGoal" class="goal"></p>
-    <p id="travelTiming" class="note"></p>
-    <div class="row"><button id="startTravel" class="go">Set off</button></div>
+    <p id="tavernTiming" class="note"></p>
+    <div class="row"><button id="startTavern" class="go">Strike up</button></div>
   </section>
 
   <section id="yardScreen" aria-label="The Golem Yard">
@@ -698,13 +679,13 @@ button:disabled{opacity:.45;cursor:default}
     </div>
   </section>
 
-  <section id="travelDoneScreen" aria-label="How the journey went">
-    <h2 id="travelTitle"></h2>
-    <div class="stars" id="travelStars" role="img"></div>
-    <ul id="travelLines"></ul>
+  <section id="tavernDoneScreen" aria-label="How the tune went">
+    <h2 id="tavernTitle"></h2>
+    <div class="stars" id="tavernStars" role="img"></div>
+    <ul id="tavernLines"></ul>
     <div class="row">
-      <button id="travelAgain" class="go">Go again</button>
-      <button id="travelChange">Choose a journey</button>
+      <button id="tavernAgain" class="go">Go again</button>
+      <button id="tavernChange">Choose a tune</button>
       <button class="back">Back to the village</button>
     </div>
   </section>
@@ -765,7 +746,7 @@ button:disabled{opacity:.45;cursor:default}
     </div>
     <div id="timingBox" class="setblock">
       <h3>Timing check</h3>
-      <p class="about">Every piano and microphone is a little late: a Bluetooth piano more than one on a cable, a microphone more again. Play any key with each of eight clicks, and Traversal will judge your timing fairly.</p>
+      <p class="about">Every piano and microphone is a little late: a Bluetooth piano more than one on a cable, a microphone more again. Play any key with each of eight clicks, and the games that keep to the beat will judge your timing fairly.</p>
       <div class="row" style="margin-top:8px"><button id="timingCheck" type="button" class="small">Check the timing</button><button id="timingInPianomg" type="button" class="small" hidden>PianOMG's timing check</button><span id="timingStatus" class="about"></span></div>
     </div>
     <div class="setblock">

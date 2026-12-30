@@ -203,7 +203,7 @@ export interface Charms {
   gold: number;
   scraps: number;
   prospect: number;
-  /** Traversal: a missed note counts as a stumble. */
+  /** The grappling hook: on the Mine Rails (and later on quest crossings), a missed note counts as a stumble. */
   hook: boolean;
 }
 
