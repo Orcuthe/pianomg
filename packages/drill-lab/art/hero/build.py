@@ -1,6 +1,8 @@
 """Build the hero's layer library for the app: art/hero/parts/*.webp and art/hero/hero.json.
 
-    python3 build.py CUT_DIR SHEET_DIR OUT_DIR
+    python3 build.py CUT_DIR SHEET_DIR OUT_DIR [RAW_DIR]
+
+RAW_DIR (default: CUT_DIR's sibling raw/) holds the whole-figure pictures cut.py was given.
 
 CUT_DIR holds cut.py's output (run with HERO_SCALE=0.3): the base body, faces and starting clothes,
 cut from whole-figure pictures. SHEET_DIR holds the sheets' output (sheets/sheets2.py and
@@ -113,6 +115,102 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
+def split_skin(parts_dir: Path, parts: dict, base_skin: np.ndarray):
+    """Skin left in the picture of something else (the neck in a V, a cuff, the forehead below a
+    fringe) is moved into a skin layer of its own, so it takes the hero's skin colour. For hair, hats,
+    beards and marks the sheet's skin is found by its colour, on the head only; where it lies beyond
+    the body's own skin (the sheet's head was larger) it is simply cleared."""
+    from scipy import ndimage
+    body = next(l for l in parts['base']['layers'] if l['k'] == 'skin')
+    on_body = ndimage.binary_dilation(_place(parts_dir, body)[..., 3] > 30, iterations=3)
+    head_line = np.where(on_body.any(1))[0].min() + 0.22 * CH
+    rows = np.arange(CH)[:, None]
+    for name, P in parts.items():
+        if name == 'base' or P['slot'] in ('outfit', 'near', 'far'):
+            continue
+        sheet = P['slot'] in ('hair', 'beard', 'mark', 'head')
+        added = []
+        for L in P['layers']:
+            if L['k'] not in ('paint', 'hair') or L.get('z'):
+                continue
+            im = _place(parts_dir, L)
+            rgb = im[..., :3]
+            mx, mn = rgb.max(2), rgb.min(2)
+            sat = (mx - mn) / (mx + 1e-6)
+            hue = 60 * (rgb[..., 1] - rgb[..., 2]) / (mx - mn + 1e-6)
+            skinny = (rgb[..., 0] >= mx) & (sat > 0.18) & (sat < 0.53) & (hue > 8) & (hue < 36) & (im[..., 3] > 0)
+            if sheet:
+                # Light (brown hair's highlights are darker), warm, moderately saturated, on the head.
+                cand = ndimage.binary_opening(skinny & (mx >= 198) & (sat > 0.26) & (hue < 31) & (rows < head_line))
+                cand = ndimage.binary_dilation(cand, iterations=3) & skinny & (mx >= 110)
+                ref = HEAD_SKIN
+            else:
+                # Cloth in creams and tans is less saturated and yellower than skin.
+                cand = skinny & (mx >= 175) & (sat > 0.3) & (sat < 0.5) & (hue > 14) & (hue < 30)
+                # Not specks (a highlight on a rope or buckle): skin comes in patches.
+                lab, n = ndimage.label(cand)
+                if n:
+                    sizes = ndimage.sum(cand, lab, range(1, n + 1))
+                    cand = np.isin(lab, [i + 1 for i, z in enumerate(sizes) if z >= 25])
+                ref = base_skin
+            # And the blend where skin meets an outline: warm, darker, next to skin.
+            near = ndimage.binary_dilation(cand, iterations=2)
+            cand |= near & (rgb[..., 0] >= mx) & (sat > 0.18) & (hue > 5) & (hue < 34) & (mx >= 90) & (im[..., 3] > 0)
+            if cand.sum() < 20:
+                continue
+            keep = cand & (on_body | (not sheet))
+            sk = im.copy()
+            sk[..., :3] = np.clip(rgb * (base_skin / ref), 0, 255)
+            sk[..., 3] = np.where(keep, im[..., 3], 0)
+            im[..., 3] = np.where(cand, 0, im[..., 3])
+            h, wd = Image.open(parts_dir / L['f']).size[::-1]
+            Image.fromarray(im[L['y']:L['y'] + h, L['x']:L['x'] + wd].astype(np.uint8)).save(parts_dir / L['f'], 'WEBP', quality=82, method=4)
+            S = crop_save(Image.fromarray(sk.astype(np.uint8)), parts_dir, L['f'][:-5] + '-sk')
+            if S:
+                added.append({**S, 'k': 'skin'})
+        P['layers'] += added
+
+
+def fill_clothes(raw: Path, parts_dir: Path, parts: dict):
+    """Specks left out of clothes cut from whole figures (where the cloth happened to match the body
+    beneath) are filled back in from the picture, unless they really are skin."""
+    from scipy import ndimage
+    base_paint = _place(parts_dir, next(l for l in parts['base']['layers'] if l['k'] == 'paint'))[..., :3]
+    for name, P in parts.items():
+        if P['slot'] not in ('top', 'bottoms', 'feet', 'back') or not (raw / f'{name}.png').exists():
+            continue
+        pic = np.asarray(Image.open(raw / f'{name}.png').convert('RGB').resize((CW, CH), Image.LANCZOS)).astype(float)
+        for L in P['layers']:
+            if L['k'] != 'paint' or L.get('z'):
+                continue
+            im = _place(parts_dir, L)
+            solid = im[..., 3] > 128
+            holes = ndimage.binary_fill_holes(solid) & ~solid
+            mx, mn = pic.max(2), pic.min(2)
+            sat = (mx - mn) / (mx + 1e-6)
+            hue = 60 * (pic[..., 1] - pic[..., 2]) / (mx - mn + 1e-6)
+            skin = (pic[..., 0] >= mx) & (sat > 0.18) & (sat < 0.53) & (hue > 8) & (hue < 36) & (np.sqrt(((pic - base_paint) ** 2).sum(2)) < 30)
+            # Small holes only: a gap at the neck or a cuff is meant.
+            lab, n = ndimage.label(holes)
+            sizes = ndimage.sum(holes, lab, range(1, n + 1)) if n else []
+            small = np.isin(lab, [i + 1 for i, z in enumerate(sizes) if z < 400])
+            fill = small & ~skin
+            if not fill.any():
+                continue
+            im[fill, :3] = pic[fill]
+            im[fill, 3] = 255
+            h, wd = Image.open(parts_dir / L['f']).size[::-1]
+            Image.fromarray(im[L['y']:L['y'] + h, L['x']:L['x'] + wd].astype(np.uint8)).save(parts_dir / L['f'], 'WEBP', quality=82, method=4)
+
+
+def _place(parts_dir: Path, L: dict) -> np.ndarray:
+    c = np.zeros((CH, CW, 4))
+    im = np.asarray(Image.open(parts_dir / L['f']).convert('RGBA'), float)
+    h, w = im.shape[:2]
+    c[L['y']:L['y'] + h, L['x']:L['x'] + w] = im[: CH - L['y'], : CW - L['x']]
+    return c
+
+
 def main(cut: Path, sheets: Path, out: Path):
     parts_dir = out / 'parts'
     parts_dir.mkdir(parents=True, exist_ok=True)
@@ -183,6 +281,8 @@ def main(cut: Path, sheets: Path, out: Path):
             parts[stem] = {'slot': slot, 'layers': entry}
 
     add_under(cut, parts_dir, parts)
+    fill_clothes(Path(sys.argv[4]) if len(sys.argv) > 4 else cut.parent / 'raw', parts_dir, parts)
+    split_skin(parts_dir, parts, base_skin)
 
     # Where the feet begin: footwear hides the bare feet below this line.
     ankle = min((L['y'] for n, P in parts.items() if P['slot'] == 'feet' for L in P['layers']), default=CH)
