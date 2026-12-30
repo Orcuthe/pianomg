@@ -26,20 +26,20 @@ interface Area {
 
 /**
  * The village, painted as one picture (Sam's, 30 December 2026). Each place is a box over its
- * building; its sign hangs above the box. Key Dash starts at the bunting arch. Places the game
+ * building; its sign hangs above the box. Key Dash starts at the START arch; the Mine Rails at the mine's mouth. Places the game
  * doesn't have yet (the Mill, the Market) are part of the picture but can't be tapped.
  */
 const AREAS: readonly Area[] = [
-  { opens: ['toTower'], box: [23, 5, 32, 37] },
-  { opens: ['toMine'], box: [26, 38, 32, 52], sign: 90 },
-  { opens: ['toLab'], box: [32, 38, 48, 56] },
-  { opens: ['toYard', 'toCaves'], box: [60, 32, 74, 48] },
-  { opens: ['toTavern'], box: [53, 47, 72, 63] },
-  { opens: ['toDefend'], box: [76, 42, 96, 62] },
-  { opens: ['toForge'], box: [26, 58, 43, 72] },
-  { opens: ['toMill'], box: [0, 64, 17, 90], still: true },
-  { opens: ['toMarket'], box: [45, 72, 73, 87], still: true },
-  { opens: ['toDash'], box: [74, 80, 85, 99] },
+  { opens: ['toTower'], box: [26, 3, 40, 35] },
+  { opens: ['toLab'], box: [30, 36, 50, 57] },
+  { opens: ['toYard', 'toCaves'], box: [55, 34, 75, 50] },
+  { opens: ['toDefend'], box: [76, 14, 99, 42] },
+  { opens: ['toMine'], box: [3, 50, 18, 68] },
+  { opens: ['toTavern'], box: [49, 53, 69, 78] },
+  { opens: ['toMill'], box: [19, 64, 30, 84], still: true },
+  { opens: ['toForge'], box: [31, 69, 46, 86] },
+  { opens: ['toDash'], box: [5, 71, 15, 86] },
+  { opens: ['toMarket'], box: [72, 63, 99, 97], still: true },
 ];
 
 /** A picture, hidden for good if it can't be loaded. */
@@ -91,7 +91,7 @@ export function buildVillageMap(before: Element): void {
     const sign = Object.assign(document.createElement('span'), { className: 'sign', textContent: name });
     // Near the edges, hang the sign inwards so it stays in view.
     const mid = (l + r) / 2;
-    if (mid < 15 || mid > 85) sign.style.transform = `translate(${mid < 15 ? -15 : -85}%, -50%)`;
+    if (mid < 15 || mid > 85) sign.style.transform = `translate(${mid < 15 ? 0 : -100}%, -50%)`;
     sign.style.left = `${mid < 15 ? 0 : mid > 85 ? 100 : 50}%`;
     if (area.sign) sign.style.top = `${area.sign}%`;
     spot.append(sign);
