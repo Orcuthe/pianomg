@@ -101,7 +101,7 @@ function paint(img: HTMLImageElement, file: string, kind: Kind, colour: string |
 export function tint(px: Uint8ClampedArray, kind: Kind, to: readonly [number, number, number], base: readonly number[]): void {
   const [tr, tg, tb] = to;
   const lo = [tr * 0.25, tg * 0.25, tb * 0.25];
-  const hi = [Math.min(tr * 1.6 + 40, 255), Math.min(tg * 1.6 + 40, 255), Math.min(tb * 1.6 + 40, 255)];
+  const hi = [tr + (255 - tr) * 0.4, tg + (255 - tg) * 0.4, tb + (255 - tb) * 0.4];
   for (let i = 0; i < px.length; i += 4) {
     if (!px[i + 3]) continue;
     const r = px[i]!, g = px[i + 1]!, b = px[i + 2]!;

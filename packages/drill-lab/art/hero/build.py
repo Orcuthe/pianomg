@@ -64,7 +64,7 @@ SHEETS = {
     'items': ('far', 'paint'),
 }
 # Styles that keep their own colour however the hair is coloured (flame hair).
-KEEP_COLOUR = {'hair6-2'}
+KEEP_COLOUR = {'hair7-2'}
 
 CUT_SLOTS = {'base': 'body', 'face': 'face', 'top': 'top', 'bottoms': 'bottoms', 'feet': 'feet', 'back': 'back'}
 

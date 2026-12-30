@@ -125,6 +125,15 @@ def run(path, name, cols, rows):
         lab, n = ndimage.label(hair)
         if n:
             sz = ndimage.sum(hair, lab, range(1, n+1)); hair = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 0.03 * sz.max()])
+        # Over the face itself: no skin-coloured bits and no thin lines (the face drawn a touch
+        # differently in that cell); a fringe is solid, so it stays.
+        face = np.zeros(S, bool); face[int(.40*S[0]):int(.72*S[0]), int(.28*S[1]):int(.72*S[1])] = True
+        thick = ndimage.binary_dilation(ndimage.binary_opening(hair, iterations=3), iterations=3)
+        onbody = np.sqrt(((ref - BG) ** 2).sum(2)) > 25
+        lowerhead = (np.arange(S[0]) >= int(.40*S[0]))[:, None]
+        hair &= ~(face & (skinlike | ~thick))
+        hair &= ~(onbody & lowerhead & skinlike & (mxc > 160) & (d < 60))
+        hair &= ~(onbody & lowerhead & ~thick)
         chin = int(0.67 * S[0])
         below = (np.arange(S[0]) >= chin)[:, None]
         hair &= ~(below & ((sat < 0.18) | (d < 40)))
