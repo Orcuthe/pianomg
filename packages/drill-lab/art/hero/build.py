@@ -49,9 +49,18 @@ SHEETS = {
     'hair12': ('hair', 'hair'),
     'hair13': ('hair', 'hair'),
     'hair14': ('hair', 'hair'),
-    'beard1': ('beard', 'hair'),
-    'beard2': ('beard', 'paint'),
-    'marks': ('mark', 'paint'),
+    'beard3': ('beard', 'hair'),
+    'beard4': ('beard', 'hair'),
+    'beard5': ('beard', 'hair'),
+    'beard6': ('beard', 'hair'),
+    'beard7': ('beard', 'hair'),
+    'beard8': ('beard', 'paint'),
+    'beard9': ('beard', 'paint'),
+    'beard10': ('beard', 'paint'),
+    'mark2': ('mark', 'paint'),
+    'mark3': ('mark', 'paint'),
+    'mark4': ('mark', 'paint'),
+    'mark5': ('mark', 'paint'),
     'hats1': ('head', 'paint'),
     'hats2': ('head', 'paint'),
     'hats3': ('head', 'paint'),
@@ -127,7 +136,7 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
-CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14'}  # sheets cut against their own bare cell: nothing beneath to take out
+CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5'}  # sheets cut against their own bare cell: nothing beneath to take out
 CHIN = 0.262  # the chin, as a fraction of the picture's height
 SHEET_BG = np.array([248, 244, 233.0])
 SKIN_OF_BODY = [216, 157, 123]

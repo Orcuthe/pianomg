@@ -12,12 +12,12 @@ describe('the hero’s layers', () => {
   });
   it('has the choices the mirror offers', () => {
     expect(partsIn(lib, 'hair').length).toBeGreaterThanOrEqual(75);
-    expect(partsIn(lib, 'beard').length).toBe(48);
+    expect(partsIn(lib, 'beard').length).toBeGreaterThanOrEqual(50);
     expect(partsIn(lib, 'mark').length).toBeGreaterThanOrEqual(22);
     expect(partsIn(lib, 'face').length).toBe(8);
   });
   it('wears an outfit over the everyday clothes, and hides the hair under a hat', () => {
-    const p = partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard1-3' }, { outfit: 'outfits1-2', head: 'helmets-3' });
+    const p = partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard3-3' }, { outfit: 'outfits1-2', head: 'helmets-3' });
     expect([...p.keys()].sort()).toEqual(['beard', 'body', 'head', 'outfit']);
   });
   it('puts a miner’s lamp on the head, though it is a light', () => {

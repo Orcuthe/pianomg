@@ -16,8 +16,10 @@ def near(a, b, r=3):
     for dy in range(-r, r+1):
         for dx in range(-r, r+1): d = np.minimum(d, np.sqrt(((a - np.roll(b, (dy, dx), (0, 1)))**2).sum(2)))
     return d
+import os
+MODE = os.environ.get('MODE', 'hair')
 KEEP = {('hair7', 2)}
-def keep_colour(name, k): return (name, k) in KEEP
+def keep_colour(name, k): return (name, k) in KEEP or os.environ.get('KEEPALL') == '1'
 def run(path, name, cols, rows):
     a = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert('RGB')).astype(np.float32)
     h, w = a.shape[:2]; cw, ch = w/cols, h/rows
@@ -45,7 +47,9 @@ def run(path, name, cols, rows):
     cells = [x[:S[0], :S[1]] for x in cells]
     ref = cells[0]
     # Fit every cell onto the bare first cell: the face (below the hairline) guides it.
-    mask = np.zeros(S, np.uint8); mask[int(.42*S[0]):int(.75*S[0]), int(.3*S[1]):int(.7*S[1])] = 255
+    mask = np.zeros(S, np.uint8)
+    if MODE == 'beard': mask[int(.06*S[0]):int(.40*S[0]), int(.22*S[1]):int(.78*S[1])] = 255   # the scalp and brows: the lower face is beard
+    else: mask[int(.42*S[0]):int(.75*S[0]), int(.3*S[1]):int(.7*S[1])] = 255
     fitted = [ref]
     reE = g['eyes'](ref, (int(.25*S[1]), int(.35*S[0]), int(.75*S[1]), int(.65*S[0])))[:, ::-1]
     fm = mask > 0
@@ -197,6 +201,55 @@ def run(path, name, cols, rows):
                 c = c.copy()
                 fill = cv2.inpaint(c.clip(0, 255).astype(np.uint8), (gaps * 255).astype(np.uint8), 4, cv2.INPAINT_TELEA).astype(np.float32)
                 c[gaps] = fill[gaps]; hair |= gaps; d = np.where(gaps, 255, d)
+        if MODE != 'hair':
+            # Beards and marks: what differs from the bare cell, on the face (the head lined up).
+            # Not against the bare head's dark lines (its jaw, mouth): a dark beard over them matches them.
+            refL = np.where((ref.max(2) < 150)[..., None], -1000, ref).astype(np.float32) if MODE == 'beard' else ref
+            dd = near(c, refL, 2)
+            m = (dd > (32 if MODE == 'beard' else 30)) & (d_bg > 16)
+            m &= ~(skinlike & (dd < 50))
+            rows = np.arange(S[0])[:, None]; cols_ = np.abs(np.arange(S[1]) - S[1] / 2)[None, :]
+            if MODE == 'beard':
+                # The eyes and brows are drawn a touch differently in beard cells: never part of it.
+                m &= ~((rows > 0.33 * S[0]) & (rows < 0.53 * S[0]) & (cols_ < 0.13 * S[1]))
+                if not keep_colour(name, k):
+                    v = mxc / 255
+                    corec = (sat > 0.25) & (v < 0.85) & (hue > 5) & (hue < 50)
+                    m &= ndimage.binary_dilation(corec, iterations=2) | ((sat < 0.3) & (v > 0.5) & (v < 0.85) & ~(sat < 0.12))
+                    m &= ~((sat < 0.14) & (mxc > 120))   # the grey vest
+            m = ndimage.binary_opening(m, iterations=1)
+            m = ndimage.binary_closing(m, iterations=2) & (d_bg > 10)
+            lab, n = ndimage.label(m)
+            if n:
+                sz = ndimage.sum(m, lab, range(1, n+1))
+                big = sz.max()
+                m = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > (0.04 * big if MODE == 'beard' else 25)])
+            sil0 = ndimage.binary_fill_holes(np.sqrt(((ref - BG) ** 2).sum(2)) > 25)
+            edge = ndimage.binary_dilation(sil0 & ~ndimage.binary_erosion(sil0, iterations=2), iterations=7)
+            lab, n = ndimage.label(m)
+            for i, sl in enumerate(ndimage.find_objects(lab)):
+                comp = lab[sl] == i + 1
+                if (edge[sl] & comp).sum() > 0.6 * comp.sum():
+                    m[sl] &= ~comp     # the sheet's own head outline, a little off the body's
+            if MODE == 'beard' and not keep_colour(name, k):
+                # A beard is solid: inside it, everything but skin left as drawn (under the lip).
+                solid = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=4))
+                m = solid & ~(skinlike & (dd < 22)) & ~((sat < 0.14) & (mxc > 120) & ~ndimage.binary_erosion(solid, iterations=3))
+                m = ndimage.binary_opening(m, iterations=1)
+            # Below the chin, the sheet's vest and neck lines are thin: only solid parts stay there.
+            low = (np.arange(S[0]) > 0.74 * S[0])[:, None]
+            m &= ~low | ndimage.binary_dilation(ndimage.binary_opening(m, iterations=2), iterations=2)
+            lab, n = ndimage.label(m)
+            if n:
+                sz = ndimage.sum(m, lab, range(1, n+1))
+                m = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 25])
+            if MODE == 'beard':
+                lab, n = ndimage.label(m)
+                if n:
+                    up = ndimage.sum(m & ~low, lab, range(1, n+1))
+                    m &= np.isin(lab, [i+1 for i in range(n) if up[i] > 20])
+            hair = m
+            below = np.zeros_like(hair)
         al = cv2.GaussianBlur(hair.astype(np.float32), (0, 0), 0.7)
         # Hair that ran off the bottom of the cell fades out rather than stopping in a straight line.
         ramp = np.clip((S[0] - 4 - np.arange(S[0])) / 40, 0, 1)[:, None]
@@ -210,6 +263,8 @@ def run(path, name, cols, rows):
         out = put(np.dstack([col * a2[..., None], a2 * 255]).astype(np.float32))
         A_ = out[..., 3:]; out[..., :3] = np.where(A_ > 0, out[..., :3] * 255 / np.maximum(A_, 1e-3), 0)
         Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-{k}.png')
+        if MODE != 'hair':
+            continue
         # Behind the body: the hair's whole outline, filled, in the hair's own colours spread
         # inwards. It closes any gap between the hair and a face or neck shaped a little
         # differently from the sheet's, and between strands.
