@@ -16,6 +16,8 @@ def near(a, b, r=3):
     for dy in range(-r, r+1):
         for dx in range(-r, r+1): d = np.minimum(d, np.sqrt(((a - np.roll(b, (dy, dx), (0, 1)))**2).sum(2)))
     return d
+KEEP = {('hair7', 2)}
+def keep_colour(name, k): return (name, k) in KEEP
 def run(path, name, cols, rows):
     a = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert('RGB')).astype(np.float32)
     h, w = a.shape[:2]; cw, ch = w/cols, h/rows
@@ -134,6 +136,23 @@ def run(path, name, cols, rows):
         hair &= ~(face & (skinlike | ~thick))
         hair &= ~(onbody & lowerhead & skinlike & (mxc > 160) & (d < 60))
         hair &= ~(onbody & lowerhead & ~thick)
+        # Hair by its colour: the sheets draw it mid-brown, darker and more saturated than skin.
+        # Brown body (core); the hair's own outlines and beads only next to it; nothing skin-pale.
+        if not keep_colour(name, k):
+            v = mxc / 255
+            core = (sat > 0.33) & (v < 0.80) & (v > 0.12) & (hue > 5) & (hue < 50)
+            core = ndimage.binary_opening(core, iterations=1)
+            lab, n = ndimage.label(core)
+            if n:
+                sz = ndimage.sum(core, lab, range(1, n+1)); core = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 80])
+            close_ = ndimage.binary_dilation(core, iterations=3)
+            skinpale = (v > 0.78) & (sat > 0.12) & (sat < 0.48) & (hue > 8) & (hue < 36)
+            hair &= (core | close_) & ~(skinpale & ~ndimage.binary_erosion(ndimage.binary_closing(core, iterations=2), iterations=1))
+            # Small gaps inside the hair (its shine) are hair.
+            holes = ndimage.binary_fill_holes(hair) & ~hair
+            lab, n = ndimage.label(holes)
+            if n:
+                sz = ndimage.sum(holes, lab, range(1, n+1)); hair |= np.isin(lab, [i+1 for i, z in enumerate(sz) if z < 120]) & ~skinpale
         chin = int(0.67 * S[0])
         below = (np.arange(S[0]) >= chin)[:, None]
         hair &= ~(below & ((sat < 0.18) | (d < 40)))
@@ -141,12 +160,38 @@ def run(path, name, cols, rows):
         if n:
             up = ndimage.sum(hair & ~below, lab, range(1, n+1))
             hair &= np.isin(lab, [i+1 for i in range(n) if up[i] > 50])
+        if not keep_colour(name, k):
+            hair &= ~((c.min(2) > 195) & (sat < 0.2))
+            # Pale, greyish pixels at the hair's edge are the sheet's backdrop or vest blended in.
+            inner = ndimage.binary_erosion(hair, iterations=3)
+            hair &= ~(~inner & (mxc > 160) & (sat < 0.3))
+            # The sheet's jaw and neckline: thin lines near the bare head's own lines, low on the face,
+            # and anything greyish below the chin (the vest).
+            low = (np.arange(S[0]) > 0.55 * S[0])[:, None]
+            lines = ndimage.binary_dilation((ref.max(2) < 150) & low, iterations=8)
+            thick2 = ndimage.binary_dilation(ndimage.binary_opening(hair, iterations=4), iterations=2)
+            hair &= ~(lines & ~thick2 & (d < 45))
+            hair &= ~(low & (sat < 0.3) & (c.max(2) > 120))
+            hair &= ~(low & (sat < 0.25) & ~ndimage.binary_dilation(core, iterations=1))   # near-white: the sheet's backdrop or vest at the edges
+        # Close thin gaps across the hair (where it crossed the sheet's shoulders and neckline),
+        # painting them from the hair around.
+        gaps = ndimage.binary_closing(hair, iterations=5) & ~hair
+        lab, n = ndimage.label(gaps)
+        if n:
+            sz = ndimage.sum(gaps, lab, range(1, n+1)); gaps = np.isin(lab, [i+1 for i, z in enumerate(sz) if z < 400])
+            if gaps.any():
+                c = c.copy()
+                fill = cv2.inpaint(c.clip(0, 255).astype(np.uint8), (gaps * 255).astype(np.uint8), 4, cv2.INPAINT_TELEA).astype(np.float32)
+                c[gaps] = fill[gaps]; hair |= gaps; d = np.where(gaps, 255, d)
         al = cv2.GaussianBlur(hair.astype(np.float32), (0, 0), 0.7)
+        # Hair that ran off the bottom of the cell fades out rather than stopping in a straight line.
+        ramp = np.clip((S[0] - 4 - np.arange(S[0])) / 40, 0, 1)[:, None]
+        al *= ramp
         # Soft edges: take out the bare head / background the edge was blended with.
         under = np.where(np.sqrt(((ref-BG)**2).sum(2))[..., None] < 20, BG, ref)
         k_ = np.clip((d - 8) / 50, 0, 1)
         k_ = np.where(hair & ~ndimage.binary_erosion(hair, iterations=2), np.maximum(k_, 0.15), 1)
-        col = np.clip((c - (1 - k_[..., None]) * under) / k_[..., None], 0, 255)
+        col = np.minimum(np.clip((c - (1 - k_[..., None]) * under) / k_[..., None], 0, 255), c)
         a2 = al * k_
         out = put(np.dstack([col * a2[..., None], a2 * 255]).astype(np.float32))
         A_ = out[..., 3:]; out[..., :3] = np.where(A_ > 0, out[..., :3] * 255 / np.maximum(A_, 1e-3), 0)
