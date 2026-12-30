@@ -72,9 +72,14 @@ def shadow(a: np.ndarray, base: np.ndarray) -> np.ndarray:
     return (k > 0.5) & (k < 0.98) & (spread < 0.08)
 
 
-def changed(a: np.ndarray, base: np.ndarray, region=None, smallest=1500) -> np.ndarray:
+def changed(a: np.ndarray, base: np.ndarray, region=None, smallest=1500, cloth=False) -> np.ndarray:
     d = np.sqrt(((a - base) ** 2).sum(axis=2))
-    m = (d > 20) & ~shadow(a, base)
+    sh = shadow(a, base)
+    if cloth:
+        # Brown trousers over skin look like a shadow of it: for clothes, only shadows
+        # on the backdrop are dropped.
+        sh &= ~BODY
+    m = (d > 20) & ~sh
     if region is not None:
         H, W = m.shape
         l, t, r, b = region
@@ -145,6 +150,8 @@ def split(name: str, a: np.ndarray, mask: np.ndarray, kind: str, out: Path) -> d
     """A layer's parts: painted, skin (coloured by the app), iris and hair."""
     parts = {}
     skin = mask & (bare(a, mask) if kind in ('face', 'base') else skin_like(a))
+    if kind == 'wear':
+        skin[:] = False
     if kind in ('item',):
         skin &= near_hands(mask.shape)
     if kind == 'hair':
@@ -154,6 +161,13 @@ def split(name: str, a: np.ndarray, mask: np.ndarray, kind: str, out: Path) -> d
         hair = ndimage.binary_opening(hair, iterations=1)
         parts['hair'] = save(a, soft(hair), out, name)
         return {k: v for k, v in parts.items() if v}
+    if kind == 'back':
+        # A pack hangs behind the body but its straps cross in front: what lies outside
+        # the base body is drawn behind it, the rest (the straps) over the clothes.
+        behind = mask & ~BODY
+        parts['behind'] = save(a, np.minimum(soft(mask), soft(behind)), out, f'{name}-behind')
+        mask = mask & BODY
+        skin &= BODY
     iris = irises(a, mask) if kind in ('face', 'base') else np.zeros_like(mask)
     skin &= ~iris
     rest = mask & ~skin & ~iris
@@ -172,14 +186,25 @@ def main(raw: Path, out: Path):
     bg = np.median(np.concatenate([base[:40].reshape(-1, 3), base[-40:].reshape(-1, 3)]), axis=0)
     body = np.sqrt(((base - bg) ** 2).sum(axis=2)) > 14
     body = ndimage.binary_fill_holes(ndimage.binary_closing(body, iterations=4))
+    global BODY
+    BODY = body
     layers = {'base': split('base', base, body, 'base', out)}
     for path in sorted(raw.glob('*.png')):
         name = path.stem
         if name == 'base':
             continue
-        kind = 'face' if name.startswith('face-') else 'hair' if name.startswith('hair-') else 'item' if name.split('-')[0] in ('near', 'far') else 'wear'
+        first = name.split('-')[0]
+        kind = {'face': 'face', 'hair': 'hair', 'near': 'item', 'far': 'item', 'back': 'back'}.get(first, 'wear')
         a = load(path)
-        mask = changed(a, base, HEAD, smallest=150) if kind == 'face' else changed(a, base)
+        mask = changed(a, base, HEAD, smallest=150) if kind == 'face' else changed(a, base, cloth=kind == 'wear')
+        if kind == 'wear':
+            # Leave out what is still the base underneath: skin at the cuffs and hems (so
+            # the app's skin colour shows) and the grey vest and shorts redrawn.
+            d = np.sqrt(((a - base) ** 2).sum(axis=2))
+            _, s, _ = hsv(a)
+            bs = bare(base, BODY)
+            mask &= ~((d < 45) & (bs | (s < 0.1)))
+            mask = ndimage.binary_opening(mask, iterations=2)
         layers[name] = split(name, a, mask, kind, out)
     # The base's own colours, which the app's colours are measured against.
     h, s, v = hsv(base)
