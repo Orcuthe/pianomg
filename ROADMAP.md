@@ -9,6 +9,9 @@ What is built, what comes next, and ideas parked for later. The original design 
 - **Time pressure only once notes are known.** The engine's readiness check decides when a clock is fair.
 - **Offline, no accounts, nothing sent anywhere.** Any feature that would break this needs its own privacy design first (see Friends).
 - **No guilt mechanics.** Nothing sickens, leaves or is lost because a day of practice was missed.
+- **As clean an interface as possible** (30 December 2026). Every screen in both apps is judged for clutter: one obvious thing to do, few words, settings out of the way with good defaults.
+- **KeyQuest stays immersive** (30 December 2026). No music-language choices in KeyQuest: the pupil picks a weapon, a road, a quest, never "a key" or "a scale". The music the pupil reads is real; what it is called comes from the world (a patron's order, a clan's raiders).
+- **PianOMG and KeyQuest progress are kept apart** (30 December 2026). Work in PianOMG doesn't count in KeyQuest: that would break the immersion.
 
 ## Built
 
@@ -188,6 +191,8 @@ What each signal means, the same in the page and scrolling layouts (the falling 
 2. **The Loom, the Mage's Tower, dungeons and the Main Adventure**, as in the brief, now largely the quest locations above.
 3. **More to spend gold on**: Forge upgrades; familiars' food, once familiars come (on hold for now: they would be tended in the Alchemy Lab).
 4. **Sharing with family and friends**: for now, install the APK directly (allowing "unknown sources"; Fire tablets have no Google Play). Later, the Amazon Appstore and Google Play.
+- **An interface review of both apps** (30 December 2026, after other work): every screen, with screenshots, for clutter, menus and default settings.
+- **Warm-ups in PianOMG** (30 December 2026): Scales (a scale, hands and tempo, with a metronome; right notes and evenness) and a Note Rush-style reading drill, beside the pupil's pieces. Separate from KeyQuest.
 - **Playing from memory** (KeyQuest, 29 December 2026): left out for now, as exams at these grades don't require it. Idea for later: on replays of a learnt piece the music fades bar by bar ("Play from the fog").
 
 ## To tune after play-testing

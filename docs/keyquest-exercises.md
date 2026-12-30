@@ -334,10 +334,17 @@ Both exercises stand; only their village costumes are being rethought. Nothing m
 - **The village map** should look lived-in: buildings closer together round the square, with scenery between them (cottages, stalls, villagers, carts, animals), and wooden signs, lettered in a storybook font, for the names. Assembled from separate pictures it never looked like one place, so it is to be one painted picture of the whole village, with tappable areas and signs on top.
 - **The village stays the same** (29 December): it doesn't grow or change as the pupil plays. Progress shows on the pupil's character instead (clothes, armour, gear, titles, companions) and in gold to buy new things. Places not yet built stand in the picture from the start and open when the game has them.
 
+## Agreed on 30 December 2026
+
+- **Keys through the world, not menus.** Keys come from the people who use them: at the Forge, patrons whose orders are worked in their key (the Frost Guard's smiths strike every F sharp, say), shown by their mark after the clef; in Defend the Village, later waves bring raiders from clans whose boulders carry their key; Key Dash's levels become routes through those lands. The pupil never picks "a key", and the game never names one. The Master Forger explains the mark the first time only. The key choice in PR #137 and the "order in G major" wording from #136 are to be reworked this way.
+- **Scales are a village game only**, not a quest exercise: they don't improve a particular piece. The catalogue's Dragon Roost is its proposed home; the Tower Stair idea is dropped, and the costume and reward are still to settle.
+
 ## To agree
 
 - [ ] The status of each skill and each way of learning a piece
 - [ ] The special reward for each village game (the Portal Circle's and the ear game's are shelved with them)
 - [ ] The village game for each exercise, apart from the two shelved
 - [ ] The Market's game
+- [ ] The scales game's costume and reward
+- [ ] The patrons and clans, one for each key
 - [ ] Whether the Tavern's game needs reworking, beyond its new costume
