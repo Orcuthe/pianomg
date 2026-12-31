@@ -1,7 +1,8 @@
 import { parseWardrobe, type Wardrobe } from './market.js';
 import { parseLook, type Look } from './hero.js';
 import { parseGifts } from './gifts.js';
-import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type ForgingRecord, type Item, type MetalId } from './forge.js';
+import { parseArmour } from './armour.js';
+import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type ArmourPlace, type BlueprintId, type ForgeChoice, type ForgingRecord, type Item, type MetalId } from './forge.js';
 import { better } from './smithing.js';
 import { parseJourneys, type JourneyProgress } from './journey.js';
 import { parseRhythmProgress, type RhythmProgress } from './rhythm.js';
@@ -63,6 +64,8 @@ export interface Player {
   patrons?: number[];
   /** Patrons' gifts (gifts.ts): work done in each key, and what's worn. */
   gifts?: { work: Record<string, number>; worn: Partial<Record<'head' | 'chest' | 'arms' | 'legs' | 'cloak', string>> };
+  /** The Forge's armour worn (armour.ts), by place: the blueprint, so the best of it on the rack. */
+  armour?: Partial<Record<ArmourPlace, BlueprintId>>;
   /** The hero's clothes and accessories, from the Market. */
   wardrobe?: Wardrobe;
   /** How the hero looks: chosen at the hero's mirror. */
@@ -138,8 +141,12 @@ function countsFor<K extends string>(data: unknown, keys: readonly K[]): Partial
   return out;
 }
 
-/** Blueprints renamed: the shiv and the utility knife are now the belt knife and the seax. */
-const RENAMED: Record<string, BlueprintId> = { shiv: 'beltknife', utilityknife: 'seax' };
+/**
+ * Blueprints renamed: the shiv and the utility knife are now the belt knife and the seax; armour
+ * left out of the sets (31 December 2026) becomes the nearest piece in the same tier.
+ */
+const RENAMED: Record<string, BlueprintId> = { shiv: 'beltknife', utilityknife: 'seax', nasalhelm: 'skullcap', gorget: 'studdedjerkin', pauldrons: 'breastplate', halfplate: 'fullplate' };
+const renamedArmour = (raw: unknown): unknown => (raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, renamed(v)])) : raw);
 const renamed = (id: unknown): unknown => (typeof id === 'string' && id in RENAMED ? RENAMED[id] : id);
 
 function parsePractice(data: unknown): Player['practice'] {
@@ -233,6 +240,7 @@ export function parseSave(data: unknown): Save {
       ...(typeof p.gems === 'number' && p.gems > 0 ? { gems: Math.floor(p.gems) } : {}),
       ...(typeof p.keyOrders === 'number' && p.keyOrders > 0 ? { keyOrders: Math.floor(p.keyOrders) } : {}),
       ...(parseGifts(p.gifts) ? { gifts: parseGifts(p.gifts)! } : {}),
+      ...(parseArmour(renamedArmour(p.armour)) ? { armour: parseArmour(renamedArmour(p.armour))! } : {}),
       ...(parseWardrobe(p.wardrobe) ? { wardrobe: parseWardrobe(p.wardrobe) } : {}),
       ...(parseLook(p.look) ? { look: parseLook(p.look)! } : {}),
       ...(Array.isArray(p.patrons) ? { patrons: p.patrons.filter((k: unknown) => typeof k === 'number' && [1, -1, 2, -2, 3, -3].includes(k)) } : {}),

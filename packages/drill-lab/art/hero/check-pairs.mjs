@@ -33,6 +33,11 @@ const sheets = {
   ]),
   // Every chest piece over every outfit that isn't a suit (robes take no leg armour, so only the chest).
   'armour-over-outfits': ids((p) => p.slot === 'outfit' && !p.suit).map((o, i) => [look(), { outfit: o, chest: `chest${6 + (i % 6)}-1`, arms: `arms${6 + (i % 6)}-1`, legs: `legs${6 + (i % 6)}-1` }, o]),
+  // The Forge's armour: each set in plain steel, and pieces from different sets and metals together.
+  'forge-armour': [['skullcap', 'studdedjerkin', 'bracers', 'studdedleggings', 'buckler'], ['chaincoif', 'chainshirt', 'mailmittens', 'mailchausses', 'roundshield'], ['spangenhelm', 'scalecoat', 'vambraces', 'scalegreaves', 'heatershield'], ['fullhelm', 'breastplate', 'gauntlets', 'greaves', 'kiteshield'], ['greathelm', 'fullplate', 'championsgauntlets', 'championsgreaves', 'towershield']].flatMap(([h, b, a, l, s]) => [
+    [look({ beard: longBeard }), { head: `ahead-${h}`, chest: `abody-${b}`, arms: `aarms-${a}`, legs: `alegs-${l}`, far: `ashield-${s}`, tints: { head: '#a9b0b8', chest: '#a9b0b8', arms: '#a9b0b8', legs: '#a9b0b8', far: '#a9b0b8' } }, b],
+    [look(), { chest: `abody-${b}`, arms: 'aarms-gauntlets', legs: 'alegs-mailchausses', tints: { chest: '#b87333', arms: '#cfe3f0', legs: '#a9b0b8' } }, `${b}, mixed`],
+  ]),
   // Every cloak with long hair, hood down and up.
   'cloaks-long-hair': ids((p) => p.slot === 'cloak').map((c) => [look({ hair: 'hair3-1' }), { cloak: c }, c]),
 };

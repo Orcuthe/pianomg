@@ -742,6 +742,27 @@ test.describe("KeyQuest's patrons' gifts", () => {
   });
 });
 
+test.describe("KeyQuest's armour", () => {
+  test('forged pieces are worn a piece in each place, mixed across sets, and their defence adds up', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { rackAt(p: Array<[string, string, number]>): void };
+    await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.rackAt([['gauntlets', 'mildsteel', 8], ['chainshirt', 'bronze', 5], ['hauberk', 'bronze', 6]]));
+    await page.click('#toGear');
+    await page.click('[data-wear=gauntlets]');
+    await page.click('[data-wear=chainshirt]');
+    await expect(page.locator('#hero .slot', { hasText: 'Armour' })).toContainText('Defence 13');
+    // The hauberk goes on the body instead of the chain shirt.
+    await page.click('[data-wear=hauberk]');
+    await expect(page.locator('[data-wear=chainshirt]')).toHaveText('Wear');
+    await expect(page.locator('#hero .slot', { hasText: 'Armour' })).toContainText('Defence 14');
+    const save = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
+    expect(save.players[0].armour).toEqual({ arms: 'gauntlets', body: 'hauberk' });
+  });
+});
+
 test.describe("KeyQuest's Mine Rails", () => {
   test('the cart never waits: every note is the pupil\'s, the lantern hides the track ahead, and a slip is counted with the recovery', async ({ page }) => {
     await page.goto(APP);
