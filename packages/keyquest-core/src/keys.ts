@@ -1,6 +1,7 @@
 import type { DrillNote, Random } from '@pianomg/drill-engine';
 import type { Quality } from './forge.js';
 import type { Player } from './players.js';
+import { KEY_ORDER_CHANCE_WITH_GIFTS, patronWeight, setUnfinished } from './gifts.js';
 
 /**
  * The lands, one for each key. KeyQuest never names a key: the music is real, but what it's called
@@ -71,21 +72,28 @@ export function keysReached(player: Player): number[] {
 
 /**
  * Whether the Forger has an order in a key this time, and in which key. Newer keys come up a little
- * more often. A metal of sharps takes only sharp keys, and one of flats only flat keys, so a piece
- * never mixes the two.
+ * more often, and patrons with gifts still to give twice as often; while any has, orders in a key
+ * come up more often too. A metal of sharps takes only sharp keys, and one of flats only flat keys,
+ * so a piece never mixes the two. Pass `chance` to fix how often (tests).
  */
-export function offerKeyOrder(player: Player, random: Random, chance = KEY_ORDER_CHANCE, pool: readonly DrillNote[] = []): number | null {
-  const sharps = pool.some((n) => n.pitch.alter > 0);
-  const flats = pool.some((n) => n.pitch.alter < 0);
-  const keys = keysReached(player).filter((k) => !(sharps && k < 0) && !(flats && k > 0));
-  if (!keys.length || random() >= chance) return null;
-  const weights = keys.map((k) => Math.abs(k));
+export function offerKeyOrder(player: Player, random: Random, chance?: number, pool: readonly DrillNote[] = []): number | null {
+  const keys = keysFor(player, pool);
+  const often = chance ?? (keys.some((k) => setUnfinished(player, k)) ? KEY_ORDER_CHANCE_WITH_GIFTS : KEY_ORDER_CHANCE);
+  if (!keys.length || random() >= often) return null;
+  const weights = keys.map((k) => patronWeight(player, k));
   let r = random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < keys.length; i++) {
     r -= weights[i]!;
     if (r < 0) return keys[i]!;
   }
   return keys[keys.length - 1]!;
+}
+
+/** The keys an order can be in for a metal: sharps only for a metal of sharps, flats only for flats. */
+export function keysFor(player: Player, pool: readonly DrillNote[] = []): number[] {
+  const sharps = pool.some((n) => n.pitch.alter > 0);
+  const flats = pool.some((n) => n.pitch.alter < 0);
+  return keysReached(player).filter((k) => !(sharps && k < 0) && !(flats && k > 0));
 }
 
 /** The extra gold for an order in a key, by how the piece came out. */
@@ -133,9 +141,11 @@ export function meetPatron(player: Player, key: number): void {
 /**
  * Whether a wave comes from one of the lands, and which: once a land's patron has sent orders,
  * every third wave on the roads past the village green comes from a land the pupil knows, turn and
- * turn about. Waves are numbered as ever; a land's wave pays a quarter more gold.
+ * turn about. Waves are numbered as ever; a land's wave pays a quarter more gold. The pupil can
+ * also call out a land's raiders (`called`) for any wave on the roads, to seek that patron's gifts.
  */
-export function waveLand(player: Player, roads: string, wave: number): number {
+export function waveLand(player: Player, roads: string, wave: number, called = 0): number {
+  if (called && roads !== 'green' && keysReached(player).includes(called)) return called;
   const keys = keysReached(player);
   if (!keys.length || roads === 'green' || wave % 3 !== 0) return 0;
   return keys[(wave / 3 - 1) % keys.length]!;
