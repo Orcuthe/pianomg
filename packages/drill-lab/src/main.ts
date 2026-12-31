@@ -1,5 +1,13 @@
 import { poolInKey, DRILL_STYLES, DeckError, NOTE_SETS, parseDeck, type DrillNote, type DrillStyleName, type NoteSetName } from '@pianomg/drill-engine';
 import {
+  WARES,
+  buy,
+  collectEarned,
+  owns,
+  wear,
+  worn,
+  type Slot,
+  type Ware,
   dashBestId,
   keysReached,
   landOf,
@@ -171,6 +179,8 @@ import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
+import { DEFAULT_LOOK, EYE_COLOURS, HAIR_COLOURS, SKIN_TONES, type Look } from '@pianomg/keyquest-core';
+import { drawDoll, loadLibrary, partsIn, type Extras } from './doll.js';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
 import { ROUNDS, beginSpell, charge, costume, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
 import { SpellRun } from './spellrun.js';
@@ -179,7 +189,7 @@ import { SiegeRun } from './siegerun.js';
 import { DrillView, type DrillTheme } from './drillview.js';
 import { ForgeScene, itemPicture, outlinePicture } from './forgeart.js';
 import { INTRO, checklist, forgerPop, forgerSays } from './forger.js';
-import { addBanners, buildVillageMap } from './art.js';
+import { addBanners, artUrl, buildVillageMap } from './art.js';
 import { Inputs } from './inputs.js';
 import { KeyStrip } from './keys.js';
 import { GrandStave } from './stave.js';
@@ -199,7 +209,7 @@ import { SET_NAMES, STYLE_TEXT, debrief, forgedLines, keyName, readinessText } f
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-type Screen = 'players' | 'home' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'tavern' | 'taverndone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
+type Screen = 'players' | 'home' | 'market' | 'mirror' | 'practice' | 'forge' | 'drill' | 'done' | 'forged' | 'gear' | 'siege' | 'siegedone' | 'diag' | 'settings' | 'dash' | 'dashdone' | 'lab' | 'labdone' | 'tavern' | 'taverndone' | 'mine' | 'minedone' | 'yard' | 'yarddone' | 'tower' | 'spelldone' | 'rack' | 'item';
 
 const store = new Store();
 const strip = new KeyStrip($<HTMLCanvasElement>('keys'));
@@ -264,6 +274,8 @@ function show(screen: Screen) {
   if (screen === 'practice') refreshPractice(true);
   if (screen === 'forge') renderForge();
   if (screen === 'gear') renderGear();
+  if (screen === 'market') renderMarket();
+  if (screen === 'mirror') renderMirror();
   if (screen === 'siege') renderSiege();
   if (screen === 'dash') renderDash();
   if (screen === 'lab') renderLab();
@@ -376,9 +388,16 @@ function renderHome() {
   const { weapon, armour } = bestGear(player);
   const count = player.inventory.length;
   $('gearSummary').textContent =
-    count === 0
-      ? 'Nothing forged yet.'
-      : `${count} ${count === 1 ? 'item' : 'items'}.` + (weapon ? ` Best weapon: ${weapon.name}.` : '') + (armour ? ` Best armour: ${armour.name}.` : '');
+    `In ${aOrThe(worn(player, 'outfit')!.name)}.` +
+    (count === 0 ? '' : ` ${count} ${count === 1 ? 'thing' : 'things'} forged.`) +
+    (weapon ? ` Best weapon: ${weapon.name}.` : '') +
+    (armour ? ` Best armour: ${armour.name}.` : '');
+  // Anything newly earned waits at the Market.
+  const earned = collectEarned(player);
+  if (earned.length) store.persist();
+  $('marketSummary').textContent = earned.length
+    ? `Earned, waiting for you: ${earned.map((w) => w.name).join(' and ')}!`
+    : 'Clothes and trinkets for your hero.';
   showIndicator();
 }
 $('inputChip').addEventListener('click', () => show('settings'));
@@ -649,6 +668,7 @@ $('toForge').addEventListener('click', () => show('forge'));
 buildVillageMap(document.querySelector('#homeScreen .village')!);
 addBanners();
 $('toGear').addEventListener('click', () => show('gear'));
+$('toMarket').addEventListener('click', () => show('market'));
 $('toDefend').addEventListener('click', () => show('siege'));
 $('toPractice').addEventListener('click', () => show('practice'));
 
@@ -2478,6 +2498,7 @@ function renderGear() {
   if (!player) return show('players');
   const items = inventoryNewestFirst(player);
   const { weapon, armour } = bestGear(player);
+  drawHero(player, weapon, armour);
   $('gearEmpty').hidden = items.length > 0;
   $('gearPurse').textContent =
     `Gold: ${player.gold}.` +
@@ -2498,6 +2519,262 @@ function renderGear() {
       return card;
     }),
   );
+}
+
+/** An outfit's name inside a sentence: "a villager's tunic", "noble finery". */
+function aOrThe(name: string): string {
+  const lower = name.charAt(0).toLowerCase() + name.slice(1);
+  return /'s /.test(name) ? `a ${lower}` : lower;
+}
+
+/** A picture from the art folder, or the fallback while it's still to be made. */
+function warePicture(name: string, fallback: string | Node): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'pic';
+  const img = document.createElement('img');
+  img.src = artUrl(name);
+  img.alt = '';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    // Until its picture is made: a small stand-in, not a large empty frame.
+    box.classList.remove('tall');
+    box.classList.add('missing');
+    box.replaceChildren(fallback);
+  });
+  box.append(img);
+  return box;
+}
+
+/** A plain figure, standing in for the hero until the painted outfits exist. */
+const HERO_OUTLINE =
+  '<svg viewBox="0 0 60 120" aria-hidden="true"><circle cx="30" cy="16" r="11" fill="#6b5a44"/><path d="M14 36 q16-8 32 0 l4 44 h-10 l-2 36 h-8 l-0 -30 h-0 l-0 30 h-8 l-2-36 h-10z" fill="#6b5a44"/></svg>';
+
+const SLOT_NAMES: Record<Exclude<Slot, 'outfit'>, string> = { bag: 'Bag', trinket: 'Trinket', light: 'Light' };
+const SLOT_ICONS: Record<Exclude<Slot, 'outfit'>, string> = { bag: '🎒', trinket: '🔮', light: '🏮' };
+
+/** What the hero wears over their own clothes, from the Market. */
+function extrasOf(player: NonNullable<typeof store.player>): Extras {
+  const look = (s: Slot) => worn(player, s)?.look;
+  const light = look('light');
+  return { outfit: look('outfit'), back: look('bag'), far: light };
+}
+
+/** A canvas showing the hero, with a plain outline if the pictures can't be had. */
+function dollFigure(look: Look, extras: Extras, alt: string): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'doll';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', alt);
+  void drawDoll(canvas, look, extras).then((ok) => {
+    if (!ok) canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'outline', innerHTML: HERO_OUTLINE }));
+  });
+  return canvas;
+}
+
+/** The hero: the outfit worn, and beside it the best forged weapon and armour and the accessories. */
+function drawHero(player: NonNullable<typeof store.player>, weapon: ReturnType<typeof bestGear>['weapon'], armour: ReturnType<typeof bestGear>['armour']) {
+  const outfit = worn(player, 'outfit')!;
+  const figure = document.createElement('figure');
+  figure.className = 'figure';
+  const img = dollFigure(player.look ?? DEFAULT_LOOK, extrasOf(player), `${player.name}'s hero in ${aOrThe(outfit.name)}`);
+  const caption = Object.assign(document.createElement('figcaption'), { textContent: outfit.name });
+  const mirror = Object.assign(document.createElement('button'), { type: 'button', className: 'small mirrorOpen', textContent: 'Change how you look' });
+  mirror.id = 'toMirror';
+  mirror.addEventListener('click', () => show('mirror'));
+  figure.append(img, caption);
+  const slot = (label: string, name: string | null, pic: Node | string) => {
+    const el = document.createElement('div');
+    el.className = 'slot';
+    let box: Node;
+    if (pic instanceof HTMLElement && pic.classList.contains('pic')) box = pic;
+    else {
+      const b = document.createElement('div');
+      b.className = 'pic';
+      if (typeof pic === 'string') b.innerHTML = pic;
+      else b.append(pic);
+      box = b;
+    }
+    el.append(box, Object.assign(document.createElement('strong'), { textContent: name ?? 'Empty' }), Object.assign(document.createElement('span'), { textContent: label }));
+    return el;
+  };
+  const slots = document.createElement('div');
+  slots.className = 'slots';
+  slots.append(
+    slot('Weapon', weapon?.name ?? null, weapon ? itemPicture(weapon) : '⚔️'),
+    slot('Armour', armour?.name ?? null, armour ? itemPicture(armour) : '🛡️'),
+    ...(['bag', 'trinket', 'light'] as const).map((s) => {
+      const w = worn(player, s);
+      return slot(SLOT_NAMES[s], w?.name ?? null, w ? warePicture(w.art, SLOT_ICONS[s]) : SLOT_ICONS[s]);
+    }),
+  );
+  const side = document.createElement('div');
+  side.className = 'side';
+  side.append(figure, mirror);
+  $('hero').replaceChildren(side, slots);
+}
+
+// ---- The mirror: how the hero looks ----
+type Picker = { label: string; key: 'face' | 'hair' | 'beard' | 'mark' | 'top' | 'bottoms' | 'feet'; slot: string; none?: string };
+const PICKERS: readonly Picker[] = [
+  { label: 'Face', key: 'face', slot: 'face', none: 'Your own' },
+  { label: 'Hair', key: 'hair', slot: 'hair', none: 'None' },
+  { label: 'Beard', key: 'beard', slot: 'beard', none: 'None' },
+  { label: 'Mark', key: 'mark', slot: 'mark', none: 'None' },
+  { label: 'Top', key: 'top', slot: 'top' },
+  { label: 'Bottoms', key: 'bottoms', slot: 'bottoms' },
+  { label: 'Boots', key: 'feet', slot: 'feet', none: 'Bare feet' },
+];
+const SWATCHES = [
+  { label: 'Skin', key: 'skin', colours: SKIN_TONES },
+  { label: 'Hair colour', key: 'hairColour', colours: HAIR_COLOURS },
+  { label: 'Eyes', key: 'eyes', colours: EYE_COLOURS },
+] as const;
+
+let mirrorCanvas: HTMLCanvasElement | null = null;
+async function renderMirror() {
+  const player = store.player;
+  if (!player) return show('players');
+  const lib = await loadLibrary();
+  const look: Look = (player.look ??= { ...DEFAULT_LOOK });
+  mirrorCanvas ??= Object.assign(document.createElement('canvas'), { className: 'doll' });
+  mirrorCanvas.setAttribute('role', 'img');
+  mirrorCanvas.setAttribute('aria-label', `${player.name}'s hero`);
+  const redraw = () => void drawDoll(mirrorCanvas!, look);
+  $('mirrorFigure').replaceChildren(mirrorCanvas);
+  redraw();
+  if (!lib) {
+    $('mirrorControls').textContent = 'The pictures for your hero are missing.';
+    return;
+  }
+  const rows: HTMLElement[] = [];
+  for (const p of PICKERS) {
+    const options: (string | null)[] = [...(p.none ? [null] : []), ...partsIn(lib, p.slot)];
+    if (options.length < 2) continue;
+    const row = document.createElement('div');
+    row.className = 'pick';
+    const value = document.createElement('span');
+    const say = () => {
+      const i = Math.max(0, options.indexOf(look[p.key]));
+      value.textContent = options[i] === null ? p.none! : `${p.none ? i : i + 1} of ${options.length - (p.none ? 1 : 0)}`;
+    };
+    const step = (by: number) => () => {
+      const i = Math.max(0, options.indexOf(look[p.key]));
+      (look as unknown as Record<string, string | null>)[p.key] = options[(i + by + options.length) % options.length]!;
+      say();
+      redraw();
+    };
+    const prev = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: '‹' });
+    const next = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: '›' });
+    prev.setAttribute('aria-label', `Previous ${p.label.toLowerCase()}`);
+    next.setAttribute('aria-label', `Next ${p.label.toLowerCase()}`);
+    prev.dataset.pick = `${p.key}-prev`;
+    next.dataset.pick = `${p.key}-next`;
+    prev.addEventListener('click', step(-1));
+    next.addEventListener('click', step(1));
+    say();
+    row.append(Object.assign(document.createElement('strong'), { textContent: p.label }), prev, value, next);
+    rows.push(row);
+  }
+  for (const sw of SWATCHES) {
+    const row = document.createElement('div');
+    row.className = 'swatches';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', sw.label);
+    const buttons = sw.colours.map((c, i) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button' });
+      b.style.background = c;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', `${sw.label} ${i + 1}`);
+      b.addEventListener('click', () => {
+        look[sw.key] = c;
+        for (const o of buttons) o.setAttribute('aria-checked', String(o === b));
+        redraw();
+      });
+      b.setAttribute('aria-checked', String(look[sw.key] === c));
+      return b;
+    });
+    row.append(Object.assign(document.createElement('strong'), { textContent: sw.label }), ...buttons);
+    rows.push(row);
+  }
+  $('mirrorControls').replaceChildren(...rows);
+}
+
+$('mirrorSurprise').addEventListener('click', async () => {
+  const player = store.player;
+  const lib = await loadLibrary();
+  if (!player || !lib) return;
+  const any = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]!;
+  const maybe = (slot: string, chance: number) => (Math.random() < chance ? any(partsIn(lib, slot)) : null);
+  player.look = {
+    face: maybe('face', 0.7),
+    hair: maybe('hair', 0.95),
+    hairColour: any(HAIR_COLOURS.slice(0, 9)),
+    beard: maybe('beard', 0.15),
+    mark: maybe('mark', 0.25),
+    skin: any(SKIN_TONES),
+    eyes: any(EYE_COLOURS),
+    top: any(partsIn(lib, 'top')),
+    bottoms: any(partsIn(lib, 'bottoms')),
+    feet: maybe('feet', 0.85),
+  };
+  void renderMirror();
+});
+$('mirrorDone').addEventListener('click', () => {
+  store.persist();
+  show('gear');
+});
+
+// ---- The Market: clothes and trinkets for the hero ----
+function renderMarket() {
+  const player = store.player;
+  if (!player) return show('players');
+  const earned = collectEarned(player);
+  if (earned.length) store.persist();
+  $('marketNews').hidden = !earned.length;
+  $('marketNews').textContent = earned.length ? `You've earned ${earned.map((w) => aOrThe(w.name)).join(' and ')}! It's yours to wear.` : '';
+  $('marketPurse').textContent = `You have ${player.gold} gold. Everything here is for looks.`;
+  const card = (w: Ware) => {
+    const el = document.createElement('article');
+    const wearing = worn(player, w.slot)?.id === w.id;
+    if (wearing) el.className = 'wearing';
+    let pic: HTMLElement;
+    if (w.slot === 'outfit') {
+      pic = Object.assign(document.createElement('div'), { className: 'pic tall' });
+      pic.append(dollFigure(player.look ?? DEFAULT_LOOK, { outfit: w.look }, `Your hero in ${aOrThe(w.name)}`));
+    } else pic = warePicture(w.art, SLOT_ICONS[w.slot as Exclude<Slot, 'outfit'>]);
+    const line = document.createElement('span');
+    const btn = document.createElement('button');
+    btn.dataset.ware = w.id;
+    if (owns(player, w.id)) {
+      line.textContent = wearing ? 'Wearing' : 'Yours';
+      btn.textContent = wearing ? (w.slot === 'outfit' ? 'Wearing' : 'Take off') : 'Wear';
+      btn.disabled = wearing && w.slot === 'outfit';
+      btn.addEventListener('click', () => {
+        wear(player, w.id);
+        store.persist();
+        renderMarket();
+      });
+    } else if (w.price !== undefined) {
+      const short = w.price - player.gold;
+      line.textContent = `${w.price} gold`;
+      btn.textContent = short > 0 ? `${short} more gold` : `Buy for ${w.price} gold`;
+      btn.disabled = short > 0;
+      btn.addEventListener('click', () => {
+        if (buy(player, w.id) === 'bought') {
+          store.persist();
+          renderMarket();
+          $('purse').textContent = `${player.gold} gold`;
+        }
+      });
+    } else {
+      line.textContent = w.earned?.how ?? '';
+    }
+    el.append(pic, Object.assign(document.createElement('strong'), { textContent: w.name }), line);
+    if (btn.textContent) el.append(btn);
+    return el;
+  };
+  $('tailor').replaceChildren(...WARES.filter((w) => w.slot === 'outfit').map(card));
+  $('trinkets').replaceChildren(...WARES.filter((w) => w.slot !== 'outfit').map(card));
 }
 
 // ---- Drill screen ----
@@ -2538,6 +2815,12 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
     if (!p) return;
     if (!p.found.includes('silver')) p.found.push('silver');
     p.keyOrders = orders;
+    store.persist();
+  },
+  /** Give the pupil this much gold (for automated tests). */
+  goldAt: (gold: number) => {
+    if (!store.player) return;
+    store.player.gold = gold;
     store.persist();
   },
   /** Put the pupil past this many waves on a road (for automated tests). */

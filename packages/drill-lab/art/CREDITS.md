@@ -28,6 +28,7 @@ been made.
 | Group | Files |
 | --- | --- |
 | The village | village (the whole village in one picture), village-wall-1 to village-wall-4 (the Golem Yard's wall as it grows) |
+| The hero | hero-villager (the first outfit; more to come) |
 | Places (backdrops) | place-forge, place-tower-study, place-lab, place-golemyard, place-minerails, place-observatory, place-roost, place-tavern, place-mill, place-market |
 | Quest settings | setting-forest, setting-sea, setting-mountains, setting-ruins |
 | Characters | char-forger, char-mage, char-alchemist, char-captain, char-mineforeman, char-golem, char-starreader, char-dragonkeeper, char-guide, char-boatman, char-lamplighter, char-runekeeper, char-creature, char-stonewright, char-bandleader, char-miller |
@@ -51,3 +52,7 @@ pictures load as needed rather than making the page bigger. `src/art.ts` puts th
 If a picture can't be loaded, the game carries on as before.
 
 `village.webp` is the whole village in one picture (December 2026), made with the same tool; the places on the map are boxes over it, set in `src/art.ts`.
+
+`hero/` is the hero's picture library (December 2026), made by Sam with the same tool as sheets of
+interchangeable pieces on one bald figure; `hero/build.py` and the scripts beside it cut them into the
+layers in `hero/parts`, listed in `hero/hero.json`, which `src/doll.ts` puts together and colours.

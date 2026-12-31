@@ -1,3 +1,5 @@
+import { parseWardrobe, type Wardrobe } from './market.js';
+import { parseLook, type Look } from './hero.js';
 import { BLUEPRINTS, METALS, blueprint, ingotCost, isBlueprint, isMetal, itemName, nextToPiece, scrapCost, type BlueprintId, type ForgeChoice, type ForgingRecord, type Item, type MetalId } from './forge.js';
 import { better } from './smithing.js';
 import { parseJourneys, type JourneyProgress } from './journey.js';
@@ -58,6 +60,10 @@ export interface Player {
   keyOrders?: number;
   /** Patrons met at the Forge (by key): their mark has been explained. */
   patrons?: number[];
+  /** The hero's clothes and accessories, from the Market. */
+  wardrobe?: Wardrobe;
+  /** How the hero looks: chosen at the hero's mirror. */
+  look?: Look;
   /** Every hot forging, kept when pieces are sold or smelted. */
   history: ForgingRecord[];
   /** Passing practices at the Forge: by metal, and the items practised perfectly. */
@@ -223,6 +229,8 @@ export function parseSave(data: unknown): Save {
       ...(typeof p.ore === 'number' && p.ore > 0 ? { ore: Math.floor(p.ore) } : {}),
       ...(typeof p.gems === 'number' && p.gems > 0 ? { gems: Math.floor(p.gems) } : {}),
       ...(typeof p.keyOrders === 'number' && p.keyOrders > 0 ? { keyOrders: Math.floor(p.keyOrders) } : {}),
+      ...(parseWardrobe(p.wardrobe) ? { wardrobe: parseWardrobe(p.wardrobe) } : {}),
+      ...(parseLook(p.look) ? { look: parseLook(p.look)! } : {}),
       ...(Array.isArray(p.patrons) ? { patrons: p.patrons.filter((k: unknown) => typeof k === 'number' && [1, -1, 2, -2, 3, -3].includes(k)) } : {}),
       practice: parsePractice(p.practice),
       history: parseHistory(p.history),
