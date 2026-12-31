@@ -8,7 +8,7 @@ import { artUrl } from './art.js';
 // Bundled in, so it's there even where the page can't fetch files (opened from the disk).
 import HERO from '../art/hero/hero.json';
 
-type Kind = 'paint' | 'skin' | 'iris' | 'hair' | 'under';
+type Kind = 'paint' | 'skin' | 'iris' | 'hair' | 'under' | 'metal';
 interface Layer {
   f: string;
   x: number;
@@ -62,8 +62,10 @@ export interface Extras {
   back?: string;
   near?: string;
   far?: string;
+  /** The colour of each forged piece's metal, by where it's drawn ('chest', 'arms', 'legs', 'far'…). */
+  tints?: Partial<Record<string, string>>;
 }
-export type Place = keyof Extras;
+export type Place = Exclude<keyof Extras, 'tints'>;
 
 /** Why something came off when something else went on. */
 export type Because = 'both hands' | 'suit' | 'long';
@@ -176,6 +178,17 @@ export function tint(px: Uint8ClampedArray, kind: Kind, to: readonly [number, nu
       px[i] = l * tr;
       px[i + 1] = l * tg;
       px[i + 2] = l * tb;
+    } else if (kind === 'metal') {
+      // The plain grey steel, in the metal's colour: its shading kept, highlights towards white.
+      // Coloured parts (leather, straps) keep their colours.
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      if ((mx - mn) / (mx + 1e-6) > 0.16) continue;
+      const l = (r + g + b) / 765;
+      for (let j = 0; j < 3; j++) {
+        const t = to[j]!;
+        px[i + j] = l < 0.62 ? (t * l) / 0.62 : t + (255 - t) * ((l - 0.62) / 0.38) * 0.75;
+      }
     } else if (kind === 'hair') {
       // The brown of the hair, and its pale shine; beads, ribbons and leaves keep their colours.
       const mx = Math.max(r, g, b);
@@ -245,13 +258,14 @@ export async function drawDoll(canvas: HTMLCanvasElement, look: Look, extras: Ex
   const g = canvas.getContext('2d')!;
   g.clearRect(0, 0, lib.width, lib.height);
   const covering = lib.parts[parts.get('outfit') ?? parts.get('top') ?? '']?.tone;
-  const colourOf = (k: Kind) => (k === 'skin' ? look.skin : k === 'iris' ? look.eyes : k === 'hair' ? look.hairColour : k === 'under' && covering ? hex(covering) : null);
+  const colourOf = (k: Kind, slot = '') =>
+    k === 'skin' ? look.skin : k === 'iris' ? look.eyes : k === 'hair' ? look.hairColour : k === 'under' && covering ? hex(covering) : k === 'metal' ? (extras.tints?.[slot] ?? null) : null;
   const baseOf = (k: Kind) => (k === 'under' ? (lib.parts.base?.grey ?? [187, 181, 175]) : lib.skin);
   const shod = parts.has('feet') || parts.has('legs') || (parts.has('outfit') && !OWN_FEET.has(parts.get('outfit')!));
   const put = (i: number) => {
     const img = imgs[i];
-    const { l } = layers[i]!;
-    if (img) g.drawImage(paint(img, l.f, l.k, colourOf(l.k), baseOf(l.k)), l.x, l.y);
+    const { l, slot } = layers[i]!;
+    if (img) g.drawImage(paint(img, l.f, l.k, colourOf(l.k, slot), baseOf(l.k)), l.x, l.y);
   };
   // What hangs behind the body first (a pack, the back of long hair), then the rest in order.
   layers.forEach(({ l }, i) => l.z === 'behind' && put(i));

@@ -74,6 +74,13 @@ SHEETS = {
     'arms': ('arms', 'paint'),
     'legs': ('legs', 'paint'),
     'cloak': ('cloak', 'paint'),
+    # The Forge's armour (3×2 full figures, one sheet a tier), named by blueprint: plain grey, so
+    # coloured for the metal it's forged in.
+    'ahead': ('head', 'metal'),
+    'abody': ('chest', 'metal'),
+    'aarms': ('arms', 'metal'),
+    'alegs': ('legs', 'metal'),
+    'ashield': ('far', 'metal'),
 }
 # Styles that keep their own colour however the hair is coloured (flame hair).
 KEEP_COLOUR = {'hair7-2'}
@@ -139,7 +146,7 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
-CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5', 'hat1', 'hat2', 'hat3', 'hat4', 'hat5', 'hat6', 'hat7', 'hat8', 'hat9', 'hat10', 'hat11'}  # sheets cut against their own bare cell: nothing beneath to take out
+CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5', 'hat1', 'hat2', 'hat3', 'hat4', 'hat5', 'hat6', 'hat7', 'hat8', 'hat9', 'hat10', 'hat11', 'ahead'}  # sheets cut against their own bare cell: nothing beneath to take out
 CHIN = 0.262  # the chin, as a fraction of the picture's height
 SHEET_BG = np.array([248, 244, 233.0])
 SKIN_OF_BODY = [216, 157, 123]

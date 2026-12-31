@@ -11,6 +11,7 @@ export * from './journey.js';
 export * from './mine.js';
 export * from './keys.js';
 export * from './gifts.js';
+export * from './armour.js';
 export * from './market.js';
 export * from './hero.js';
 export * from './rhythm.js';

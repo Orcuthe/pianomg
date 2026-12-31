@@ -18,6 +18,13 @@ import {
   offerKeyOrder,
   recordKeyOrder,
   recordKeyWork,
+  itemName,
+  armourWorn,
+  armourColour,
+  defence,
+  isWorn,
+  placeOf,
+  wearArmour,
   giftWords,
   giftsHad,
   giftsWorn,
@@ -401,7 +408,8 @@ function renderHome() {
     `In ${aOrThe(worn(player, 'outfit')!.name)}.` +
     (count === 0 ? '' : ` ${count} ${count === 1 ? 'thing' : 'things'} forged.`) +
     (weapon ? ` Best weapon: ${weapon.name}.` : '') +
-    (armour ? ` Best armour: ${armour.name}.` : '');
+    (armour ? ` Best armour: ${armour.name}.` : '') +
+    (defence(player) ? ` Defence ${defence(player)}.` : '');
   // Anything newly earned waits at the Market.
   const earned = collectEarned(player);
   if (earned.length) store.persist();
@@ -2577,6 +2585,19 @@ function renderGear() {
       stat.textContent =
         `${kind === 'weapon' ? 'Attack' : 'Defence'} ${item.power}` + (item.id === weapon?.id ? ' · best weapon' : item.id === armour?.id ? ' · best armour' : '');
       card.append(name, stat);
+      // Armour is worn a piece in each place, mixed across sets.
+      if (placeOf(item)) {
+        const on = isWorn(player, item);
+        if (on) card.classList.add('wearing');
+        const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: on ? 'Take off' : 'Wear' });
+        btn.dataset.wear = item.blueprint;
+        btn.addEventListener('click', () => {
+          wearArmour(player, item, !on);
+          store.persist();
+          renderGear();
+        });
+        card.append(btn);
+      }
       return card;
     }),
   );
@@ -2618,8 +2639,26 @@ function extrasOf(player: NonNullable<typeof store.player>): Extras {
   const look = (s: Slot) => worn(player, s)?.look;
   const light = look('light');
   const gifts = Object.fromEntries(Object.entries(giftsWorn(player)).map(([place, id]) => [place, giftById(id)!.look]));
-  return { outfit: look('outfit'), back: look('bag'), far: light, ...gifts };
+  // The Forge's armour, in its metal's colour (a piece without a picture yet isn't drawn).
+  const forged: Extras = {};
+  const tints: Record<string, string> = {};
+  for (const [place, item] of Object.entries(armourWorn(player))) {
+    const where = ARMOUR_DRAWN[place as keyof typeof ARMOUR_DRAWN];
+    const part = `${where.prefix}-${item!.blueprint}`;
+    if (!HERO_LIBRARY.parts[part]) continue;
+    forged[where.slot] = part;
+    tints[where.slot] = armourColour(item!);
+  }
+  return { outfit: look('outfit'), back: look('bag'), far: light, ...gifts, ...forged, tints };
 }
+/** Where each place's forged armour is drawn, and its pictures' names (art/hero: "abody-hauberk"). */
+const ARMOUR_DRAWN = {
+  head: { slot: 'head', prefix: 'ahead' },
+  body: { slot: 'chest', prefix: 'abody' },
+  arms: { slot: 'arms', prefix: 'aarms' },
+  legs: { slot: 'legs', prefix: 'alegs' },
+  shield: { slot: 'far', prefix: 'ashield' },
+} as const;
 
 /** A canvas showing the hero, with a plain outline if the pictures can't be had. */
 function dollFigure(look: Look, extras: Extras, alt: string): HTMLCanvasElement {
@@ -2663,7 +2702,7 @@ function drawHero(player: NonNullable<typeof store.player>, weapon: ReturnType<t
   slots.className = 'slots';
   slots.append(
     slot('Weapon', weapon?.name ?? null, weapon ? itemPicture(weapon) : '⚔️'),
-    slot('Armour', armour?.name ?? null, armour ? itemPicture(armour) : '🛡️'),
+    slot('Armour', Object.keys(armourWorn(player)).length ? `Defence ${defence(player)}` : null, armour ? itemPicture(armour) : '🛡️'),
     ...(['bag', 'trinket', 'light'] as const).map((s) => {
       const w = worn(player, s);
       return slot(SLOT_NAMES[s], w?.name ?? null, w ? warePicture(w.art, SLOT_ICONS[s]) : SLOT_ICONS[s]);
@@ -2781,9 +2820,12 @@ async function renderMirror() {
       const i = Math.max(0, options.indexOf(current()));
       const id = options[(i + by + options.length) % options.length]!;
       const was = current();
+      const forgedBefore = Object.values(armourWorn(player)).map((i) => i!);
       if (id) wearGift(player, id);
       else if (was) wearGift(player, was, false);
       const off = id ? takeOffClashes(player, place) : [];
+      // A forged piece in the same place comes off for the gift.
+      for (const i of forgedBefore) if (!isWorn(player, i)) off.unshift(`Took off your ${i.name.charAt(0).toLowerCase() + i.name.slice(1)}.`);
       note.hidden = !off.length;
       note.textContent = off.join(' ');
       say();
@@ -2944,6 +2986,16 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
   tavern: () => tavern.upcoming,
   /** The Mine Rails' notes still to come, and when each is due on the page clock. */
   mine: () => mineRun.upcoming,
+  /** Put forged pieces on the pupil's rack (for automated tests). */
+  rackAt: (pieces: Array<[BlueprintId, MetalId, number]>) => {
+    const p = store.player;
+    if (!p) return;
+    for (const [blueprint, metal, power] of pieces) {
+      const item = { id: `t-${blueprint}`, blueprint, metal, quality: 'fine' as const, edge: null, power, made: Date.now(), darkQuench: false, hot: true, accuracy: 1, typicalReaction: null };
+      p.inventory.push({ ...item, name: itemName(item) });
+    }
+    store.persist();
+  },
   /** Ready the pupil to forge an item for real, with silver found (for automated tests). */
   forgeAt: (blueprint: BlueprintId, metal: MetalId) => {
     const p = store.player;

@@ -112,7 +112,12 @@ export function wearGift(player: Player, id: string, on = true): void {
   const g = giftById(id);
   if (!g) return;
   const gifts = (player.gifts ??= { work: {}, worn: {} });
-  if (on) gifts.worn[g.place] = id;
+  if (on) {
+    gifts.worn[g.place] = id;
+    // A forged piece in the same place comes off (armour.ts).
+    const place = ({ head: 'head', chest: 'body', arms: 'arms', legs: 'legs' } as const)[g.place as 'head'];
+    if (place && player.armour?.[place]) delete player.armour[place];
+  }
   else if (gifts.worn[g.place] === id) delete gifts.worn[g.place];
 }
 
