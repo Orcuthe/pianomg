@@ -58,3 +58,11 @@ describe('the hero’s layers', () => {
     expect([...px.subarray(8, 11)]).toEqual([40, 120, 200]);
   });
 });
+
+describe('weapons in the hero’s hand', () => {
+  it('has a picture for every Forge weapon', async () => {
+    const { WEAPONS } = await import('@pianomg/keyquest-core');
+    const { WEAPON_PICTURE } = await import('../src/weapons.js');
+    for (const w of WEAPONS) expect(lib.parts[WEAPON_PICTURE[w.id]!], w.id).toBeDefined();
+  });
+});

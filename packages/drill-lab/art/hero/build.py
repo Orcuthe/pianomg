@@ -63,9 +63,10 @@ SHEETS = {
     'mark5': ('mark', 'paint'),
     'hat': ('head', 'paint'),
     'outfits': ('outfit', 'paint'),
-    'weapons': ('near', 'paint'),
-    'wtest': ('near', 'paint'),
-    'w4x2': ('near', 'paint'),
+    # Weapons, held: drawn in plain grey steel, coloured for the metal they're forged in.
+    'weapons': ('near', 'metal'),
+    'wtest': ('near', 'metal'),
+    'w4x2': ('near', 'metal'),
     'shields': ('far', 'paint'),
     'items': ('far', 'paint'),
     # Patron sets (3×2 full figures: bare, chest armour, arm and leg armour, cloak hood down, hood up);
@@ -76,6 +77,12 @@ SHEETS = {
     'cloak': ('cloak', 'paint'),
     # The Forge's armour (3×2 full figures, one sheet a tier), named by blueprint: plain grey, so
     # coloured for the metal it's forged in.
+    # Spirit sets (3×2 full figures: bare, vest, arm guards, leg guards, mantle hood down, hood up),
+    # one an animal: 1 wolf, 2 bear, 3 lion, 4 stag. The face inside the hood stays the hero's own.
+    'schest': ('chest', 'paint'),
+    'sarms': ('arms', 'paint'),
+    'slegs': ('legs', 'paint'),
+    'scloak': ('cloak', 'paint'),
     # Older faces with expressions (sheets/faces.py: the face inside the head's outline, its irises
     # apart for the eye colour).
     'faces': ('face', 'paint'),
@@ -412,6 +419,9 @@ def main(cut: Path, sheets: Path, out: Path):
     # From the sheets.
     for p in sorted(sheets.glob('*.png')):
         stem = p.stem
+        # The first weapons sheet (weapons drawn alone, without a hand) cut badly: left out.
+        if stem.startswith('weapons1-'):
+            continue
         # (A sheet's bare cell, written for checking how it was placed, isn't a piece.)
         if stem.endswith('-behind') or stem.endswith('-skin') or stem.endswith('-iris') or stem.endswith('-bare'):
             continue
