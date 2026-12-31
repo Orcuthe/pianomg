@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK, WARES } from '@pianomg/keyquest-core';
 import HERO from '../art/hero/hero.json';
-import { partsFor, partsIn, tint, type Library } from '../src/doll.js';
+import { fitTogether, partsFor, partsIn, tint, type Library } from '../src/doll.js';
 
 const lib = HERO as unknown as Library;
 
@@ -27,6 +27,24 @@ describe('the hero’s layers', () => {
     const p = partsFor(lib, DEFAULT_LOOK, { far: 'hat1-3' });
     expect(p.get('head')).toBe('hat1-3');
     expect(p.has('hair')).toBe(false);
+  });
+  it('puts down what the newest thing can’t be worn with, and says why', () => {
+    const two = Object.keys(lib.parts).find((id) => lib.parts[id]!.twoHanded)!;
+    const shield = 'shields1-1';
+    expect(fitTogether(lib, { near: two, far: shield }, 'near')).toEqual({ worn: { near: two }, off: [{ place: 'far', id: shield, by: two, because: 'both hands' }] });
+    expect(fitTogether(lib, { near: two, far: shield }, 'far').worn).toEqual({ far: shield });
+    const suit = Object.keys(lib.parts).find((id) => lib.parts[id]!.suit)!;
+    expect(fitTogether(lib, { outfit: suit, chest: 'x' }, 'chest').worn).toEqual({ chest: 'x' });
+    const robe = Object.keys(lib.parts).find((id) => lib.parts[id]!.long)!;
+    expect(fitTogether(lib, { outfit: robe, limbs: 'y' }, 'outfit').off[0]!.because).toBe('long');
+  });
+  it('hides the beard in a closed helm, and the hair under a hood', () => {
+    const closed = Object.keys(lib.parts).find((id) => lib.parts[id]!.coversChin)!;
+    expect(partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard3-1' }, { head: closed }).has('beard')).toBe(false);
+    const hooded = { ...lib, parts: { ...lib.parts, up: { slot: 'cloak', layers: [], hoodDown: 'down' }, down: { slot: 'cloak', layers: [] } } } as Library;
+    expect(partsFor(hooded, DEFAULT_LOOK, { cloak: 'up' }).has('hair')).toBe(false);
+    const withHat = partsFor(hooded, DEFAULT_LOOK, { cloak: 'up', head: 'hat1-2' });
+    expect(withHat.get('cloak')).toBe('down');
   });
   it('colours skin and hair, leaving other colours in the hair alone', () => {
     const px = new Uint8ClampedArray([216, 157, 123, 255, 120, 80, 40, 255, 40, 120, 200, 255]);

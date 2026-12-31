@@ -445,6 +445,12 @@ def main(cut: Path, sheets: Path, out: Path):
 
     # Where the feet begin: footwear hides the bare feet below this line.
     ankle = min((L['y'] for n, P in parts.items() if P['slot'] == 'feet' for L in P['layers']), default=CH)
+    # What each piece covers or needs (art/hero/labels.json): see src/doll.ts, fitTogether.
+    labels = json.loads((Path(__file__).parent / 'labels.json').read_text())
+    for lab, ids in labels.items():
+        for i in ids:
+            if i in parts:
+                parts[i][lab] = True
     manifest = {'width': CW, 'height': CH, 'skin': man['skin'], 'ankle': ankle, 'parts': parts}
     (out / 'hero.json').write_text(json.dumps(manifest, separators=(',', ':')))
     size = sum(f.stat().st_size for f in parts_dir.glob('*.webp'))

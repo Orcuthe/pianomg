@@ -23,6 +23,16 @@ export interface Part {
   tone?: [number, number, number];
   /** A hat that leaves the hair showing (a crown, a circlet, goggles). */
   keepHair?: boolean;
+  /** A helm that closes over the chin: the beard is hidden. */
+  coversChin?: boolean;
+  /** A robe or gown down to the feet: no leg armour with it. */
+  long?: boolean;
+  /** A whole suit of armour: clothes and armour in one, so no armour over it. */
+  suit?: boolean;
+  /** A weapon held in both hands: nothing in the other hand. */
+  twoHanded?: boolean;
+  /** A hooded cloak, hood up: the same cloak with its hood down, worn when there's a hat or helm. */
+  hoodDown?: string;
   /** The body's: the vest's grey, as painted. */
   grey?: [number, number, number];
 }
@@ -36,17 +46,66 @@ export interface Library {
   parts: Record<string, Part>;
 }
 
-/** What's worn over the look: parts from the Market (or later, the Forge). */
+/**
+ * What's worn over the look, by where it's worn: from the Market (an outfit, a hat, a cloak, a bag,
+ * something held) or the Forge (armour, a helm, a weapon, a shield). One thing in each place.
+ */
 export interface Extras {
+  /** Clothes in one: worn instead of the everyday top, bottoms and boots. */
   outfit?: string;
+  /** Armour over the clothes: the chest piece, and the arm and leg pieces. */
+  chest?: string;
+  limbs?: string;
+  cloak?: string;
   head?: string;
   back?: string;
   near?: string;
   far?: string;
 }
+export type Place = keyof Extras;
+
+/** Why something came off when something else went on. */
+export type Because = 'both hands' | 'suit' | 'long';
+export interface Off {
+  place: Place;
+  id: string;
+  /** What went on. */
+  by: string;
+  because: Because;
+}
+
+/**
+ * Wearing things together. Whatever was put on last stays; anything it can't be worn with comes off,
+ * and the list of what came off (and why) is for telling the pupil. The same rules hold for every
+ * piece, whoever made it:
+ *  - a weapon held in both hands leaves nothing in the other hand;
+ *  - a whole suit of armour is clothes and armour in one, so no armour over it;
+ *  - a robe or gown to the feet takes no leg armour.
+ * What's only hidden, not taken off (hair under a helm, a beard in a closed helm, the everyday clothes
+ * under an outfit, a hood down under a hat), is settled when drawing: see shown.
+ */
+export function fitTogether(lib: Library, worn: Extras, newest?: Place): { worn: Extras; off: Off[] } {
+  const out: Extras = { ...worn };
+  const off: Off[] = [];
+  const part = (id?: string) => (id ? lib.parts[id] : undefined);
+  const clash = (a: Place, b: Place, because: Because) => {
+    if (!out[a] || !out[b]) return;
+    // The newest stays; with neither newest, the first named (the bigger thing) stays.
+    const [keep, lose] = newest === b ? [b, a] : [a, b];
+    off.push({ place: lose, id: out[lose]!, by: out[keep]!, because });
+    delete out[lose];
+  };
+  if (part(out.near)?.twoHanded) clash('near', 'far', 'both hands');
+  if (part(out.outfit)?.suit) {
+    clash('outfit', 'chest', 'suit');
+    clash('outfit', 'limbs', 'suit');
+  }
+  if (part(out.outfit)?.long) clash('outfit', 'limbs', 'long');
+  return { worn: out, off };
+}
 
 /** The order the layers go down in, back to front. */
-const ORDER = ['body', 'face', 'mark', 'bottoms', 'feet', 'top', 'outfit', 'back', 'beard', 'hair', 'head', 'near', 'far'] as const;
+const ORDER = ['body', 'face', 'mark', 'bottoms', 'feet', 'top', 'outfit', 'limbs', 'chest', 'cloak', 'back', 'beard', 'hair', 'head', 'near', 'far'] as const;
 /** Outfits that show their own bare feet (sandals): the body's feet stay. */
 const OWN_FEET = new Set(['outfits4-2']);
 
@@ -134,13 +193,22 @@ export function tint(px: Uint8ClampedArray, kind: Kind, to: readonly [number, nu
   }
 }
 
-/** The parts to draw for a look and what's worn over it, by slot. */
+/**
+ * The parts to draw for a look and what's worn over it, by where each is drawn. Things clash first
+ * (fitTogether); then what's covered is hidden:
+ *  - an outfit covers the everyday top, bottoms and boots;
+ *  - a hat or helm covers the hair (unless it sits on top of it: a crown, a circlet, goggles), and
+ *    pushes a cloak's hood down;
+ *  - a hood up covers the hair;
+ *  - a closed helm covers the beard.
+ */
 export function partsFor(lib: Library, look: Look, extras: Extras = {}): Map<string, string> {
   const has = (id: string | null | undefined): id is string => !!id && !!lib.parts[id];
+  const worn = fitTogether(lib, extras).worn;
   const out = new Map<string, string>([['body', 'base']]);
   if (has(look.face)) out.set('face', look.face);
   if (has(look.mark)) out.set('mark', look.mark);
-  if (has(extras.outfit)) out.set('outfit', extras.outfit);
+  if (has(worn.outfit)) out.set('outfit', worn.outfit);
   else {
     out.set('top', has(look.top) ? look.top : DEFAULT_LOOK.top);
     out.set('bottoms', has(look.bottoms) ? look.bottoms : DEFAULT_LOOK.bottoms);
@@ -148,15 +216,18 @@ export function partsFor(lib: Library, look: Look, extras: Extras = {}): Map<str
   }
   if (has(look.beard)) out.set('beard', look.beard);
   // What's worn goes where its picture belongs (a miner's lamp, though a light, is worn on the head).
-  for (const s of ['head', 'back', 'near', 'far'] as const) {
-    const id = extras[s];
+  for (const s of ['chest', 'limbs', 'cloak', 'head', 'back', 'near', 'far'] as const) {
+    const id = worn[s];
     if (has(id)) out.set(lib.parts[id]!.slot, id);
   }
-  // Under a hat or helmet, the hair is hidden.
+  const head = out.get('head');
+  const cloak = out.get('cloak');
+  if (head && cloak && has(lib.parts[cloak]!.hoodDown)) out.set('cloak', lib.parts[cloak]!.hoodDown!);
+  const hoodUp = !head && !!cloak && has(lib.parts[cloak]!.hoodDown);
   // A style no longer in the library (saved before it was redrawn) falls back to the default.
   const hair = has(look.hair) ? look.hair : look.hair && has(DEFAULT_LOOK.hair) ? DEFAULT_LOOK.hair : null;
-  const head = out.get('head');
-  if ((!head || lib.parts[head]!.keepHair) && hair) out.set('hair', hair);
+  if (hair && !hoodUp && (!head || lib.parts[head]!.keepHair)) out.set('hair', hair);
+  if (head && lib.parts[head]!.coversChin) out.delete('beard');
   return out;
 }
 
