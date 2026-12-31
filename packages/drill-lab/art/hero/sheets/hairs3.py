@@ -277,6 +277,11 @@ def run(path, name, cols, rows):
                     m |= np.isin(lab, [i for i in range(1, n+1) if i not in openl and skf[i-1] < 0.4])
                 # Below the neck, armour belongs with the clothes: the hat ends at the collar.
                 ramp = np.clip((0.86 * S[0] - np.arange(S[0])) / (0.04 * S[0]), 0, 1)[:, None]
+                # ... and no wider than the neck below the chin (no shoulder plates or pelts).
+                cx_ = np.abs(np.arange(S[1]) - eyes_[:, 0].mean())[None, :]
+                neck = np.clip((0.19 * S[1] - cx_) / (0.02 * S[1]), 0, 1)
+                belowc = np.clip((np.arange(S[0]) - 0.76 * S[0]) / (0.03 * S[0]), 0, 1)[:, None]
+                ramp = ramp * (1 - belowc * (1 - neck))
                 m &= ramp > 0
                 hatramp = ramp
             if MODE == 'beard':
