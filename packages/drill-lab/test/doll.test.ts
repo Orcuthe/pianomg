@@ -14,7 +14,10 @@ describe('the hero’s layers', () => {
     expect(partsIn(lib, 'hair').length).toBeGreaterThanOrEqual(75);
     expect(partsIn(lib, 'beard').length).toBeGreaterThanOrEqual(50);
     expect(partsIn(lib, 'mark').length).toBeGreaterThanOrEqual(22);
-    expect(partsIn(lib, 'face').length).toBe(8);
+    // The eight first faces and the seven older ones.
+    expect(partsIn(lib, 'face').length).toBe(15);
+    // A sheet's bare reference head is never a piece.
+    expect(Object.keys(lib.parts).filter((id) => id.endsWith('-bare'))).toEqual([]);
   });
   it('wears an outfit over the everyday clothes, and hides the hair under a hat', () => {
     const p = partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard3-3' }, { outfit: 'outfits1-2', head: 'hat1-6' });
