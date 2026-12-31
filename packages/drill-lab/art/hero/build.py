@@ -63,9 +63,10 @@ SHEETS = {
     'mark5': ('mark', 'paint'),
     'hat': ('head', 'paint'),
     'outfits': ('outfit', 'paint'),
-    'weapons': ('near', 'paint'),
-    'wtest': ('near', 'paint'),
-    'w4x2': ('near', 'paint'),
+    # Weapons, held: drawn in plain grey steel, coloured for the metal they're forged in.
+    'weapons': ('near', 'metal'),
+    'wtest': ('near', 'metal'),
+    'w4x2': ('near', 'metal'),
     'shields': ('far', 'paint'),
     'items': ('far', 'paint'),
     # Patron sets (3×2 full figures: bare, chest armour, arm and leg armour, cloak hood down, hood up);
@@ -418,6 +419,9 @@ def main(cut: Path, sheets: Path, out: Path):
     # From the sheets.
     for p in sorted(sheets.glob('*.png')):
         stem = p.stem
+        # The first weapons sheet (weapons drawn alone, without a hand) cut badly: left out.
+        if stem.startswith('weapons1-'):
+            continue
         # (A sheet's bare cell, written for checking how it was placed, isn't a piece.)
         if stem.endswith('-behind') or stem.endswith('-skin') or stem.endswith('-iris') or stem.endswith('-bare'):
             continue

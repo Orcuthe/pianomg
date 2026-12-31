@@ -197,6 +197,7 @@ import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
 import { DEFAULT_LOOK, EYE_COLOURS, HAIR_COLOURS, SKIN_TONES, type Look } from '@pianomg/keyquest-core';
+import { WEAPON_PICTURE } from './weapons.js';
 import { HERO_LIBRARY, drawDoll, fitTogether, loadLibrary, partsIn, type Extras } from './doll.js';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
 import { ROUNDS, beginSpell, charge, costume, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
@@ -2649,8 +2650,18 @@ function extrasOf(player: NonNullable<typeof store.player>): Extras {
     forged[where.slot] = part;
     tints[where.slot] = armourColour(item!);
   }
+  // The best weapon, in the hero's hand and its metal's colour; one held in both hands puts the
+  // shield (or lantern) down.
+  const weapon = bestGear(player).weapon;
+  const held = weapon ? WEAPON_PICTURE[weapon.blueprint] : undefined;
+  if (weapon && held && HERO_LIBRARY.parts[held]) {
+    forged.near = held;
+    tints.near = armourColour(weapon);
+    if (blueprintOf(weapon.blueprint).tier === 'twohand') return { outfit: look('outfit'), back: look('bag'), ...gifts, ...forged, far: undefined, tints };
+  }
   return { outfit: look('outfit'), back: look('bag'), far: light, ...gifts, ...forged, tints };
 }
+
 /** Where each place's forged armour is drawn, and its pictures' names (art/hero: "abody-hauberk"). */
 const ARMOUR_DRAWN = {
   head: { slot: 'head', prefix: 'ahead' },
