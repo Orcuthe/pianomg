@@ -211,21 +211,24 @@ def run(path, name, cols, rows):
             if MODE != 'hat': m &= ~(skinlike & (dd < 50))
             rows = np.arange(S[0])[:, None]; cols_ = np.abs(np.arange(S[1]) - S[1] / 2)[None, :]
             if MODE == 'hat':
-                # The sheet's own face inside a hood or helmet: its skin, eyes, brows, nose and mouth
-                # are left out (the hero's own show through); metal (a nose guard, a visor) stays.
-                facez = (rows > 0.36 * S[0]) & (rows < 0.80 * S[0]) & (cols_ < 0.20 * S[1])
-                metal = (sat < 0.2) & (mxc > 90)
-                thickm = ndimage.binary_dilation(ndimage.binary_opening(m & metal, iterations=3), iterations=1)
-                m &= ~(facez & ~thickm)
-                # Any of the sheet's own skin left round the face (it sits a little off the hero's).
-                headr = (rows > 0.18 * S[0]) & (rows < 0.88 * S[0]) & (cols_ < 0.32 * S[1])
-                sheet_skin = ((np.sqrt(((c - skin) ** 2).sum(2)) < 42) & (mxc > 160)) | ((c[..., 0] >= mxc) & (sat > 0.15) & (sat < 0.5) & (hue > 8) & (hue < 34) & (mxc > 158))
-                # ... only skin joined to the face opening (warm highlights on a hood or helmet stay).
-                lab, n = ndimage.label(headr & sheet_skin & ~thickm)
+                # The sheet's own skin (by its colour, as in the bare cell, shaded or not) on or by the
+                # head is left out: the hero's own face shows through the opening.
+                sil0h = ndimage.binary_fill_holes(np.sqrt(((ref - BG) ** 2).sum(2)) > 25)
+                refsk = sil0h & (ref[..., 0] >= ref.max(2)) & (ref.max(2) > 150)
+                rg0 = np.median(ref[..., 0][refsk] / np.maximum(ref[..., 1][refsk], 1))
+                gb0 = np.median(ref[..., 1][refsk] / np.maximum(ref[..., 2][refsk], 1))
+                rg = c[..., 0] / np.maximum(c[..., 1], 1); gb = c[..., 1] / np.maximum(c[..., 2], 1)
+                skinc = (np.abs(rg - rg0) < 0.09) & (np.abs(gb - gb0) < 0.11) & (mxc > 120)
+                skinc &= ndimage.binary_dilation(sil0h, iterations=10)
+                m &= ~skinc
+                # Eyes, brows, nose and mouth lines are small islands left inside the opening.
+                lab, n = ndimage.label(m)
                 if n:
-                    touch = ndimage.sum(ndimage.binary_dilation(facez, iterations=2), lab, range(1, n+1))
-                    sheet_skin = np.isin(lab, [i+1 for i in range(n) if touch[i] > 0])
-                m &= ~sheet_skin
+                    sz = ndimage.sum(m, lab, range(1, n+1))
+                    m = np.isin(lab, [i+1 for i, z in enumerate(sz) if z > 0.03 * sz.max()])
+                eyes_ = reE  # (x, y) in cell
+                seeds = [(int(eyes_[0][1]), int(eyes_[0][0])), (int(eyes_[1][1]), int(eyes_[1][0])),
+                         (int(eyes_[:, 1].mean() + 0.75 * abs(eyes_[1][0] - eyes_[0][0])), int(eyes_[:, 0].mean()))]
             if MODE == 'beard':
                 # The eyes and brows are drawn a touch differently in beard cells: never part of it.
                 m &= ~((rows > 0.33 * S[0]) & (rows < 0.53 * S[0]) & (cols_ < 0.13 * S[1]))
@@ -264,14 +267,18 @@ def run(path, name, cols, rows):
                 # The sheet's head outline (thin, along the bare head's edge) is not part of a hat.
                 thin = m & ~ndimage.binary_dilation(ndimage.binary_opening(m, iterations=2), iterations=1)
                 m &= ~(thin & edge)
+                # Holes: the face's opening (where the eyes and nose are) stays open; any other hole
+                # (a highlight as pale as the backdrop) is part of the hat.
                 holes = ndimage.binary_fill_holes(m) & ~m
                 lab, n = ndimage.label(holes)
+                openl = {lab[y, x] for y, x in seeds if 0 <= y < S[0] and 0 <= x < S[1] and lab[y, x]}
                 if n:
-                    sz = ndimage.sum(holes, lab, range(1, n+1))
-                    # Highlights pale as the backdrop leave holes: fill any hole that isn't the face's opening.
-                    nearface = ndimage.binary_dilation(facez | sheet_skin, iterations=3)
-                    tf = ndimage.sum(nearface, lab, range(1, n+1))
-                    m |= np.isin(lab, [i+1 for i, z in enumerate(sz) if z < 300 or (tf[i] == 0 and z < 8000)])
+                    skf = ndimage.mean(skinc, lab, range(1, n+1))
+                    m |= np.isin(lab, [i for i in range(1, n+1) if i not in openl and skf[i-1] < 0.4])
+                # Below the neck, armour belongs with the clothes: the hat ends at the collar.
+                ramp = np.clip((0.86 * S[0] - np.arange(S[0])) / (0.04 * S[0]), 0, 1)[:, None]
+                m &= ramp > 0
+                hatramp = ramp
             if MODE == 'beard':
                 lab, n = ndimage.label(m)
                 if n:
@@ -280,6 +287,7 @@ def run(path, name, cols, rows):
             hair = m
             below = np.zeros_like(hair)
         al = cv2.GaussianBlur(hair.astype(np.float32), (0, 0), 0.7)
+        if MODE == 'hat': al = al * hatramp.astype(np.float32)
         # Hair that ran off the bottom of the cell fades out rather than stopping in a straight line.
         ramp = np.clip((S[0] - 4 - np.arange(S[0])) / 40, 0, 1)[:, None]
         al *= ramp
@@ -294,7 +302,7 @@ def run(path, name, cols, rows):
         Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(f'/tmp/sheet/out2/{name}-{k}.png')
         if MODE == 'hat':
             sil0 = ndimage.binary_fill_holes(np.sqrt(((ref - BG) ** 2).sum(2)) > 25)
-            scalp = sil0 & (np.arange(S[0]) < 0.36 * S[0])[:, None]
+            scalp = sil0 & (np.arange(S[0]) < 0.30 * S[0])[:, None]
             cover = (ndimage.binary_opening(hair, iterations=3) & scalp).sum() / max(scalp.sum(), 1)
             open(f'/tmp/sheet/out2/{name}-{k}.cover', 'w').write(f'{cover:.3f}')
         if MODE != 'hair':
