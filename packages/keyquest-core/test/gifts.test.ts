@@ -8,7 +8,7 @@ const smith = () => {
 };
 
 describe("patrons' gifts", () => {
-  it('gives a land’s nine pieces at widening gaps, the crown last', () => {
+  it('gives a land’s ten pieces at widening gaps, the crown last', () => {
     const p = smith();
     const got: string[] = [];
     for (let i = 1; i <= 45; i++) for (const g of recordKeyWork(p, 1)) got.push(`${i}:${g.name}`);
@@ -17,10 +17,11 @@ describe("patrons' gifts", () => {
       '3:Glacierholm hooded cloak',
       '6:Glacierholm mask',
       '10:Glacierholm helm',
-      '15:Glacierholm breastplate',
-      '21:Glacierholm arm and leg armour',
-      '28:Glacierholm visored helm',
-      '36:Glacierholm plumed helm',
+      '14:Glacierholm breastplate',
+      '19:Glacierholm arm guards',
+      '25:Glacierholm leg guards',
+      '31:Glacierholm visored helm',
+      '38:Glacierholm plumed helm',
       '45:Glacierholm crown',
     ]);
     expect(nextGift(p, 1)).toBeNull();

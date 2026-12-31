@@ -68,9 +68,11 @@ SHEETS = {
     'w4x2': ('near', 'paint'),
     'shields': ('far', 'paint'),
     'items': ('far', 'paint'),
-    # Patron sets (3×2 full figures: bare, chest armour, arm and leg armour, cloak hood down, hood up).
+    # Patron sets (3×2 full figures: bare, chest armour, arm and leg armour, cloak hood down, hood up);
+    # the arm and leg armour is cut in two at the gap between them (arms, legs).
     'chest': ('chest', 'paint'),
-    'limbs': ('limbs', 'paint'),
+    'arms': ('arms', 'paint'),
+    'legs': ('legs', 'paint'),
     'cloak': ('cloak', 'paint'),
 }
 # Styles that keep their own colour however the hair is coloured (flame hair).
@@ -255,7 +257,7 @@ def clear_under(parts_dir: Path, parts: dict, bare_on_base: Path | None):
         bare = b
     for name, P in parts.items():
         slot = P['slot']
-        if name == 'base' or slot in ('outfit', 'near', 'far', 'body', 'chest', 'limbs', 'cloak'):
+        if name == 'base' or slot in ('outfit', 'near', 'far', 'body', 'chest', 'arms', 'legs', 'cloak'):
             continue
         head = slot in ('hair', 'beard', 'mark', 'head')
         if head and bare is None:
