@@ -2692,7 +2692,7 @@ const SWATCHES = [
   { label: 'Eyes', key: 'eyes', colours: EYE_COLOURS },
 ] as const;
 
-const GIFT_LABELS: Record<GiftPlace, string> = { head: 'Head', cloak: 'Cloak', chest: 'Chest', limbs: 'Arms and legs' };
+const GIFT_LABELS: Record<GiftPlace, string> = { head: 'Head', cloak: 'Cloak', chest: 'Body', arms: 'Arms', legs: 'Legs' };
 
 /**
  * After a gift goes on: what it can't be worn with comes off (gifts only: the outfit stays, and a
@@ -2708,9 +2708,9 @@ function takeOffClashes(player: NonNullable<typeof store.player>, place: GiftPla
   for (const o of off) {
     const gift = GIFT_PLACES.includes(o.place as GiftPlace) ? (giftsWorn(player)[o.place as GiftPlace] ?? null) : null;
     if (gift) wearGift(player, gift, false);
-    const why = o.because === 'suit' ? 'a whole suit of armour takes nothing over it' : o.because === 'long' ? 'a long robe takes no leg armour' : 'it needs both hands';
+    const why = o.because === 'suit' ? 'a whole suit of armour takes nothing over it' : o.because === 'long' ? 'a long robe takes no leg guards' : 'it needs both hands';
     if (gift) words.push(`Took off the ${giftById(gift)!.name}: ${why}.`);
-    else words.push(`The ${name(o.by)} can't go on: your outfit is ${o.because === 'suit' ? 'a whole suit of armour already' : 'a long robe, which takes no leg armour'}.`);
+    else words.push(`The ${name(o.by)} can't go on: your outfit is ${o.because === 'suit' ? 'a whole suit of armour already' : 'a long robe, which takes no leg guards'}.`);
   }
   // A gift the outfit won't take was put on and comes straight off again.
   for (const o of off) if (!GIFT_PLACES.includes(o.place as GiftPlace) && o.by && giftsWorn(player)[place]) wearGift(player, giftsWorn(player)[place]!, false);

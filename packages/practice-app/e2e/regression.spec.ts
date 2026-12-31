@@ -726,8 +726,8 @@ test.describe("KeyQuest's patrons' gifts", () => {
     await page.click('[data-pick=gift-head-next]');
     await expect(page.locator('#mirrorControls .pick', { hasText: 'Head' })).toContainText('Glacierholm fur cap');
     await page.click('[data-pick=gift-chest-next]');
-    await expect(page.locator('#mirrorControls .pick', { hasText: 'Chest' })).toContainText('Glacierholm breastplate');
-    await expect(page.locator('#mirrorControls .pick', { hasText: 'Arms and legs' })).toHaveCount(0);
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Body' })).toContainText('Glacierholm breastplate');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Arms' })).toHaveCount(0);
     await page.click('#mirrorDone');
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
     expect(save.players[0].gifts.worn).toEqual({ head: '1:0', chest: '1:4' });

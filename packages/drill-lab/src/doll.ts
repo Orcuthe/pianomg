@@ -53,9 +53,10 @@ export interface Library {
 export interface Extras {
   /** Clothes in one: worn instead of the everyday top, bottoms and boots. */
   outfit?: string;
-  /** Armour over the clothes: the chest piece, and the arm and leg pieces. */
+  /** Armour over the clothes, a piece in each place: body (with pauldrons), arms, legs. */
   chest?: string;
-  limbs?: string;
+  arms?: string;
+  legs?: string;
   cloak?: string;
   head?: string;
   back?: string;
@@ -96,16 +97,13 @@ export function fitTogether(lib: Library, worn: Extras, newest?: Place): { worn:
     delete out[lose];
   };
   if (part(out.near)?.twoHanded) clash('near', 'far', 'both hands');
-  if (part(out.outfit)?.suit) {
-    clash('outfit', 'chest', 'suit');
-    clash('outfit', 'limbs', 'suit');
-  }
-  if (part(out.outfit)?.long) clash('outfit', 'limbs', 'long');
+  if (part(out.outfit)?.suit) for (const p of ['chest', 'arms', 'legs'] as const) clash('outfit', p, 'suit');
+  if (part(out.outfit)?.long) clash('outfit', 'legs', 'long');
   return { worn: out, off };
 }
 
 /** The order the layers go down in, back to front. */
-const ORDER = ['body', 'face', 'mark', 'bottoms', 'feet', 'top', 'outfit', 'limbs', 'chest', 'cloak', 'back', 'beard', 'hair', 'head', 'near', 'far'] as const;
+const ORDER = ['body', 'face', 'mark', 'bottoms', 'feet', 'top', 'outfit', 'legs', 'chest', 'arms', 'cloak', 'back', 'beard', 'hair', 'head', 'near', 'far'] as const;
 /** Outfits that show their own bare feet (sandals): the body's feet stay. */
 const OWN_FEET = new Set(['outfits4-2']);
 
@@ -219,7 +217,7 @@ export function partsFor(lib: Library, look: Look, extras: Extras = {}): Map<str
   }
   if (has(look.beard)) out.set('beard', look.beard);
   // What's worn goes where its picture belongs (a miner's lamp, though a light, is worn on the head).
-  for (const s of ['chest', 'limbs', 'cloak', 'head', 'back', 'near', 'far'] as const) {
+  for (const s of ['chest', 'arms', 'legs', 'cloak', 'head', 'back', 'near', 'far'] as const) {
     const id = worn[s];
     if (has(id)) out.set(lib.parts[id]!.slot, id);
   }
@@ -249,7 +247,7 @@ export async function drawDoll(canvas: HTMLCanvasElement, look: Look, extras: Ex
   const covering = lib.parts[parts.get('outfit') ?? parts.get('top') ?? '']?.tone;
   const colourOf = (k: Kind) => (k === 'skin' ? look.skin : k === 'iris' ? look.eyes : k === 'hair' ? look.hairColour : k === 'under' && covering ? hex(covering) : null);
   const baseOf = (k: Kind) => (k === 'under' ? (lib.parts.base?.grey ?? [187, 181, 175]) : lib.skin);
-  const shod = parts.has('feet') || parts.has('limbs') || (parts.has('outfit') && !OWN_FEET.has(parts.get('outfit')!));
+  const shod = parts.has('feet') || parts.has('legs') || (parts.has('outfit') && !OWN_FEET.has(parts.get('outfit')!));
   const put = (i: number) => {
     const img = imgs[i];
     const { l } = layers[i]!;

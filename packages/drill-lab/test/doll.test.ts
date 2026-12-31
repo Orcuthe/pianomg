@@ -36,7 +36,7 @@ describe('the hero’s layers', () => {
     const suit = Object.keys(lib.parts).find((id) => lib.parts[id]!.suit)!;
     expect(fitTogether(lib, { outfit: suit, chest: 'x' }, 'chest').worn).toEqual({ chest: 'x' });
     const robe = Object.keys(lib.parts).find((id) => lib.parts[id]!.long)!;
-    expect(fitTogether(lib, { outfit: robe, limbs: 'y' }, 'outfit').off[0]!.because).toBe('long');
+    expect(fitTogether(lib, { outfit: robe, legs: 'y' }, 'outfit').off[0]!.because).toBe('long');
   });
   it('hides the beard in a closed helm, and the hair under a hood', () => {
     const closed = Object.keys(lib.parts).find((id) => lib.parts[id]!.coversChin)!;

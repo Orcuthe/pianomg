@@ -62,7 +62,7 @@ export interface Player {
   /** Patrons met at the Forge (by key): their mark has been explained. */
   patrons?: number[];
   /** Patrons' gifts (gifts.ts): work done in each key, and what's worn. */
-  gifts?: { work: Record<string, number>; worn: Partial<Record<'head' | 'chest' | 'limbs' | 'cloak', string>> };
+  gifts?: { work: Record<string, number>; worn: Partial<Record<'head' | 'chest' | 'arms' | 'legs' | 'cloak', string>> };
   /** The hero's clothes and accessories, from the Market. */
   wardrobe?: Wardrobe;
   /** How the hero looks: chosen at the hero's mirror. */

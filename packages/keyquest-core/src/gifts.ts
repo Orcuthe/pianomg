@@ -3,19 +3,19 @@ import type { Player } from './players.js';
 
 /**
  * Patrons' gifts. Each land's patron rewards work in their key with a set of clothes and armour,
- * a piece at a time: the first after one piece of work in the key, then at widening gaps, the crown
- * last. Work in a key is an order for that patron at the Forge, or a wave of that land's raiders
+ * a piece at a time (ten of them): the first after one piece of work in the key, then at widening
+ * gaps, the crown last. Work in a key is an order for that patron at the Forge, or a wave of that land's raiders
  * beaten off (or fought to the end) in Defend the Village. Nothing else counts: the sets reward the
  * key. The pupil can seek a patron's work: ask for their order at the Forge, or call out their
  * raiders in Defend the Village.
  */
 
-/** Work in a key done before each piece arrives, in order. */
-export const GIFT_STEPS = [1, 3, 6, 10, 15, 21, 28, 36, 45] as const;
+/** Work in a key done before each piece arrives, in order: the crown after 45. */
+export const GIFT_STEPS = [1, 3, 6, 10, 14, 19, 25, 31, 38, 45] as const;
 
 /** Where a gift is worn (as in the hero's pictures). */
-export type GiftPlace = 'head' | 'chest' | 'limbs' | 'cloak';
-export const GIFT_PLACES: readonly GiftPlace[] = ['head', 'cloak', 'chest', 'limbs'];
+export type GiftPlace = 'head' | 'chest' | 'arms' | 'legs' | 'cloak';
+export const GIFT_PLACES: readonly GiftPlace[] = ['head', 'cloak', 'chest', 'arms', 'legs'];
 
 export interface Gift {
   id: string;
@@ -45,7 +45,8 @@ const PIECES: readonly [(n: number) => string, GiftPlace, string][] = [
   [(n) => `hat${n}-6`, 'head', 'mask'],
   [(n) => `hat${n}-1`, 'head', 'helm'],
   [(n) => `chest${n}-1`, 'chest', 'breastplate'],
-  [(n) => `limbs${n}-1`, 'limbs', 'arm and leg armour'],
+  [(n) => `arms${n}-1`, 'arms', 'arm guards'],
+  [(n) => `legs${n}-1`, 'legs', 'leg guards'],
   [(n) => `hat${n}-2`, 'head', 'visored helm'],
   [(n) => `hat${n}-3`, 'head', 'plumed helm'],
   [(n) => `hat${n}-7`, 'head', 'crown'],

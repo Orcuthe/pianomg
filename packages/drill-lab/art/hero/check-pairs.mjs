@@ -26,13 +26,13 @@ const sheets = {
   'patron-sets': [6, 7, 8, 9, 10, 11].flatMap((n) => [
     [look({ beard: longBeard }), {}, `set ${n}`],
     [look({ beard: longBeard }), { chest: `chest${n}-1` }, 'chest'],
-    [look({ beard: longBeard }), { limbs: `limbs${n}-1` }, 'arms, legs'],
+    [look({ beard: longBeard }), { arms: `arms${n}-1`, legs: `legs${n}-1` }, 'arms, legs'],
     [look({ beard: longBeard }), { cloak: `cloak${n}-2`, back: 'back-pack' }, 'hooded cloak, pack'],
-    [look({ beard: longBeard }), { chest: `chest${n}-1`, limbs: `limbs${n}-1`, cloak: `cloak${n}-2` }, 'all, hood up'],
-    [look({ beard: longBeard }), { chest: `chest${n}-1`, limbs: `limbs${n}-1`, cloak: `cloak${n}-2`, head: `hat${n}-3` }, 'all, helm'],
+    [look({ beard: longBeard }), { chest: `chest${n}-1`, arms: `arms${n}-1`, legs: `legs${n}-1`, cloak: `cloak${n}-2` }, 'all, hood up'],
+    [look({ beard: longBeard }), { chest: `chest${n}-1`, arms: `arms${n}-1`, legs: `legs${n}-1`, cloak: `cloak${n}-2`, head: `hat${n}-3` }, 'all, helm'],
   ]),
   // Every chest piece over every outfit that isn't a suit (robes take no leg armour, so only the chest).
-  'armour-over-outfits': ids((p) => p.slot === 'outfit' && !p.suit).map((o, i) => [look(), { outfit: o, chest: `chest${6 + (i % 6)}-1`, limbs: `limbs${6 + (i % 6)}-1` }, o]),
+  'armour-over-outfits': ids((p) => p.slot === 'outfit' && !p.suit).map((o, i) => [look(), { outfit: o, chest: `chest${6 + (i % 6)}-1`, arms: `arms${6 + (i % 6)}-1`, legs: `legs${6 + (i % 6)}-1` }, o]),
   // Every cloak with long hair, hood down and up.
   'cloaks-long-hair': ids((p) => p.slot === 'cloak').map((c) => [look({ hair: 'hair3-1' }), { cloak: c }, c]),
 };
