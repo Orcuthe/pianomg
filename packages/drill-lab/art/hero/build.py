@@ -76,6 +76,9 @@ SHEETS = {
     'cloak': ('cloak', 'paint'),
     # The Forge's armour (3×2 full figures, one sheet a tier), named by blueprint: plain grey, so
     # coloured for the metal it's forged in.
+    # Older faces with expressions (sheets/faces.py: the face inside the head's outline, its irises
+    # apart for the eye colour).
+    'faces': ('face', 'paint'),
     'ahead': ('head', 'metal'),
     'abody': ('chest', 'metal'),
     'aarms': ('arms', 'metal'),
@@ -146,7 +149,7 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
-CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5', 'hat1', 'hat2', 'hat3', 'hat4', 'hat5', 'hat6', 'hat7', 'hat8', 'hat9', 'hat10', 'hat11', 'ahead'}  # sheets cut against their own bare cell: nothing beneath to take out
+CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5', 'hat1', 'hat2', 'hat3', 'hat4', 'hat5', 'hat6', 'hat7', 'hat8', 'hat9', 'hat10', 'hat11', 'ahead', 'faces'}  # sheets cut against their own bare cell: nothing beneath to take out
 CHIN = 0.262  # the chin, as a fraction of the picture's height
 SHEET_BG = np.array([248, 244, 233.0])
 SKIN_OF_BODY = [216, 157, 123]
@@ -409,7 +412,8 @@ def main(cut: Path, sheets: Path, out: Path):
     # From the sheets.
     for p in sorted(sheets.glob('*.png')):
         stem = p.stem
-        if stem.endswith('-behind') or stem.endswith('-skin'):
+        # (A sheet's bare cell, written for checking how it was placed, isn't a piece.)
+        if stem.endswith('-behind') or stem.endswith('-skin') or stem.endswith('-iris') or stem.endswith('-bare'):
             continue
         prefix = stem.split('-')[0]
         sheet = prefix.rstrip('0123456789') if prefix.rstrip('0123456789') in SHEETS else prefix
@@ -448,6 +452,11 @@ def main(cut: Path, sheets: Path, out: Path):
             L = crop_save(Image.fromarray(sk.astype(np.uint8)), parts_dir, f'{stem}-skin')
             if L:
                 entry.append({**L, 'k': 'skin'})
+            iris_png = p.with_name(f'{stem}-iris.png')
+            if iris_png.exists():
+                L = crop_save(Image.open(iris_png).convert('RGBA').resize((CW, CH), Image.LANCZOS), parts_dir, f'{stem}-iris')
+                if L:
+                    entry.append({**L, 'k': 'iris'})
         if entry:
             parts[stem] = {'slot': slot, 'layers': entry}
 
