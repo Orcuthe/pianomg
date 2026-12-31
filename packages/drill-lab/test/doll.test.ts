@@ -17,12 +17,15 @@ describe('the hero’s layers', () => {
     expect(partsIn(lib, 'face').length).toBe(8);
   });
   it('wears an outfit over the everyday clothes, and hides the hair under a hat', () => {
-    const p = partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard3-3' }, { outfit: 'outfits1-2', head: 'helmets-3' });
+    const p = partsFor(lib, { ...DEFAULT_LOOK, beard: 'beard3-3' }, { outfit: 'outfits1-2', head: 'hat1-6' });
     expect([...p.keys()].sort()).toEqual(['beard', 'body', 'head', 'outfit']);
   });
+  it('keeps the hair under a crown', () => {
+    expect(partsFor(lib, DEFAULT_LOOK, { head: 'hat2-4' }).has('hair')).toBe(true);
+  });
   it('puts a miner’s lamp on the head, though it is a light', () => {
-    const p = partsFor(lib, DEFAULT_LOOK, { far: 'hats1-3' });
-    expect(p.get('head')).toBe('hats1-3');
+    const p = partsFor(lib, DEFAULT_LOOK, { far: 'hat1-3' });
+    expect(p.get('head')).toBe('hat1-3');
     expect(p.has('hair')).toBe(false);
   });
   it('colours skin and hair, leaving other colours in the hair alone', () => {

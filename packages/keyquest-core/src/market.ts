@@ -80,7 +80,7 @@ export const WARES: readonly Ware[] = [
     slot: 'light',
     name: "Miner's lamp",
     art: 'acc-minerslamp',
-    look: 'hats1-3',
+    look: 'hat1-3',
     earned: { how: 'Earned by reaching stage 4 on the Mine Rails', test: (p) => anyStage((r, h) => mineProgress(p, r, h), 4) },
   },
 ];

@@ -21,6 +21,8 @@ export interface Part {
   layers: Layer[];
   /** A top's or outfit's main colour: the vest showing below it is painted this colour. */
   tone?: [number, number, number];
+  /** A hat that leaves the hair showing (a crown, a circlet, goggles). */
+  keepHair?: boolean;
   /** The body's: the vest's grey, as painted. */
   grey?: [number, number, number];
 }
@@ -153,7 +155,8 @@ export function partsFor(lib: Library, look: Look, extras: Extras = {}): Map<str
   // Under a hat or helmet, the hair is hidden.
   // A style no longer in the library (saved before it was redrawn) falls back to the default.
   const hair = has(look.hair) ? look.hair : look.hair && has(DEFAULT_LOOK.hair) ? DEFAULT_LOOK.hair : null;
-  if (!out.has('head') && hair) out.set('hair', hair);
+  const head = out.get('head');
+  if ((!head || lib.parts[head]!.keepHair) && hair) out.set('hair', hair);
   return out;
 }
 
