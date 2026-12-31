@@ -138,8 +138,11 @@ function countsFor<K extends string>(data: unknown, keys: readonly K[]): Partial
   return out;
 }
 
-/** Blueprints renamed: the shiv and the utility knife are now the belt knife and the seax. */
-const RENAMED: Record<string, BlueprintId> = { shiv: 'beltknife', utilityknife: 'seax' };
+/**
+ * Blueprints renamed: the shiv and the utility knife are now the belt knife and the seax; armour
+ * left out of the sets (31 December 2026) becomes the nearest piece in the same tier.
+ */
+const RENAMED: Record<string, BlueprintId> = { shiv: 'beltknife', utilityknife: 'seax', nasalhelm: 'skullcap', gorget: 'studdedjerkin', pauldrons: 'breastplate', halfplate: 'fullplate' };
 const renamed = (id: unknown): unknown => (typeof id === 'string' && id in RENAMED ? RENAMED[id] : id);
 
 function parsePractice(data: unknown): Player['practice'] {

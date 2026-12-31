@@ -56,7 +56,10 @@ describe('the Forge', () => {
     ]);
     expect(WEAPONS).toHaveLength(27);
     expect(WEAPONS.slice(0, 5).map((b) => b.name)).toEqual(['Belt knife', 'Seax', 'Dagger', 'Stiletto', 'Hatchet']);
-    expect(ARMOURS).toHaveLength(26);
+    expect(ARMOURS).toHaveLength(28);
+    // Armour in sets: each tier a piece for every place and a shield, some with a second body piece.
+    for (const tier of ['simple', 'mail', 'guard', 'plate', 'harness'])
+      expect(new Set(ARMOURS.filter((b) => b.tier === tier).map((b) => b.place))).toEqual(new Set(['head', 'body', 'arms', 'legs', 'shield']));
     expect(new Set(BLUEPRINTS.map((b) => b.id)).size).toBe(BLUEPRINTS.length);
     // Each step up is at least as strong.
     for (const list of [WEAPONS, ARMOURS]) for (let i = 1; i < list.length; i++) expect(list[i]!.power).toBeGreaterThanOrEqual(list[i - 1]!.power);

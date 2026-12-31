@@ -98,6 +98,8 @@ export const METALS: readonly Metal[] = [
 export type ItemKind = 'weapon' | 'armour' | 'special';
 /** What a piece of armour looks like, for drawing. */
 export type ArmourForm = 'shield' | 'helm' | 'body' | 'limbs';
+/** Where an armour piece is worn: one piece in each place, any tier with any other. */
+export type ArmourPlace = 'head' | 'body' | 'arms' | 'legs' | 'shield';
 
 export interface BlueprintTier {
   kind: ItemKind;
@@ -118,13 +120,13 @@ export const TIERS = {
   onehand: { kind: 'weapon', name: 'Standard one-handed', about: 'Skips: thirds, fourths and fifths', shapes: [w(p(2), 2), p(3), p(4), p(2, 2)], strikes: 5 },
   heavy: { kind: 'weapon', name: 'Heavy & versatile', about: 'Runs of steps and skips', shapes: [p(1, 1, 1), p(2, 1), p(1, 2), p(2, 2, 2)], strikes: 5 },
   twohand: { kind: 'weapon', name: 'Two-handed & devastating', about: 'Big leaps: sixths, sevenths and octaves', shapes: [w(p(5), 2), p(6), p(7), p(4, 3)], strikes: 5 },
-  simple: { kind: 'armour', name: 'Simple pieces', about: 'Rows of three: steps', shapes: [p(1, 1), p(1, -1), p(-1, 1)], strikes: 6 },
+  simple: { kind: 'armour', name: 'Studded leather', about: 'Rows of three: steps', shapes: [p(1, 1), p(1, -1), p(-1, 1)], strikes: 6 },
   mail: { kind: 'armour', name: 'Mail', about: 'Rows of four: steps, the odd skip', shapes: [p(1, 1, 1), p(1, 1, -1), p(1, -1, -1), p(2, -1, 1)], strikes: 5 },
-  guard: { kind: 'armour', name: 'Guards & shields', about: 'Rows of five: steps and skips', shapes: [p(1, 1, 1, 1), p(1, 1, -1, -1), p(2, -1, 2, -1), p(1, 2, 1, -2)], strikes: 5 },
+  guard: { kind: 'armour', name: 'Scale', about: 'Rows of five: steps and skips', shapes: [p(1, 1, 1, 1), p(1, 1, -1, -1), p(2, -1, 2, -1), p(1, 2, 1, -2)], strikes: 5 },
   plate: { kind: 'armour', name: 'Plate', about: 'Rows of six', shapes: [p(1, 1, 1, -1, -1), p(2, -1, 2, -1, 2), p(1, 1, 2, -1, -1), p(2, 2, -1, -1, 1)], strikes: 4 },
   tools: { kind: 'special', name: 'Tools', about: 'Both staves in turn: pairs', shapes: [{ shape: { kind: 'crossing', length: 2 } }], strikes: 8 },
   charms: { kind: 'special', name: 'Rings & amulets', about: 'Both staves in turn: threes', shapes: [{ shape: { kind: 'crossing', length: 3 } }], strikes: 7 },
-  harness: { kind: 'armour', name: 'Full harness', about: 'Rows of eight', shapes: [p(1, 1, 1, 1, -1, -1, -1), p(2, -1, 2, -1, 2, -1, 2), p(1, 2, 1, -2, -1, 2, 1), p(2, 2, 2, -1, -1, -1, 1)], strikes: 4 },
+  harness: { kind: 'armour', name: "Champion's", about: 'Rows of eight', shapes: [p(1, 1, 1, 1, -1, -1, -1), p(2, -1, 2, -1, 2, -1, 2), p(1, 2, 1, -2, -1, 2, 1), p(2, 2, 2, -1, -1, -1, 1)], strikes: 4 },
 } as const satisfies Record<string, BlueprintTier>;
 export type TierId = keyof typeof TIERS;
 
@@ -143,6 +145,8 @@ export interface Blueprint {
   /** Axes are drawn with a head; armour by its form. */
   axe?: boolean;
   form?: ArmourForm;
+  /** Armour: where it's worn. */
+  place?: ArmourPlace;
 }
 
 const WEAPON_LIST: Array<[TierId, string[]]> = [
@@ -152,22 +156,30 @@ const WEAPON_LIST: Array<[TierId, string[]]> = [
   ['heavy', ['Falchion', 'Katana', 'Bastard sword', 'Longsword', 'Broadaxe']],
   ['twohand', ['Claymore', 'Greatsword', 'Zweihänder', 'Dane axe', 'Greataxe', "Executioner's axe"]],
 ];
-const ARMOUR_LIST: Array<[TierId, Array<[string, ArmourForm]>]> = [
-  ['simple', [['Skull cap', 'helm'], ['Buckler', 'shield'], ['Bracers', 'limbs'], ['Nasal helm', 'helm'], ['Gorget', 'body']]],
-  ['mail', [['Chain coif', 'helm'], ['Mail mittens', 'limbs'], ['Round shield', 'shield'], ['Chain shirt', 'body'], ['Mail chausses', 'limbs']]],
-  ['guard', [['Gauntlets', 'limbs'], ['Greaves', 'limbs'], ['Vambraces', 'limbs'], ['Spangenhelm', 'helm'], ['Heater shield', 'shield'], ['Hauberk', 'body']]],
-  ['plate', [['Breastplate', 'body'], ['Pauldrons', 'limbs'], ['Full helm', 'helm'], ['Kite shield', 'shield'], ['Cuirass', 'body']]],
-  ['harness', [['Tower shield', 'shield'], ['Great helm', 'helm'], ['Half plate', 'body'], ['Gothic plate', 'body'], ['Full plate', 'body']]],
+/**
+ * Armour comes in sets, a tier each: studded leather, mail, scale, plate and Champion's. Every set
+ * has a piece for each place (head, body, arms, legs) and a shield for the off hand, and some offer
+ * a second body piece. Pieces are worn one in each place, mixed freely across sets, and forged in
+ * any metal, which gives their colour and strength (Sam, 31 December 2026).
+ */
+const ARMOUR_LIST: Array<[TierId, Array<[string, ArmourPlace]>]> = [
+  ['simple', [['Skull cap', 'head'], ['Bracers', 'arms'], ['Buckler', 'shield'], ['Studded leggings', 'legs'], ['Studded jerkin', 'body']]],
+  ['mail', [['Chain coif', 'head'], ['Mail mittens', 'arms'], ['Round shield', 'shield'], ['Mail chausses', 'legs'], ['Chain shirt', 'body'], ['Hauberk', 'body']]],
+  ['guard', [['Spangenhelm', 'head'], ['Vambraces', 'arms'], ['Heater shield', 'shield'], ['Scale greaves', 'legs'], ['Scale coat', 'body']]],
+  ['plate', [['Full helm', 'head'], ['Gauntlets', 'arms'], ['Kite shield', 'shield'], ['Greaves', 'legs'], ['Breastplate', 'body'], ['Cuirass', 'body']]],
+  ['harness', [['Great helm', 'head'], ["Champion's gauntlets", 'arms'], ['Tower shield', 'shield'], ["Champion's greaves", 'legs'], ['Full plate', 'body'], ['Gothic plate', 'body']]],
 ];
+/** How each place is drawn at the Forge. */
+const FORM: Record<ArmourPlace, ArmourForm> = { head: 'helm', body: 'body', arms: 'limbs', legs: 'limbs', shield: 'shield' };
 
 const slug = (name: string) => name.toLowerCase().replace(/ä/g, 'a').replace(/[^a-z]/g, '');
 
-function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; form?: ArmourForm }>]>): Blueprint[] {
+function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; place?: ArmourPlace }>]>): Blueprint[] {
   const total = list.reduce((n, [, items]) => n + items.length, 0);
   const out: Blueprint[] = [];
   for (const [tier, items] of list) {
     const t: BlueprintTier = TIERS[tier];
-    items.forEach(({ name, form }, i) => {
+    items.forEach(({ name, place }, i) => {
       out.push({
         id: slug(name) as BlueprintId,
         name,
@@ -178,7 +190,7 @@ function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; form?
         strikes: t.strikes + i,
         power: Math.round(3 + (9 * out.length) / (total - 1)),
         ...(kind === 'weapon' && /axe|hatchet/i.test(name) ? { axe: true } : {}),
-        ...(form ? { form } : {}),
+        ...(place ? { form: FORM[place], place } : {}),
       });
     });
   }
@@ -186,7 +198,7 @@ function ladder(kind: ItemKind, list: Array<[TierId, Array<{ name: string; form?
 }
 
 export const WEAPONS: readonly Blueprint[] = ladder('weapon', WEAPON_LIST.map(([t, names]) => [t, names.map((name) => ({ name }))]));
-export const ARMOURS: readonly Blueprint[] = ladder('armour', ARMOUR_LIST.map(([t, items]) => [t, items.map(([name, form]) => ({ name, form }))]));
+export const ARMOURS: readonly Blueprint[] = ladder('armour', ARMOUR_LIST.map(([t, items]) => [t, items.map(([name, place]) => ({ name, place }))]));
 /**
  * Special items: a tool that helps in another place, and rings and amulets whose charms bring
  * richer rewards (never help with the reading). Forged by reading both staves in turn, so they need
