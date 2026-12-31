@@ -2792,6 +2792,25 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
 
 // Read-only, for automated play-through tests: which notes the drill is asking.
 (globalThis as { keyquestTest?: object }).keyquestTest = {
+  /** Heroes side by side, each a look and what's worn, cropped and laid out in a grid (for checking pairings). */
+  heroSheet: async (heroes: [Look, Extras, string][], cols: number, crop: [number, number, number, number], scale = 0.5) => {
+    const [cx, cy, cw, ch] = crop;
+    const w = Math.round(cw * scale), h = Math.round(ch * scale);
+    const sheet = Object.assign(document.createElement('canvas'), { width: w * cols, height: h * Math.ceil(heroes.length / cols) });
+    const g = sheet.getContext('2d')!;
+    g.fillStyle = '#f1e8d6';
+    g.fillRect(0, 0, sheet.width, sheet.height);
+    for (const [i, [look, extras, label]] of heroes.entries()) {
+      const c = document.createElement('canvas');
+      await drawDoll(c, look, extras);
+      const x = (i % cols) * w, y = Math.floor(i / cols) * h;
+      g.drawImage(c, cx, cy, cw, ch, x, y, w, h);
+      g.fillStyle = '#a00';
+      g.font = '11px sans-serif';
+      g.fillText(label, x + 3, y + 12);
+    }
+    return sheet.toDataURL('image/png');
+  },
   asking: () => (dash.active ? dash.asking : view.asking),
   ogres: () => siege.liveNotes,
   /** The Tavern's notes still to come, and when each is due on the page clock. */

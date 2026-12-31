@@ -68,6 +68,10 @@ SHEETS = {
     'w4x2': ('near', 'paint'),
     'shields': ('far', 'paint'),
     'items': ('far', 'paint'),
+    # Patron sets (3×2 full figures: bare, chest armour, arm and leg armour, cloak hood down, hood up).
+    'chest': ('chest', 'paint'),
+    'limbs': ('limbs', 'paint'),
+    'cloak': ('cloak', 'paint'),
 }
 # Styles that keep their own colour however the hair is coloured (flame hair).
 KEEP_COLOUR = {'hair7-2'}
@@ -133,7 +137,7 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
             P['tone'] = [round(float(v)) for v in np.median(np.concatenate(cols), 0)]
 
 
-CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5', 'hat1', 'hat2', 'hat3', 'hat4', 'hat5'}  # sheets cut against their own bare cell: nothing beneath to take out
+CLEAN = {'hair3', 'hair4', 'hair5', 'hair6', 'hair7', 'hair8', 'hair9', 'hair10', 'hair11', 'hair12', 'hair13', 'hair14', 'beard3', 'beard4', 'beard5', 'beard6', 'beard7', 'beard8', 'beard9', 'beard10', 'mark2', 'mark3', 'mark4', 'mark5', 'hat1', 'hat2', 'hat3', 'hat4', 'hat5', 'hat6', 'hat7', 'hat8', 'hat9', 'hat10', 'hat11'}  # sheets cut against their own bare cell: nothing beneath to take out
 CHIN = 0.262  # the chin, as a fraction of the picture's height
 SHEET_BG = np.array([248, 244, 233.0])
 SKIN_OF_BODY = [216, 157, 123]
@@ -251,7 +255,7 @@ def clear_under(parts_dir: Path, parts: dict, bare_on_base: Path | None):
         bare = b
     for name, P in parts.items():
         slot = P['slot']
-        if name == 'base' or slot in ('outfit', 'near', 'far', 'body'):
+        if name == 'base' or slot in ('outfit', 'near', 'far', 'body', 'chest', 'limbs', 'cloak'):
             continue
         head = slot in ('hair', 'beard', 'mark', 'head')
         if head and bare is None:
@@ -445,6 +449,19 @@ def main(cut: Path, sheets: Path, out: Path):
 
     # Where the feet begin: footwear hides the bare feet below this line.
     ankle = min((L['y'] for n, P in parts.items() if P['slot'] == 'feet' for L in P['layers']), default=CH)
+    # What each piece covers or needs (art/hero/labels.json): see src/doll.ts, fitTogether.
+    labels = json.loads((Path(__file__).parent / 'labels.json').read_text())
+    for lab, ids in labels.items():
+        for i in ids:
+            if i in parts:
+                parts[i][lab] = True
+    # A hooded cloak (hood up, -2) names its picture with the hood down (-1), worn under a hat or helm.
+    for name in list(parts):
+        if parts[name]['slot'] == 'cloak' and name.endswith('-2') and name[:-2] + '-1' in parts:
+            parts[name]['hoodDown'] = name[:-2] + '-1'
+    # The patron sets' own hoods are the cloaks' (hood up): the head sheets' hoods aren't used.
+    for n in range(6, 12):
+        parts.pop(f'hat{n}-5', None)
     manifest = {'width': CW, 'height': CH, 'skin': man['skin'], 'ankle': ankle, 'parts': parts}
     (out / 'hero.json').write_text(json.dumps(manifest, separators=(',', ':')))
     size = sum(f.stat().st_size for f in parts_dir.glob('*.webp'))
