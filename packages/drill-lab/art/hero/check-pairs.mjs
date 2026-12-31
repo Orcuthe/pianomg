@@ -22,8 +22,19 @@ const sheets = {
   'held-over-suit': ids((p) => p.slot === 'far').map((f) => [look(), { outfit: 'outfits1-1', far: f }, f]),
   // Each piece of everyday clothing with each other.
   'everyday-clothes': ids((p) => p.slot === 'top').flatMap((t) => ids((p) => p.slot === 'bottoms').flatMap((b) => [null, ...ids((p) => p.slot === 'feet')].map((f) => [look({ top: t, bottoms: b, feet: f }), {}, `${t} ${b} ${f ?? ''}`]))),
-  // New kinds of piece get their sheets here as they arrive: armour over every outfit, cloaks with
-  // long hair and packs, hoods with hats.
+  // Each patron set: bare, chest, arms and legs, cloak, hood up, all together, all with a helm.
+  'patron-sets': [6, 7, 8, 9, 10, 11].flatMap((n) => [
+    [look({ beard: longBeard }), {}, `set ${n}`],
+    [look({ beard: longBeard }), { chest: `chest${n}-1` }, 'chest'],
+    [look({ beard: longBeard }), { limbs: `limbs${n}-1` }, 'arms, legs'],
+    [look({ beard: longBeard }), { cloak: `cloak${n}-2`, back: 'back-pack' }, 'hooded cloak, pack'],
+    [look({ beard: longBeard }), { chest: `chest${n}-1`, limbs: `limbs${n}-1`, cloak: `cloak${n}-2` }, 'all, hood up'],
+    [look({ beard: longBeard }), { chest: `chest${n}-1`, limbs: `limbs${n}-1`, cloak: `cloak${n}-2`, head: `hat${n}-3` }, 'all, helm'],
+  ]),
+  // Every chest piece over every outfit that isn't a suit (robes take no leg armour, so only the chest).
+  'armour-over-outfits': ids((p) => p.slot === 'outfit' && !p.suit).map((o, i) => [look(), { outfit: o, chest: `chest${6 + (i % 6)}-1`, limbs: `limbs${6 + (i % 6)}-1` }, o]),
+  // Every cloak with long hair, hood down and up.
+  'cloaks-long-hair': ids((p) => p.slot === 'cloak').map((c) => [look({ hair: 'hair3-1' }), { cloak: c }, c]),
 };
 const b = await chromium.launch();
 const page = await b.newPage();

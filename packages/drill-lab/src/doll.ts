@@ -246,7 +246,7 @@ export async function drawDoll(canvas: HTMLCanvasElement, look: Look, extras: Ex
   const covering = lib.parts[parts.get('outfit') ?? parts.get('top') ?? '']?.tone;
   const colourOf = (k: Kind) => (k === 'skin' ? look.skin : k === 'iris' ? look.eyes : k === 'hair' ? look.hairColour : k === 'under' && covering ? hex(covering) : null);
   const baseOf = (k: Kind) => (k === 'under' ? (lib.parts.base?.grey ?? [187, 181, 175]) : lib.skin);
-  const shod = parts.has('feet') || (parts.has('outfit') && !OWN_FEET.has(parts.get('outfit')!));
+  const shod = parts.has('feet') || parts.has('limbs') || (parts.has('outfit') && !OWN_FEET.has(parts.get('outfit')!));
   const put = (i: number) => {
     const img = imgs[i];
     const { l } = layers[i]!;
