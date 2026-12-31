@@ -76,6 +76,12 @@ SHEETS = {
     'cloak': ('cloak', 'paint'),
     # The Forge's armour (3×2 full figures, one sheet a tier), named by blueprint: plain grey, so
     # coloured for the metal it's forged in.
+    # Spirit sets (3×2 full figures: bare, vest, arm guards, leg guards, mantle hood down, hood up),
+    # one an animal: 1 wolf, 2 bear, 3 lion, 4 stag. The face inside the hood stays the hero's own.
+    'schest': ('chest', 'paint'),
+    'sarms': ('arms', 'paint'),
+    'slegs': ('legs', 'paint'),
+    'scloak': ('cloak', 'paint'),
     # Older faces with expressions (sheets/faces.py: the face inside the head's outline, its irises
     # apart for the eye colour).
     'faces': ('face', 'paint'),
