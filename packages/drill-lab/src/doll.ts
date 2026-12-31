@@ -109,6 +109,9 @@ const ORDER = ['body', 'face', 'mark', 'bottoms', 'feet', 'top', 'outfit', 'limb
 /** Outfits that show their own bare feet (sandals): the body's feet stay. */
 const OWN_FEET = new Set(['outfits4-2']);
 
+/** The picture library, at hand (it's bundled in). */
+export const HERO_LIBRARY = HERO as unknown as Library;
+
 /** The picture library's list of parts. */
 export function loadLibrary(): Promise<Library | null> {
   return Promise.resolve(HERO as unknown as Library);

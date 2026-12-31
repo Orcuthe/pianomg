@@ -17,6 +17,16 @@ import {
   keyOrderWords,
   offerKeyOrder,
   recordKeyOrder,
+  recordKeyWork,
+  giftWords,
+  giftsHad,
+  giftsWorn,
+  giftById,
+  wearGift,
+  keysFor,
+  patronsToSeek,
+  GIFT_PLACES,
+  type GiftPlace,
   BLUEPRINTS,
   METALS,
   ARMOURS,
@@ -180,7 +190,7 @@ import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
 import { DEFAULT_LOOK, EYE_COLOURS, HAIR_COLOURS, SKIN_TONES, type Look } from '@pianomg/keyquest-core';
-import { drawDoll, loadLibrary, partsIn, type Extras } from './doll.js';
+import { HERO_LIBRARY, drawDoll, fitTogether, loadLibrary, partsIn, type Extras } from './doll.js';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
 import { ROUNDS, beginSpell, charge, costume, magicLevel, nextTowerSpell, recordRound, roundGold, roundPlan, spellRecord, spellbook, towerFloor, type Spell, type SpellRecord } from '@pianomg/keyquest-core';
 import { SpellRun } from './spellrun.js';
@@ -922,19 +932,42 @@ function showKeyOrder() {
     keyOrder = offerKeyOrder(player, Math.random, undefined, metalOf(forgeMetal).notes());
     keyOrderTaken = false;
   }
-  if (keyOrder === null) {
+  // Patrons with gifts still to give can be asked for an order, whatever the Forger has.
+  const fit = keysFor(player, metalOf(forgeMetal).notes());
+  const seek = patronsToSeek(player).filter((k) => fit.includes(k) && k !== keyOrder);
+  if (keyOrder === null && !seek.length) {
     box.hidden = true;
     return;
   }
   box.hidden = false;
-  const key = keyOrder;
-  const l = landOf(key);
-  const btn = choiceButton(`${l.mark} ${keyOrderTaken ? 'Order taken' : 'An order'}: ${l.patron}`, keyOrderWords(key, !patronMet(player, key)), keyOrderTaken, true, () => {
-    keyOrderTaken = !keyOrderTaken;
-    renderItem();
-  });
-  btn.id = 'takeKeyOrder';
-  box.replaceChildren(btn);
+  const kids: HTMLElement[] = [];
+  if (keyOrder !== null) {
+    const key = keyOrder;
+    const l = landOf(key);
+    const btn = choiceButton(`${l.mark} ${keyOrderTaken ? 'Order taken' : 'An order'}: ${l.patron}`, keyOrderWords(key, !patronMet(player, key)), keyOrderTaken, true, () => {
+      keyOrderTaken = !keyOrderTaken;
+      renderItem();
+    });
+    btn.id = 'takeKeyOrder';
+    kids.push(btn);
+  }
+  if (seek.length) {
+    const row = Object.assign(document.createElement('p'), { className: 'note seek' });
+    row.append(keyOrder === null ? 'Ask for an order: ' : 'Or ask: ');
+    for (const k of seek) {
+      const l = landOf(k);
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: `${l.mark} ${l.patron.replace(/^The /, 'the ')}` });
+      b.dataset.seek = String(k);
+      b.addEventListener('click', () => {
+        keyOrder = k;
+        keyOrderTaken = true;
+        renderItem();
+      });
+      row.append(b, ' ');
+    }
+    kids.push(row);
+  }
+  box.replaceChildren(...kids);
 }
 function rememberForge() {
   const player = store.player;
@@ -1372,6 +1405,7 @@ async function startForging() {
         const l = landOf(choice.key);
         meetPatron(player, choice.key);
         lines.push(`${l.mark} ${l.patron} paid ${order.gold} gold extra. You have ${player.gold}.`);
+        lines.push(...giftWords(player, choice.key, recordKeyWork(player, choice.key)));
         if (order.newKeys.length) keyWords = ` Word of your work has spread: ${order.newKeys.map((k) => landOf(k).patron.replace(/^The /, 'the ')).join(' and ')} will send orders too.`;
         store.persist();
       }
@@ -1412,7 +1446,7 @@ $('forgedItem').addEventListener('click', () => show('item'));
 $('forgedGear').addEventListener('click', () => show('gear'));
 
 // ---- Defend the Village ----
-let siegeChoice: { roads: RoadsId; wave: number; key?: number } = { roads: 'green', wave: 1 };
+let siegeChoice: { roads: RoadsId; wave: number; key?: number; called?: number } = { roads: 'green', wave: 1 };
 
 function renderSiege() {
   const player = store.player;
@@ -1427,7 +1461,7 @@ function drawSiegeChoices() {
   $('roads').replaceChildren(
     ...ROADS.map((r) =>
       choiceButton(`${r.name}`, `${r.about}. Next: wave ${nextWave(player, r.id)}`, r.id === siegeChoice.roads, true, () => {
-        siegeChoice = { roads: r.id, wave: nextWave(player, r.id) };
+        siegeChoice = { roads: r.id, wave: nextWave(player, r.id), called: siegeChoice.called };
         player.choices.siegeRoads = r.id;
         store.persist();
         drawSiegeChoices();
@@ -1441,8 +1475,9 @@ function drawSiegeChoices() {
   $<HTMLButtonElement>('waveDown').disabled = siegeChoice.wave <= 1;
   $<HTMLButtonElement>('waveUp').disabled = siegeChoice.wave >= top;
   const kinds = [...new Set(w.kinds)];
-  siegeChoice.key = waveLand(player, siegeChoice.roads, siegeChoice.wave);
+  siegeChoice.key = waveLand(player, siegeChoice.roads, siegeChoice.wave, siegeChoice.called);
   const from = siegeChoice.key ? landOf(siegeChoice.key) : null;
+  showClans(player);
   $('waveAbout').textContent =
     (from ? `${from.mark} ${from.raiders}! ` : '') +
     `${w.count} ${siegeChoice.roads === 'green' ? 'vulture flocks' : 'raiders'}, ${w.concurrent === 1 ? 'one at a time' : `up to ${w.concurrent} at once`}` +
@@ -1456,6 +1491,29 @@ function drawSiegeChoices() {
     ? `You fight with your ${weapon.name} (attack ${weapon.power}): ${hits.join(', ')}. Better weapons from the Forge mean fewer hits.`
     : `With nothing forged yet, you fight with a stout stick: ${hits.join(', ')}. A weapon from the Forge would help.`;
 }
+/** Calling out a land's raiders (on the roads), to seek its patron's gifts. */
+function showClans(player: NonNullable<typeof store.player>) {
+  const box = $('siegeClans');
+  const clans = patronsToSeek(player);
+  if (siegeChoice.roads === 'green' || !clans.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const row = Object.assign(document.createElement('p'), { className: 'note seek', textContent: 'Call out raiders: ' });
+  for (const k of clans) {
+    const l = landOf(k);
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: `${l.mark} ${l.raiders}` });
+    b.dataset.clan = String(k);
+    b.setAttribute('aria-pressed', String(siegeChoice.called === k));
+    b.addEventListener('click', () => {
+      siegeChoice.called = siegeChoice.called === k ? undefined : k;
+      renderSiege();
+    });
+    row.append(b, ' ');
+  }
+  box.replaceChildren(row);
+}
 $('waveDown').addEventListener('click', () => {
   siegeChoice.wave--;
   drawSiegeChoices();
@@ -1465,13 +1523,13 @@ $('waveUp').addEventListener('click', () => {
   drawSiegeChoices();
 });
 
-let lastSiege: { roads: RoadsId; wave: number; held: boolean } | null = null;
+let lastSiege: { roads: RoadsId; wave: number; held: boolean; called?: number } | null = null;
 async function startSiege() {
   const player = store.player;
   if (!player) return show('players');
   await inputs.connect();
   // Every third wave past the green may come from one of the lands the pupil knows.
-  const choice = { ...siegeChoice, key: waveLand(player, siegeChoice.roads, siegeChoice.wave) };
+  const choice = { ...siegeChoice, key: waveLand(player, siegeChoice.roads, siegeChoice.wave, siegeChoice.called) };
   const w = waveOf(choice.wave);
   const base = siegeTargets(choice, bestGear(player).weapon, store.stats);
   // Vultures keep a flock's width apart, which depends on how long the road is on this screen.
@@ -1504,6 +1562,8 @@ async function startSiege() {
       recordDefence(player, choice, rewards);
       store.persist();
       lastSiege = { ...choice, held: finished.held };
+      const gifts = choice.key ? giftWords(player, choice.key, recordKeyWork(player, choice.key)) : [];
+      if (gifts.length) store.persist();
       $('siegeTitle').textContent = choice.key
         ? finished.held
           ? `The village held! The ${landOf(choice.key).raiders} are beaten.`
@@ -1522,6 +1582,7 @@ async function startSiege() {
           ? `Found ${rewards.scraps === 1 ? 'a blueprint scrap' : `${rewards.scraps} blueprint scraps`}. You have ${player.scraps}: piece blueprints together at the Forge.`
           : '',
         ...debrief(finished).filter((l) => l.startsWith('Needs work') || l.startsWith('Mix-ups') || l.startsWith('Most mistakes') || l.startsWith('Several') || l.startsWith('Slowed down')),
+        ...gifts,
         finished.held ? `Wave ${choice.wave + 1} is ready when you are.` : 'Try the wave again, or forge a stronger weapon first.',
       ].filter(Boolean);
       $('siegeLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
@@ -1534,7 +1595,7 @@ async function startSiege() {
 $('startSiege').addEventListener('click', () => void startSiege());
 $('siegeAgain').addEventListener('click', () => {
   if (!lastSiege) return show('siege');
-  siegeChoice = { roads: lastSiege.roads, wave: lastSiege.held ? lastSiege.wave + 1 : lastSiege.wave };
+  siegeChoice = { roads: lastSiege.roads, wave: lastSiege.held ? lastSiege.wave + 1 : lastSiege.wave, called: lastSiege.called };
   void startSiege();
 });
 $('siegeChange').addEventListener('click', () => show('siege'));
@@ -2556,7 +2617,8 @@ const SLOT_ICONS: Record<Exclude<Slot, 'outfit'>, string> = { bag: '🎒', trink
 function extrasOf(player: NonNullable<typeof store.player>): Extras {
   const look = (s: Slot) => worn(player, s)?.look;
   const light = look('light');
-  return { outfit: look('outfit'), back: look('bag'), far: light };
+  const gifts = Object.fromEntries(Object.entries(giftsWorn(player)).map(([place, id]) => [place, giftById(id)!.look]));
+  return { outfit: look('outfit'), back: look('bag'), far: light, ...gifts };
 }
 
 /** A canvas showing the hero, with a plain outline if the pictures can't be had. */
@@ -2630,6 +2692,31 @@ const SWATCHES = [
   { label: 'Eyes', key: 'eyes', colours: EYE_COLOURS },
 ] as const;
 
+const GIFT_LABELS: Record<GiftPlace, string> = { head: 'Head', cloak: 'Cloak', chest: 'Chest', limbs: 'Arms and legs' };
+
+/**
+ * After a gift goes on: what it can't be worn with comes off (gifts only: the outfit stays, and a
+ * gift it can't take is taken off instead), with plain words for each.
+ */
+function takeOffClashes(player: NonNullable<typeof store.player>, place: GiftPlace): string[] {
+  const lib = HERO_LIBRARY;
+  if (!lib) return [];
+  const extras = extrasOf(player);
+  const { off } = fitTogether(lib, extras, place);
+  const words: string[] = [];
+  const name = (look: string) => giftsHad(player).find((g) => g.look === look)?.name ?? 'it';
+  for (const o of off) {
+    const gift = GIFT_PLACES.includes(o.place as GiftPlace) ? (giftsWorn(player)[o.place as GiftPlace] ?? null) : null;
+    if (gift) wearGift(player, gift, false);
+    const why = o.because === 'suit' ? 'a whole suit of armour takes nothing over it' : o.because === 'long' ? 'a long robe takes no leg armour' : 'it needs both hands';
+    if (gift) words.push(`Took off the ${giftById(gift)!.name}: ${why}.`);
+    else words.push(`The ${name(o.by)} can't go on: your outfit is ${o.because === 'suit' ? 'a whole suit of armour already' : 'a long robe, which takes no leg armour'}.`);
+  }
+  // A gift the outfit won't take was put on and comes straight off again.
+  for (const o of off) if (!GIFT_PLACES.includes(o.place as GiftPlace) && o.by && giftsWorn(player)[place]) wearGift(player, giftsWorn(player)[place]!, false);
+  return words;
+}
+
 let mirrorCanvas: HTMLCanvasElement | null = null;
 async function renderMirror() {
   const player = store.player;
@@ -2639,7 +2726,7 @@ async function renderMirror() {
   mirrorCanvas ??= Object.assign(document.createElement('canvas'), { className: 'doll' });
   mirrorCanvas.setAttribute('role', 'img');
   mirrorCanvas.setAttribute('aria-label', `${player.name}'s hero`);
-  const redraw = () => void drawDoll(mirrorCanvas!, look);
+  const redraw = () => void drawDoll(mirrorCanvas!, look, extrasOf(player));
   $('mirrorFigure').replaceChildren(mirrorCanvas);
   redraw();
   if (!lib) {
@@ -2673,6 +2760,46 @@ async function renderMirror() {
     next.addEventListener('click', step(1));
     say();
     row.append(Object.assign(document.createElement('strong'), { textContent: p.label }), prev, value, next);
+    rows.push(row);
+  }
+  // Patrons' gifts, by where they're worn: put one on, and anything it can't be worn with comes off.
+  const had = giftsHad(player);
+  const note = $('mirrorNote');
+  note.hidden = true;
+  for (const place of GIFT_PLACES) {
+    const options: (string | null)[] = [null, ...had.filter((g) => g.place === place).map((g) => g.id)];
+    if (options.length < 2) continue;
+    const row = document.createElement('div');
+    row.className = 'pick';
+    const value = document.createElement('span');
+    const current = () => giftsWorn(player)[place] ?? null;
+    const say = () => {
+      const id = current();
+      value.textContent = id ? giftById(id)!.name : 'None';
+    };
+    const step = (by: number) => () => {
+      const i = Math.max(0, options.indexOf(current()));
+      const id = options[(i + by + options.length) % options.length]!;
+      const was = current();
+      if (id) wearGift(player, id);
+      else if (was) wearGift(player, was, false);
+      const off = id ? takeOffClashes(player, place) : [];
+      note.hidden = !off.length;
+      note.textContent = off.join(' ');
+      say();
+      redraw();
+    };
+    const label = GIFT_LABELS[place];
+    const prev = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: '‹' });
+    const next = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: '›' });
+    prev.setAttribute('aria-label', `Previous ${label.toLowerCase()}`);
+    next.setAttribute('aria-label', `Next ${label.toLowerCase()}`);
+    prev.dataset.pick = `gift-${place}-prev`;
+    next.dataset.pick = `gift-${place}-next`;
+    prev.addEventListener('click', step(-1));
+    next.addEventListener('click', step(1));
+    say();
+    row.append(Object.assign(document.createElement('strong'), { textContent: label }), prev, value, next);
     rows.push(row);
   }
   for (const sw of SWATCHES) {
@@ -2834,6 +2961,14 @@ void document.fonts?.load('30px Bravura').then(() => document.body.dataset.scree
     if (!p) return;
     if (!p.found.includes('silver')) p.found.push('silver');
     p.keyOrders = orders;
+    store.persist();
+  },
+  /** Give the pupil this much work done in a key, for its patron's gifts (for automated tests). */
+  keyWorkAt: (key: number, n: number) => {
+    const p = store.player;
+    if (!p) return;
+    p.gifts ??= { work: {}, worn: {} };
+    p.gifts.work[String(key)] = n;
     store.persist();
   },
   /** Give the pupil this much gold (for automated tests). */

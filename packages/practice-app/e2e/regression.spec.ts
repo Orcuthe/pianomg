@@ -707,6 +707,41 @@ test.describe("KeyQuest's Market and hero", () => {
   });
 });
 
+test.describe("KeyQuest's patrons' gifts", () => {
+  test('work in a key brings its patron’s gifts, worn at the mirror; the pupil can seek a patron’s work', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    type Hooks = { keysAt(n: number): void; keyWorkAt(k: number, n: number): void };
+    await page.evaluate(() => {
+      const t = (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest;
+      t.keysAt(0);
+      t.keyWorkAt(1, 15);
+    });
+    await page.click('#toGear');
+    await page.click('#toMirror');
+    // Fifteen pieces of work in Glacierholm's mark: cap, cloak, mask, helm and breastplate.
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Head' })).toContainText('None');
+    await page.click('[data-pick=gift-head-next]');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Head' })).toContainText('Glacierholm fur cap');
+    await page.click('[data-pick=gift-chest-next]');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Chest' })).toContainText('Glacierholm breastplate');
+    await expect(page.locator('#mirrorControls .pick', { hasText: 'Arms and legs' })).toHaveCount(0);
+    await page.click('#mirrorDone');
+    const save = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
+    expect(save.players[0].gifts.worn).toEqual({ head: '1:0', chest: '1:4' });
+    // Defend the Village: the pupil can call out a land's raiders on the roads, for any wave.
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.click('#toDefend');
+    await page.locator('#roads button', { hasText: 'near fields' }).click();
+    await expect(page.locator('#waveNumber')).toHaveText('1');
+    await expect(page.locator('#waveAbout')).not.toContainText('ogres!');
+    await page.click('[data-clan="-1"]');
+    await expect(page.locator('#waveAbout')).toContainText('Fen ogres!');
+  });
+});
+
 test.describe("KeyQuest's Mine Rails", () => {
   test('the cart never waits: every note is the pupil\'s, the lantern hides the track ahead, and a slip is counted with the recovery', async ({ page }) => {
     await page.goto(APP);
