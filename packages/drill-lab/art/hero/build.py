@@ -24,6 +24,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from scipy import ndimage
 from PIL import Image
 
 SCALE = 0.3
@@ -108,6 +109,30 @@ def crop_save(im: Image.Image, out: Path, name: str):
     im.crop(box).save(out / f'{name}.webp', 'WEBP', quality=82, method=6)
     return {'f': f'{name}.webp', 'x': box[0], 'y': box[1]}
 
+
+
+def split_metal(rgba):
+    """
+    A weapon or armour piece drawn in plain grey steel: its steel (to take the metal's colour) and
+    the rest (wood, leather, cloth: their own colours). Steel is the near-grey that's solid, with
+    a thin edge; thin grey on its own is a wooden haft's highlights and outlines or the
+    weapon's shadow on the clothes, so it isn't steel. Shadows (lighter and a little see-through)
+    are dropped altogether.
+    """
+    a = rgba.astype(np.float32)
+    rgb, al = a[..., :3], a[..., 3]
+    mx, mn = rgb.max(2), rgb.min(2)
+    sat = (mx - mn) / (mx + 1e-6)
+    m = al > 20
+    grey = m & (sat < 0.16)
+    core = ndimage.binary_opening(grey, iterations=2)
+    # Solid grey and a thin edge round it: a shadow strip running off a blade isn't steel.
+    steel = grey & ndimage.binary_dilation(core, iterations=2)
+    loose = grey & ~steel
+    shadow = loose & (mx > 165) & (al < 240)
+    out_s = a.copy(); out_s[~steel, 3] = 0
+    out_o = a.copy(); out_o[steel | shadow, 3] = 0
+    return out_s, out_o
 
 def skin_split(rgba: np.ndarray, skin: np.ndarray, base_skin: np.ndarray):
     """Pixels the colour of the sheet's skin, evened to the base's skin; and the rest."""
@@ -456,9 +481,24 @@ def main(cut: Path, sheets: Path, out: Path):
                 sk, rest = np.zeros_like(small), small
             else:
                 sk, rest = skin_split(small, HEAD_SKIN, base_skin)
-            L = crop_save(Image.fromarray(rest.astype(np.uint8)), parts_dir, stem)
-            if L:
-                entry.append({**L, 'k': colour})
+            if slot in ('chest', 'arms', 'legs', 'cloak') or sheet in ('ahead', 'ashield'):
+                # Armour and clothes worn over the body: the body's own skin shows through, so the
+                # sheet's skin (between plates, at the neck) is left out, not tinted.
+                rest = rest.copy()
+                rest[sk[..., 3] > 40, 3] = 0
+                sk = np.zeros_like(sk)
+            if colour == 'metal':
+                steel, other = split_metal(rest)
+                L = crop_save(Image.fromarray(other.astype(np.uint8)), parts_dir, stem)
+                if L:
+                    entry.append({**L, 'k': 'paint'})
+                L = crop_save(Image.fromarray(steel.astype(np.uint8)), parts_dir, f'{stem}-steel')
+                if L:
+                    entry.append({**L, 'k': 'metal'})
+            else:
+                L = crop_save(Image.fromarray(rest.astype(np.uint8)), parts_dir, stem)
+                if L:
+                    entry.append({**L, 'k': colour})
             L = crop_save(Image.fromarray(sk.astype(np.uint8)), parts_dir, f'{stem}-skin')
             if L:
                 entry.append({**L, 'k': 'skin'})
