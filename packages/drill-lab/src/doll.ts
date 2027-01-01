@@ -105,7 +105,7 @@ export function fitTogether(lib: Library, worn: Extras, newest?: Place): { worn:
 }
 
 /** The order the layers go down in, back to front. */
-const ORDER = ['body', 'face', 'mark', 'bottoms', 'feet', 'top', 'outfit', 'legs', 'chest', 'arms', 'cloak', 'back', 'beard', 'hair', 'head', 'near', 'far'] as const;
+const ORDER = ['body', 'bottoms', 'feet', 'top', 'outfit', 'face', 'mark', 'legs', 'chest', 'arms', 'cloak', 'back', 'beard', 'hair', 'head', 'near', 'far'] as const;
 /** Outfits that show their own bare feet (sandals): the body's feet stay. */
 const OWN_FEET = new Set(['outfits4-2']);
 
