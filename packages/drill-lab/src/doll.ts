@@ -8,7 +8,7 @@ import { artUrl } from './art.js';
 // Bundled in, so it's there even where the page can't fetch files (opened from the disk).
 import HERO from '../art/hero/hero.json';
 
-type Kind = 'paint' | 'skin' | 'iris' | 'hair' | 'under' | 'metal';
+type Kind = 'paint' | 'skin' | 'iris' | 'hair' | 'under' | 'metal' | 'cloth';
 interface Layer {
   f: string;
   x: number;
@@ -153,9 +153,15 @@ function paint(img: HTMLImageElement, file: string, kind: Kind, colour: string |
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0);
   if (kind !== 'paint' && colour) {
-    const data = g.getImageData(0, 0, c.width, c.height);
-    tint(data.data, kind, rgb(colour), base);
-    g.putImageData(data, 0, 0);
+    // (A page opened from files, as the automated tests are, can't read its pictures back: the
+    // layer is drawn as it is rather than not at all.)
+    try {
+      const data = g.getImageData(0, 0, c.width, c.height);
+      tint(data.data, kind, rgb(colour), base);
+      g.putImageData(data, 0, 0);
+    } catch {
+      /* drawn uncoloured */
+    }
   }
   painted.set(key, c);
   return c;
@@ -178,6 +184,19 @@ export function tint(px: Uint8ClampedArray, kind: Kind, to: readonly [number, nu
       px[i] = l * tr;
       px[i + 1] = l * tg;
       px[i + 2] = l * tb;
+    } else if (kind === 'cloth') {
+      // Dyed cloth: pixels of the cloth's own colour (base, its tone) take the dye, keeping their
+      // light and shade; outlines, stitching, rope and buttons (other colours, or dark) stay.
+      const lum = (r + g + b) / 3;
+      const bl = (base[0]! + base[1]! + base[2]!) / 3;
+      if (lum < bl * 0.3) continue;
+      const d = Math.hypot(r / lum - base[0]! / bl, g / lum - base[1]! / bl, b / lum - base[2]! / bl);
+      if (d > 0.28) continue;
+      const k = lum / bl;
+      for (let j = 0; j < 3; j++) {
+        const t = to[j]!;
+        px[i + j] = k <= 1 ? t * k : t + (255 - t) * Math.min(1, (k - 1) * 1.2);
+      }
     } else if (kind === 'metal') {
       // The plain grey steel, in the metal's colour: its shading kept, highlights towards white.
       // Coloured parts (leather, straps) keep their colours.
@@ -257,15 +276,34 @@ export async function drawDoll(canvas: HTMLCanvasElement, look: Look, extras: Ex
   canvas.height = lib.height;
   const g = canvas.getContext('2d')!;
   g.clearRect(0, 0, lib.width, lib.height);
-  const covering = lib.parts[parts.get('outfit') ?? parts.get('top') ?? '']?.tone;
+  // What shows between a top and the trousers is the top's colour: its dye, if it has one.
+  const covering = parts.has('outfit')
+    ? lib.parts[parts.get('outfit')!]?.tone
+    : look.topColour
+      ? rgb(look.topColour)
+      : lib.parts[parts.get('top') ?? '']?.tone;
+  const dye = (slot: string) => (slot === 'top' ? look.topColour : slot === 'bottoms' ? look.bottomsColour : slot === 'feet' ? look.feetColour : null);
   const colourOf = (k: Kind, slot = '') =>
-    k === 'skin' ? look.skin : k === 'iris' ? look.eyes : k === 'hair' ? look.hairColour : k === 'under' && covering ? hex(covering) : k === 'metal' ? (extras.tints?.[slot] ?? null) : null;
-  const baseOf = (k: Kind) => (k === 'under' ? (lib.parts.base?.grey ?? [187, 181, 175]) : lib.skin);
+    k === 'skin'
+      ? look.skin
+      : k === 'iris'
+        ? look.eyes
+        : k === 'hair'
+          ? look.hairColour
+          : k === 'under' && covering
+            ? hex(covering)
+            : k === 'metal'
+              ? (extras.tints?.[slot] ?? null)
+              : k === 'cloth'
+                ? (dye(slot) ?? null)
+                : null;
+  const baseOf = (k: Kind, slot = '') =>
+    k === 'under' ? (lib.parts.base?.grey ?? [187, 181, 175]) : k === 'cloth' ? (lib.parts[parts.get(slot) ?? '']?.tone ?? [128, 128, 128]) : lib.skin;
   const shod = parts.has('feet') || parts.has('legs') || (parts.has('outfit') && !OWN_FEET.has(parts.get('outfit')!));
   const put = (i: number) => {
     const img = imgs[i];
     const { l, slot } = layers[i]!;
-    if (img) g.drawImage(paint(img, l.f, l.k, colourOf(l.k, slot), baseOf(l.k)), l.x, l.y);
+    if (img) g.drawImage(paint(img, l.f, l.k, colourOf(l.k, slot), baseOf(l.k, slot)), l.x, l.y);
   };
   // What hangs behind the body first (a pack, the back of long hair), then the rest in order.
   layers.forEach(({ l }, i) => l.z === 'behind' && put(i));

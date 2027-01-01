@@ -196,7 +196,7 @@ import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { Share } from '@capacitor/share';
 import { handBack } from '@pianomg/piano-connect';
-import { DEFAULT_LOOK, EYE_COLOURS, HAIR_COLOURS, SKIN_TONES, type Look } from '@pianomg/keyquest-core';
+import { CLOTH_COLOURS, DEFAULT_LOOK, EYE_COLOURS, HAIR_COLOURS, SKIN_TONES, type Look } from '@pianomg/keyquest-core';
 import { WEAPON_PICTURE } from './weapons.js';
 import { HERO_LIBRARY, drawDoll, fitTogether, loadLibrary, partsIn, type Extras } from './doll.js';
 import { bringIn, progressCode, readProgressCode, suggestMatches, type Player as KqPlayer } from '@pianomg/keyquest-core';
@@ -367,9 +367,19 @@ $('switchPlayer').addEventListener('click', () => {
 });
 
 // ---- The village ----
+/**
+ * A new hero starts at the mirror: choose how they look before entering the village. (Automated
+ * tests, opened with ?test, start in the village.)
+ */
+const WELCOME_AT_MIRROR = !new URLSearchParams(location.search).has('test');
+let welcoming = false;
 function renderHome() {
   const player = store.player;
   if (!player) return show('players');
+  if (!player.look && WELCOME_AT_MIRROR) {
+    welcoming = true;
+    return show('mirror');
+  }
   $('hello').textContent = `Hello, ${player.name}`;
   $('purse').textContent = player.gold ? `${player.gold} gold` : '';
   const held = ROADS.map((r) => player.waves[r.id] ?? 0).reduce((a, b) => Math.max(a, b), 0);
@@ -2727,20 +2737,28 @@ function drawHero(player: NonNullable<typeof store.player>, weapon: ReturnType<t
 
 // ---- The mirror: how the hero looks ----
 type Picker = { label: string; key: 'face' | 'hair' | 'beard' | 'mark' | 'top' | 'bottoms' | 'feet'; slot: string; none?: string };
-const PICKERS: readonly Picker[] = [
-  { label: 'Face', key: 'face', slot: 'face', none: 'Your own' },
-  { label: 'Hair', key: 'hair', slot: 'hair', none: 'None' },
-  { label: 'Beard', key: 'beard', slot: 'beard', none: 'None' },
-  { label: 'Mark', key: 'mark', slot: 'mark', none: 'None' },
-  { label: 'Top', key: 'top', slot: 'top' },
-  { label: 'Bottoms', key: 'bottoms', slot: 'bottoms' },
-  { label: 'Boots', key: 'feet', slot: 'feet', none: 'Bare feet' },
+/**
+ * The mirror's tabs: each a part of the hero, shown as a grid of small pictures to tap (cropped to
+ * where that part is, x y width height on the hero), and the colours that go with it.
+ */
+interface MirrorTab {
+  label: string;
+  key: 'face' | 'hair' | 'beard' | 'mark' | 'top' | 'bottoms' | 'feet';
+  none?: string;
+  crop: [number, number, number, number];
+  colours: readonly { label: string; key: 'skin' | 'eyes' | 'hairColour' | 'topColour' | 'bottomsColour' | 'feetColour'; colours: readonly string[]; asMade?: boolean }[];
+}
+const HEAD: [number, number, number, number] = [150, 25, 200, 230];
+const MIRROR_TABS: readonly MirrorTab[] = [
+  { label: 'Face', key: 'face', none: 'Your own', crop: HEAD, colours: [{ label: 'Skin', key: 'skin', colours: SKIN_TONES }, { label: 'Eyes', key: 'eyes', colours: EYE_COLOURS }] },
+  { label: 'Hair', key: 'hair', none: 'None', crop: [125, 0, 250, 300], colours: [{ label: 'Hair colour', key: 'hairColour', colours: HAIR_COLOURS }] },
+  { label: 'Beard', key: 'beard', none: 'None', crop: HEAD, colours: [{ label: 'Hair colour', key: 'hairColour', colours: HAIR_COLOURS }] },
+  { label: 'Marks', key: 'mark', none: 'None', crop: HEAD, colours: [] },
+  { label: 'Top', key: 'top', crop: [70, 150, 360, 380], colours: [{ label: 'Colour', key: 'topColour', colours: CLOTH_COLOURS, asMade: true }] },
+  { label: 'Bottoms', key: 'bottoms', crop: [90, 330, 320, 380], colours: [{ label: 'Colour', key: 'bottomsColour', colours: CLOTH_COLOURS, asMade: true }] },
+  { label: 'Boots', key: 'feet', none: 'Bare feet', crop: [70, 580, 360, 169], colours: [{ label: 'Colour', key: 'feetColour', colours: CLOTH_COLOURS, asMade: true }] },
 ];
-const SWATCHES = [
-  { label: 'Skin', key: 'skin', colours: SKIN_TONES },
-  { label: 'Hair colour', key: 'hairColour', colours: HAIR_COLOURS },
-  { label: 'Eyes', key: 'eyes', colours: EYE_COLOURS },
-] as const;
+let mirrorTab: MirrorTab['key'] = 'face';
 
 const GIFT_LABELS: Record<GiftPlace, string> = { head: 'Head', cloak: 'Cloak', chest: 'Body', arms: 'Arms', legs: 'Legs' };
 
@@ -2773,6 +2791,8 @@ async function renderMirror() {
   if (!player) return show('players');
   const lib = await loadLibrary();
   const look: Look = (player.look ??= { ...DEFAULT_LOOK });
+  $('mirrorWelcome').hidden = !welcoming;
+  $('mirrorDone').textContent = welcoming ? 'Into the village' : 'Done';
   mirrorCanvas ??= Object.assign(document.createElement('canvas'), { className: 'doll' });
   mirrorCanvas.setAttribute('role', 'img');
   mirrorCanvas.setAttribute('aria-label', `${player.name}'s hero`);
@@ -2784,32 +2804,82 @@ async function renderMirror() {
     return;
   }
   const rows: HTMLElement[] = [];
-  for (const p of PICKERS) {
-    const options: (string | null)[] = [...(p.none ? [null] : []), ...partsIn(lib, p.slot)];
-    if (options.length < 2) continue;
-    const row = document.createElement('div');
-    row.className = 'pick';
-    const value = document.createElement('span');
-    const say = () => {
-      const i = Math.max(0, options.indexOf(look[p.key]));
-      value.textContent = options[i] === null ? p.none! : `${p.none ? i : i + 1} of ${options.length - (p.none ? 1 : 0)}`;
-    };
-    const step = (by: number) => () => {
-      const i = Math.max(0, options.indexOf(look[p.key]));
-      (look as unknown as Record<string, string | null>)[p.key] = options[(i + by + options.length) % options.length]!;
-      say();
+  const tab = MIRROR_TABS.find((t) => t.key === mirrorTab)!;
+  // The tabs.
+  const tabs = document.createElement('div');
+  tabs.className = 'tabs';
+  tabs.setAttribute('role', 'tablist');
+  for (const t of MIRROR_TABS) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: t.label });
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(t === tab));
+    b.dataset.tab = t.key;
+    b.addEventListener('click', () => {
+      mirrorTab = t.key;
+      void renderMirror();
+    });
+    tabs.append(b);
+  }
+  rows.push(tabs);
+  // The grid: every choice for this part, drawn on the hero as they are now.
+  const grid = document.createElement('div');
+  grid.className = 'tiles';
+  const options: (string | null)[] = [...(tab.none ? [null] : []), ...partsIn(lib, tab.key)];
+  const chosen = () => look[tab.key] ?? null;
+  const tiles = options.map((id) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'tile' });
+    b.style.aspectRatio = `${tab.crop[2]} / ${tab.crop[3]}`;
+    b.dataset.pick = `${tab.key}:${id ?? 'none'}`;
+    b.setAttribute('aria-pressed', String(chosen() === id));
+    b.setAttribute('aria-label', id ? `${tab.label} ${options.indexOf(id) + (tab.none ? 0 : 1)}` : tab.none!);
+    b.addEventListener('click', () => {
+      (look as unknown as Record<string, string | null>)[tab.key] = id;
+      for (const t of tiles) t.setAttribute('aria-pressed', String(t === b));
       redraw();
-    };
-    const prev = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: '‹' });
-    const next = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: '›' });
-    prev.setAttribute('aria-label', `Previous ${p.label.toLowerCase()}`);
-    next.setAttribute('aria-label', `Next ${p.label.toLowerCase()}`);
-    prev.dataset.pick = `${p.key}-prev`;
-    next.dataset.pick = `${p.key}-next`;
-    prev.addEventListener('click', step(-1));
-    next.addEventListener('click', step(1));
-    say();
-    row.append(Object.assign(document.createElement('strong'), { textContent: p.label }), prev, value, next);
+    });
+    return b;
+  });
+  grid.append(...tiles);
+  rows.push(grid);
+  // The pictures, drawn one after another so the screen answers at once.
+  const drawTiles = async () => {
+    const [cx, cy, cw, ch] = tab.crop;
+    const src = document.createElement('canvas');
+    for (const [n, id] of options.entries()) {
+      if (mirrorTab !== tab.key || !tiles[n]!.isConnected) return;
+      await drawDoll(src, { ...look, [tab.key]: id }, extrasOf(player));
+      const c = Object.assign(document.createElement('canvas'), { width: cw, height: ch });
+      c.getContext('2d')!.drawImage(src, cx, cy, cw, ch, 0, 0, cw, ch);
+      tiles[n]!.replaceChildren(c);
+      if (!id) tiles[n]!.append(Object.assign(document.createElement('span'), { textContent: tab.none! }));
+    }
+  };
+  // The colours for this part.
+  for (const sw of tab.colours) {
+    const row = document.createElement('div');
+    row.className = 'swatches';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', sw.label);
+    const values: (string | null)[] = [...(sw.asMade ? [null] : []), ...sw.colours];
+    const buttons = values.map((c, i) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button' });
+      if (c) b.style.background = c;
+      else {
+        b.className = 'asmade';
+        b.textContent = 'As made';
+      }
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', c ? `${sw.label} ${i + (sw.asMade ? 0 : 1)}` : 'As made');
+      b.addEventListener('click', () => {
+        (look as unknown as Record<string, string | null>)[sw.key] = c;
+        for (const o of buttons) o.setAttribute('aria-checked', String(o === b));
+        redraw();
+        void drawTiles();
+      });
+      b.setAttribute('aria-checked', String((look[sw.key] ?? null) === c));
+      return b;
+    });
+    row.append(Object.assign(document.createElement('strong'), { textContent: sw.label }), ...buttons);
     rows.push(row);
   }
   // Patrons' gifts, by where they're worn: put one on, and anything it can't be worn with comes off.
@@ -2855,28 +2925,8 @@ async function renderMirror() {
     row.append(Object.assign(document.createElement('strong'), { textContent: label }), prev, value, next);
     rows.push(row);
   }
-  for (const sw of SWATCHES) {
-    const row = document.createElement('div');
-    row.className = 'swatches';
-    row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', sw.label);
-    const buttons = sw.colours.map((c, i) => {
-      const b = Object.assign(document.createElement('button'), { type: 'button' });
-      b.style.background = c;
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-label', `${sw.label} ${i + 1}`);
-      b.addEventListener('click', () => {
-        look[sw.key] = c;
-        for (const o of buttons) o.setAttribute('aria-checked', String(o === b));
-        redraw();
-      });
-      b.setAttribute('aria-checked', String(look[sw.key] === c));
-      return b;
-    });
-    row.append(Object.assign(document.createElement('strong'), { textContent: sw.label }), ...buttons);
-    rows.push(row);
-  }
   $('mirrorControls').replaceChildren(...rows);
+  void drawTiles();
 }
 
 $('mirrorSurprise').addEventListener('click', async () => {
@@ -2896,12 +2946,17 @@ $('mirrorSurprise').addEventListener('click', async () => {
     top: any(partsIn(lib, 'top')),
     bottoms: any(partsIn(lib, 'bottoms')),
     feet: maybe('feet', 0.85),
+    topColour: Math.random() < 0.6 ? any(CLOTH_COLOURS) : null,
+    bottomsColour: Math.random() < 0.6 ? any(CLOTH_COLOURS) : null,
+    feetColour: Math.random() < 0.3 ? any(CLOTH_COLOURS) : null,
   };
   void renderMirror();
 });
 $('mirrorDone').addEventListener('click', () => {
   store.persist();
-  show('gear');
+  const first = welcoming;
+  welcoming = false;
+  show(first ? 'home' : 'gear');
 });
 
 // ---- The Market: clothes and trinkets for the hero ----

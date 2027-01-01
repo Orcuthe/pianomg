@@ -21,3 +21,11 @@ describe('the hero’s look', () => {
     for (const w of WARES.filter((x) => x.slot === 'outfit' && x.id !== 'villager')) expect(w.look).toMatch(/^outfits\d-\d$/);
   });
 });
+
+describe('dyed clothes', () => {
+  it('keeps a dye for each garment, or none for as made', () => {
+    const look = parseLook({ ...DEFAULT_LOOK, topColour: '#2F4F7F', bottomsColour: 'blue', feetColour: null });
+    expect(look).toMatchObject({ topColour: '#2f4f7f', bottomsColour: null, feetColour: null });
+    expect(parseLook({ ...DEFAULT_LOOK, topColour: undefined })!.topColour).toBeNull();
+  });
+});

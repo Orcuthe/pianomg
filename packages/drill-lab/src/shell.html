@@ -144,6 +144,14 @@ button:disabled{opacity:.45;cursor:default}
 .mirror .swatches strong{flex:0 0 100%}
 .mirror .swatches button{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:2px solid rgba(0,0,0,.15)}
 .mirror .swatches button[aria-checked=true]{outline:3px solid var(--gold);outline-offset:2px}
+.mirror .swatches button.asmade{width:auto;border-radius:17px;padding:0 10px;font-size:13px;background:var(--card,#fff)}
+.mirror .tabs{display:flex;flex-wrap:wrap;gap:6px}
+.mirror .tabs button[aria-selected=true]{background:var(--gold);color:#2b2014}
+.mirror .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;max-height:46vh;overflow-y:auto;padding:2px}
+.mirror .tile{position:relative;padding:0;min-height:0;border-radius:10px;overflow:hidden;background:linear-gradient(#f6ecd8,#e9dcc0);border:2px solid transparent}
+.mirror .tile canvas{width:100%;height:100%;object-fit:contain;display:block}
+.mirror .tile span{position:absolute;inset:auto 0 4px 0;text-align:center;font-size:12px;color:#5b4a35}
+.mirror .tile[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 .hero .figure svg{width:70%;height:auto;margin-bottom:8%;opacity:.35}
 .hero .figure figcaption{align-self:stretch;padding:6px 8px;font-size:14px;text-align:center;background:rgba(255,250,240,.85)}
 .hero .slots{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:start}
@@ -820,6 +828,7 @@ button:disabled{opacity:.45;cursor:default}
 
   <section id="mirrorScreen" aria-label="How your hero looks">
     <div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">The mirror</h2><button id="mirrorDone" class="small go">Done</button></div>
+    <p id="mirrorWelcome" class="goal" hidden>Welcome, traveller! Before you enter the village, choose how your hero looks. You can come back to the mirror any time, from your hero's page.</p>
     <div class="mirror">
       <div id="mirrorFigure" class="figure"></div>
       <div class="controls"><div id="mirrorControls"></div><p id="mirrorNote" class="note" aria-live="polite" hidden></p><button id="mirrorSurprise" class="small">Surprise me</button></div>
