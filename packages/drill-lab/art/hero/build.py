@@ -94,7 +94,7 @@ SHEETS = {
     'ashield': ('far', 'metal'),
 }
 # Styles that keep their own colour however the hair is coloured (flame hair).
-KEEP_COLOUR = {'hair7-2'}
+KEEP_COLOUR: set[str] = set()  # (the flame style once kept its own colour; now it takes the hair colour like the rest)
 
 CUT_SLOTS = {'base': 'body', 'face': 'face', 'top': 'top', 'bottoms': 'bottoms', 'feet': 'feet', 'back': 'back'}
 
@@ -109,6 +109,55 @@ def crop_save(im: Image.Image, out: Path, name: str):
     im.crop(box).save(out / f'{name}.webp', 'WEBP', quality=82, method=6)
     return {'f': f'{name}.webp', 'x': box[0], 'y': box[1]}
 
+
+
+
+def match_face_skin(sk, parts_dir, parts):
+    """
+    A face from a face sheet, in the hero's own skin: the sheet's skin can be a shade off the body's,
+    which shows as a patch round the face. Scale it so its skin matches the body's skin beneath it.
+    """
+    L = next((l for l in parts['base']['layers'] if l['k'] == 'skin' and not l.get('z')), None)
+    if L is None:
+        return sk
+    body = np.zeros((CH, CW, 4), np.float32)
+    bi = np.asarray(Image.open(parts_dir / L['f']).convert('RGBA')).astype(np.float32)
+    h, w = bi.shape[:2]
+    body[L['y']:L['y'] + h, L['x']:L['x'] + w] = bi
+    both = (sk[..., 3] > 220) & (body[..., 3] > 220)
+    if both.sum() < 50:
+        return sk
+    ratio = np.median(body[both][:, :3], 0) / np.maximum(np.median(sk[both][:, :3].astype(np.float32), 0), 1)
+    out = sk.astype(np.float32).copy()
+    out[..., :3] = np.clip(out[..., :3] * ratio, 0, 255)
+    return out.astype(sk.dtype)
+
+
+FEATHER = 6  # pixels, at the build's scale
+
+
+def feather_face(rest, sk):
+    """
+    Blend a face's oval into the head beneath. Where the face is skin, its uncoloured layer steps
+    aside, so it can't show as a pale fringe; then the top and sides of the oval are softened. The
+    chin keeps its line: it is the face's own outline.
+    """
+    from scipy.ndimage import distance_transform_edt
+    rest, sk = rest.astype(np.float32).copy(), sk.astype(np.float32).copy()
+    whole = np.maximum(rest[..., 3], sk[..., 3])
+    rest[..., 3] = np.where(rest[..., 3] > 0, np.maximum(rest[..., 3] * np.clip(1 - sk[..., 3] / np.maximum(whole, 1), 0, 1), 1), 0)
+    inside = whole > 0
+    ys = np.where(inside.any(1))[0]
+    if not len(ys):
+        return rest, sk
+    fade = np.clip(distance_transform_edt(inside) / FEATHER, 0, 1)
+    top, bottom = ys[0], ys[-1]
+    # Full softening down to the mouth, easing back to a hard edge at the chin.
+    rows = np.clip((np.arange(inside.shape[0]) - (top + 0.62 * (bottom - top))) / (0.2 * (bottom - top)), 0, 1)
+    fade = np.maximum(fade, rows[:, None])
+    for a in (rest, sk):
+        a[..., 3] = np.where(a[..., 3] > 0, np.maximum(a[..., 3] * fade, 1), 0)
+    return rest, sk
 
 
 def split_metal(rgba):
@@ -486,6 +535,9 @@ def main(cut: Path, sheets: Path, out: Path):
                 sk, rest = np.zeros_like(small), small
             else:
                 sk, rest = skin_split(small, HEAD_SKIN, base_skin)
+            if sheet == 'faces':
+                sk = match_face_skin(sk, parts_dir, parts)
+                rest, sk = feather_face(rest, sk)
             if slot in ('chest', 'arms', 'legs', 'cloak') or sheet in ('ahead', 'ashield'):
                 # Armour and clothes worn over the body: the body's own skin shows through, so the
                 # sheet's skin (between plates, at the neck) is left out, not tinted.
