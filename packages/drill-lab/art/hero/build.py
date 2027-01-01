@@ -169,11 +169,16 @@ def add_under(cut: Path, parts_dir: Path, parts: dict):
     parts['base']['layers'].append({'f': 'base-under.webp', 'x': L['x'], 'y': L['y'], 'k': 'under'})
     parts['base']['grey'] = [round(float(v)) for v in rgb[grey].mean(0)]
     for name, P in parts.items():
-        if P['slot'] not in ('top', 'outfit'):
+        if P['slot'] not in ('top', 'outfit', 'bottoms', 'feet'):
             continue
+        # Everyday clothes can be dyed: their cloth is drawn as 'cloth', re-coloured from its tone.
+        if P['slot'] in ('top', 'bottoms', 'feet'):
+            for l in P['layers']:
+                if l['k'] == 'paint' and not l.get('z'):
+                    l['k'] = 'cloth'
         cols = []
         for l in P['layers']:
-            if l['k'] != 'paint' or l.get('z'):
+            if l['k'] not in ('paint', 'cloth') or l.get('z'):
                 continue
             a = np.asarray(Image.open(parts_dir / l['f']).convert('RGBA')).reshape(-1, 4)
             cols.append(a[a[:, 3] > 200][:, :3])

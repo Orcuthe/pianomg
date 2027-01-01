@@ -506,7 +506,7 @@ test.describe('one timing check', () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'piano', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     await page.locator('#toSettings').click();
     await expect(page.locator('#timingInPianomg')).toBeVisible();
     await expect(page.locator('#timingCheck')).toBeHidden();
@@ -519,7 +519,7 @@ test.describe("KeyQuest's painted art", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     const map = page.locator('.villagemap');
     await expect(map).toBeVisible();
     // The village picture loaded; the Mill, not built yet, can't be tapped.
@@ -549,7 +549,7 @@ test.describe("KeyQuest's Golem Yard", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Hooks = { rhythm(): number[]; play(m: number, t?: number): void; yardAt(stage: number, tempo: number): void };
     await expect(page.locator('#yardSummary')).toContainText('stone golem');
     // Stage 5 at the top tempo, so the round is short: two bars with the drum silent.
@@ -578,7 +578,7 @@ test.describe("KeyQuest's orders in a key", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Hooks = { asking(): { midis: number[]; noteIndex: number } | null; play(m: number, t?: number): void; forgeAt(b: string, m: string): void; keyOrder(k: number): void };
     const hooks = 'keyquestTest';
     await page.evaluate((h) => (globalThis as unknown as Record<string, Hooks>)[h]!.forgeAt('beltknife', 'copper'), hooks);
@@ -620,7 +620,7 @@ test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Hooks = { asking(): { midis: number[]; noteIndex: number } | null; play(m: number, t?: number): void; keysAt(n: number): void; wavesAt(r: string, n: number): void };
     const kq = 'keyquestTest';
     await page.click('#toDash');
@@ -630,7 +630,7 @@ test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
       t.keysAt(0);
       t.wavesAt('landmarks', 2);
     }, kq);
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     await page.click('#toDash');
     await expect(page.locator('#dashLevels button')).toHaveCount(9);
     await expect(page.locator('#dashScreen')).not.toContainText('major');
@@ -652,12 +652,12 @@ test.describe('KeyQuest in a key: Key Dash and Defend the Village', () => {
     }
     await expect(page.locator('#dashDoneScreen')).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('#dashTitle')).toHaveText('Key Dash: The Fen Causeway');
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     await page.click('#toDash');
     await expect(page.locator('#dashLevels button', { hasText: 'The Fen Causeway' })).toContainText('best');
     await expect(page.locator('#dashLevels button', { hasText: 'Middle of the keyboard' })).toContainText('Not dashed yet');
     // Defend the Village: wave 3 past the green comes from Glacierholm, with its mark by the tower.
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     await page.click('#toDefend');
     await page.locator('#roads button', { hasText: 'near fields' }).click();
     await expect(page.locator('#siegeScreen')).not.toContainText('major');
@@ -673,7 +673,7 @@ test.describe("KeyQuest's Market and hero", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     await expect(page.locator('#gearSummary')).toContainText("In a villager's tunic.");
     await page.evaluate(() => (globalThis as unknown as { keyquestTest: { goldAt(n: number): void } }).keyquestTest.goldAt(150));
     await page.locator('.villagemap [data-opens=toMarket]').click();
@@ -695,15 +695,35 @@ test.describe("KeyQuest's Market and hero", () => {
     // The hero is drawn from layers; the mirror changes how they look, and it's kept.
     await expect(page.locator('#hero canvas.doll')).toHaveCount(1);
     await page.click('#toMirror');
-    const before = await page.locator('#mirrorControls .pick', { hasText: 'Hair' }).locator('span').textContent();
-    await page.click('[data-pick=hair-next]');
-    await expect(page.locator('#mirrorControls .pick', { hasText: 'Hair' }).locator('span')).not.toHaveText(before ?? '');
+    // Tabs for each part, a picture for every choice, and the colours that go with it.
     await page.locator('#mirrorControls .swatches[aria-label=Skin] button').nth(6).click();
+    await page.click('[data-tab=hair]');
+    await expect(page.locator('.tiles .tile')).toHaveCount(80);
+    await expect(page.locator('.tiles .tile canvas').first()).toBeVisible();
+    await page.locator('.tiles .tile').nth(5).click();
+    await expect(page.locator('.tiles .tile').nth(5)).toHaveAttribute('aria-pressed', 'true');
+    await page.click('[data-tab=top]');
+    await page.locator('#mirrorControls .swatches[aria-label=Colour] button').nth(9).click();
     await page.click('#mirrorDone');
     await expect(page.locator('#hero figcaption')).toHaveText("Traveller's cloak");
     const look = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
     expect(JSON.stringify(look)).toMatch(/"hair":"hair\d+-\d+"/);
     expect(JSON.stringify(look)).not.toContain('"hair":"hair14-3"');
+    expect(JSON.stringify(look)).toMatch(/"topColour":"#[0-9a-f]{6}"/);
+  });
+  test('a new hero starts at the mirror, then enters the village', async ({ page }) => {
+    await page.goto(APP);
+    await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
+    await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await expect(page.locator('#mirrorWelcome')).toBeVisible();
+    await expect(page.locator('#mirrorDone')).toHaveText('Into the village');
+    await page.click('#mirrorSurprise');
+    await page.click('#mirrorDone');
+    await expect(page.locator('#homeScreen')).toBeVisible();
+    // Once made, the hero goes straight to the village.
+    await page.reload();
+    await expect(page.locator('#homeScreen')).toBeVisible();
   });
 });
 
@@ -712,7 +732,7 @@ test.describe("KeyQuest's patrons' gifts", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Hooks = { keysAt(n: number): void; keyWorkAt(k: number, n: number): void };
     await page.evaluate(() => {
       const t = (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest;
@@ -732,7 +752,7 @@ test.describe("KeyQuest's patrons' gifts", () => {
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('keyquest-save') ?? 'null'));
     expect(save.players[0].gifts.worn).toEqual({ head: '1:0', chest: '1:4' });
     // Defend the Village: the pupil can call out a land's raiders on the roads, for any wave.
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     await page.click('#toDefend');
     await page.locator('#roads button', { hasText: 'near fields' }).click();
     await expect(page.locator('#waveNumber')).toHaveText('1');
@@ -747,7 +767,7 @@ test.describe("KeyQuest's armour", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Hooks = { rackAt(p: Array<[string, string, number]>): void };
     await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.rackAt([['gauntlets', 'mildsteel', 8], ['chainshirt', 'bronze', 5], ['hauberk', 'bronze', 6]]));
     await page.click('#toGear');
@@ -768,7 +788,7 @@ test.describe("KeyQuest's Mine Rails", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0.21, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Hooks = { mine(): Array<{ midi: number; due: number }>; play(m: number, t?: number): void; mineAt(seam: string, hand: string, stage: number, tempo: number): void };
     await page.evaluate(() => (globalThis as unknown as { keyquestTest: Hooks }).keyquestTest.mineAt('valley', 'right', 3, 100));
     await page.click('#toMine');
@@ -913,7 +933,7 @@ test.describe("KeyQuest's Mage's Tower", () => {
     await page.goto(APP);
     await page.waitForFunction(() => !!(window as unknown as { __pianomg?: unknown }).__pianomg);
     await page.evaluate(() => localStorage.setItem('pianomg-shared', JSON.stringify({ pupils: [{ id: 'p1', name: 'Tom' }], current: 'p1', input: 'keys', timing: { seconds: 0, checked: true } })));
-    await page.goto(APP.replace('index.html?test', 'keyquest.html'));
+    await page.goto(APP.replace('index.html?test', 'keyquest.html?test'));
     type Due = { midi: number; due: number | null };
     const spell = () => page.evaluate(() => (globalThis as unknown as { keyquestTest: { spell(): Due[] } }).keyquestTest.spell());
     const play = (midi: number) => page.evaluate((m) => (globalThis as unknown as { keyquestTest: { play(m: number): void } }).keyquestTest.play(m), midi);
